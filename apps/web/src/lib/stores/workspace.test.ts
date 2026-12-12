@@ -69,7 +69,9 @@ function settings(timezone: string) {
 		slot_start_hour: 6,
 		slot_end_hour: 22,
 		slot_interval_minutes: 30,
-		publishing_paused: false
+		publishing_paused: false,
+		publishing_platforms: [],
+		publishing_paused_platforms: []
 	};
 }
 
@@ -138,6 +140,24 @@ describe('workspace settings state', () => {
 		});
 		expect(context.settings.publishing_paused).toBe(true);
 		expect(context.savedSettings.publishing_paused).toBe(true);
+	});
+
+	it('saves per-platform publishing pause state', async () => {
+		mocks.patch.mockResolvedValueOnce({ data: null, error: null });
+		const context = new WorkspaceContext();
+		context.currentWorkspace = workspaceA;
+		context.workspaces = [workspaceA];
+		context.settingsWorkspaceID = workspaceA.id;
+		context.settings.publishing_platforms = ['x'];
+
+		await context.saveSettings({ publishing_paused_platforms: ['x'] });
+
+		expect(mocks.patch).toHaveBeenCalledWith('/workspaces/{id}/settings', {
+			params: { path: { id: workspaceA.id } },
+			body: { publishing_paused_platforms: ['x'] }
+		});
+		expect(context.settings.publishing_paused_platforms).toEqual(['x']);
+		expect(context.savedSettings.publishing_paused_platforms).toEqual(['x']);
 	});
 
 	it('deduplicates concurrent workspace initialization requests', async () => {

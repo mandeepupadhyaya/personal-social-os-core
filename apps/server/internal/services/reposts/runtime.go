@@ -15,6 +15,7 @@ import (
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/lifecycle"
 	"github.com/openpost/backend/internal/services/organizationguard"
+	"github.com/openpost/backend/internal/services/platformpublishing"
 	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/openpost/backend/internal/services/publicationauth"
 	"github.com/openpost/backend/internal/services/publisher"
@@ -345,6 +346,13 @@ func (s *Service) execute(ctx context.Context, executionID string) error {
 	execution, rule, err := s.loadExecutionRule(ctx, executionID, StatusReady)
 	if err != nil || execution == nil {
 		return err
+	}
+	paused, err := platformpublishing.IsAccountPaused(ctx, s.db, execution.WorkspaceID, execution.TargetAccountID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	if paused {
+		return platformpublishing.ErrPaused
 	}
 	if !time.Now().UTC().Before(execution.DeadlineAt) {
 		return s.finishExecution(ctx, execution, "evaluation_window_expired", "The repost evaluation window ended before this stage could run.")

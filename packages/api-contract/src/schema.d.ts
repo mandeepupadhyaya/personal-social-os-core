@@ -7624,6 +7624,10 @@ export interface components {
             name: string;
             /** @description Whether post and automatic repost delivery is paused for this workspace */
             publishing_paused: boolean;
+            /** @description Platform keys whose post and automatic repost delivery is paused */
+            publishing_paused_platforms: string[];
+            /** @description Platforms with active connected accounts or an existing platform pause */
+            publishing_platforms: string[];
             /** Format: int64 */
             random_delay_minutes: number;
             /** @description Whether every post needs an assigned client's approval of its current version before it can be scheduled or published */
@@ -10993,6 +10997,10 @@ export interface components {
             name: string;
             /** @description Whether post and automatic repost delivery is paused for this workspace */
             publishing_paused: boolean;
+            /** @description Platform keys whose post and automatic repost delivery is paused */
+            publishing_paused_platforms: string[];
+            /** @description Platforms with active connected accounts or an existing platform pause */
+            publishing_platforms: string[];
             /** Format: int64 */
             random_delay_minutes: number;
             /** @description Whether every post needs an assigned client's approval of its current version before it can be scheduled or published */
@@ -17719,6 +17727,8 @@ export interface components {
             name?: string;
             /** @description Pause post and automatic repost delivery for this workspace */
             publishing_paused?: boolean;
+            /** @description Platform keys whose post and automatic repost delivery should be paused */
+            publishing_paused_platforms?: string[];
             /** Format: int64 */
             random_delay_minutes?: number;
             /** @description Require an assigned client's approval for every post. Enabling needs client reviews on this deployment; disabling needs a signed-in browser session. */
@@ -17753,6 +17763,10 @@ export interface components {
             name: string;
             /** @description Whether post and automatic repost delivery is paused for this workspace */
             publishing_paused: boolean;
+            /** @description Platform keys whose post and automatic repost delivery is paused */
+            publishing_paused_platforms: string[];
+            /** @description Platforms with active connected accounts or an existing platform pause */
+            publishing_platforms: string[];
             /** Format: int64 */
             random_delay_minutes: number;
             /** @description Whether every post needs an assigned client's approval of its current version before it can be scheduled or published */

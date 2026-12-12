@@ -23,6 +23,7 @@
 	import { showToast } from '#lib/toast.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { getPlatformName } from '#lib/utils.ts';
 	import TimezoneSelect from '#lib/components/timezone-select.svelte';
 
 	let {
@@ -116,6 +117,41 @@
 				workspaceCtx.settings.publishing_paused === checked
 			) {
 				workspaceCtx.settings.publishing_paused = previous;
+			}
+			showToast(toUserMessage(cause, m.workspace_settings_save_failed()), 'error');
+		} finally {
+			saving = false;
+		}
+	}
+
+	async function setPlatformPublishingPaused(
+		platform: string,
+		checked: boolean | 'indeterminate'
+	) {
+		if (checked === 'indeterminate' || saving) return;
+		const workspaceID = workspaceCtx.currentWorkspace?.id;
+		const previous = [...workspaceCtx.settings.publishing_paused_platforms];
+		const wasPaused = previous.includes(platform);
+		if (!workspaceID || wasPaused === checked) return;
+		const pausedPlatforms = checked
+			? [...new Set([...previous, platform])].sort()
+			: previous.filter((pausedPlatform) => pausedPlatform !== platform);
+		workspaceCtx.settings.publishing_paused_platforms = pausedPlatforms;
+		saving = true;
+		try {
+			await workspaceCtx.saveSettings({ publishing_paused_platforms: pausedPlatforms });
+			if (workspaceCtx.currentWorkspace?.id !== workspaceID) return;
+			showToast(
+				checked
+					? m.settings_platform_pause_saved({ platform: getPlatformName(platform) })
+					: m.settings_platform_resume_saved({ platform: getPlatformName(platform) })
+			);
+		} catch (cause) {
+			if (
+				workspaceCtx.currentWorkspace?.id === workspaceID &&
+				workspaceCtx.settings.publishing_paused_platforms.includes(platform) === checked
+			) {
+				workspaceCtx.settings.publishing_paused_platforms = previous;
 			}
 			showToast(toUserMessage(cause, m.workspace_settings_save_failed()), 'error');
 		} finally {
@@ -296,6 +332,40 @@
 					</span>
 				</span>
 			</Label>
+			<div class="space-y-3 border-t border-border pt-4">
+				<div>
+					<h3 class="font-medium">{m.settings_platform_publishing_title()}</h3>
+					<p class="mt-1 text-sm text-muted-foreground">
+						{m.settings_platform_publishing_description()}
+					</p>
+				</div>
+				{#if workspaceCtx.settings.publishing_platforms.length === 0}
+					<p class="text-sm text-muted-foreground">
+						{m.settings_platform_publishing_no_accounts()}
+					</p>
+				{:else}
+					<div class="space-y-2">
+						{#each workspaceCtx.settings.publishing_platforms as platform (platform)}
+							<Label
+								for={`publishing-platform-${platform}`}
+								class="flex min-h-11 cursor-pointer items-start gap-3"
+							>
+								<Checkbox
+									id={`publishing-platform-${platform}`}
+									class="mt-1"
+									checked={workspaceCtx.settings.publishing_paused_platforms.includes(platform)}
+									disabled={saving}
+									onCheckedChange={(checked) =>
+										setPlatformPublishingPaused(platform, checked)}
+								/>
+								<span class="min-w-0 flex-1 font-medium">
+									{m.settings_platform_pause_label({ platform: getPlatformName(platform) })}
+								</span>
+							</Label>
+						{/each}
+					</div>
+				{/if}
+			</div>
 		</section>
 
 		{#if isAdmin && (workspaceCtx.currentWorkspace?.client_reviews_enabled || workspaceCtx.savedSettings.require_client_review)}

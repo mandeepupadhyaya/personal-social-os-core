@@ -13,6 +13,7 @@ import (
 	"github.com/openpost/backend/internal/publicprofiles"
 	"github.com/openpost/backend/internal/services/identity"
 	"github.com/openpost/backend/internal/services/medialifecycle"
+	"github.com/openpost/backend/internal/services/platformpublishing"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
@@ -30,18 +31,20 @@ type appReadModel struct {
 }
 
 type workspaceSettingsRead struct {
-	Name                string
-	AvatarURL           string
-	Color               string
-	Timezone            string
-	WeekStart           int
-	MediaCleanupDays    int
-	RandomDelayMinutes  int
-	SlotStartHour       int
-	SlotEndHour         int
-	SlotIntervalMinutes int
-	RequireClientReview bool
-	PublishingPaused    bool
+	Name                      string
+	AvatarURL                 string
+	Color                     string
+	Timezone                  string
+	WeekStart                 int
+	MediaCleanupDays          int
+	RandomDelayMinutes        int
+	SlotStartHour             int
+	SlotEndHour               int
+	SlotIntervalMinutes       int
+	RequireClientReview       bool
+	PublishingPaused          bool
+	PublishingPlatforms       []string
+	PublishingPausedPlatforms []string
 }
 
 func (r appReadModel) user(ctx context.Context, userID string) (*models.User, error) {
@@ -188,18 +191,24 @@ func (r appReadModel) workspaceSettings(
 	if err := r.db.NewSelect().Model(&workspace).Where("id = ?", workspaceID).Scan(ctx); err != nil {
 		return workspaceSettingsRead{}, true, err
 	}
+	publishingPlatforms, pausedPlatforms, err := platformpublishing.Settings(ctx, r.db, workspaceID)
+	if err != nil {
+		return workspaceSettingsRead{}, true, err
+	}
 	return workspaceSettingsRead{
-		Name:                workspace.Name,
-		AvatarURL:           workspace.AvatarURL,
-		Color:               normalizedWorkspaceColor(workspace.Color),
-		Timezone:            workspace.Timezone,
-		WeekStart:           workspace.WeekStart,
-		MediaCleanupDays:    medialifecycle.TemporaryIdleDays,
-		RandomDelayMinutes:  workspace.RandomDelayMinutes,
-		SlotStartHour:       workspace.SlotStartHour,
-		SlotEndHour:         workspace.SlotEndHour,
-		SlotIntervalMinutes: workspace.SlotIntervalMinutes,
-		RequireClientReview: workspace.RequireClientReview,
-		PublishingPaused:    workspace.PublishingPaused,
+		Name:                      workspace.Name,
+		AvatarURL:                 workspace.AvatarURL,
+		Color:                     normalizedWorkspaceColor(workspace.Color),
+		Timezone:                  workspace.Timezone,
+		WeekStart:                 workspace.WeekStart,
+		MediaCleanupDays:          medialifecycle.TemporaryIdleDays,
+		RandomDelayMinutes:        workspace.RandomDelayMinutes,
+		SlotStartHour:             workspace.SlotStartHour,
+		SlotEndHour:               workspace.SlotEndHour,
+		SlotIntervalMinutes:       workspace.SlotIntervalMinutes,
+		RequireClientReview:       workspace.RequireClientReview,
+		PublishingPaused:          workspace.PublishingPaused,
+		PublishingPlatforms:       publishingPlatforms,
+		PublishingPausedPlatforms: pausedPlatforms,
 	}, true, nil
 }

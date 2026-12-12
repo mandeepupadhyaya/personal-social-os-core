@@ -32,6 +32,8 @@ Every attempt runs with its kind's deadline (`jobregistry.Timeout`, 10 minutes b
 
 Each lane's maintenance loop runs beside the lane and recovers that lane's jobs whose lease is older than `jobregistry.StaleProcessingAge` (15 minutes), every 30 seconds. Ordinary jobs return to `pending` without incrementing attempts, ambiguous provider writes fail instead of repeating, and publication jobs recover through `services/publishrecovery`, which startup migration also uses. A publication job that cannot be recovered safely is failed with a visible reason instead of blocking other recovery. Job payload workspace scoping uses database-portable JSON expressions so the same queue paths work on SQLite and Postgres.
 
+Workspace and per-platform publishing pauses are claim constraints for publication and repost jobs. A mixed publication job can deliver to enabled platforms while retaining paused renditions in its authorization batch; it returns to `pending` without consuming an attempt, then resumes when the relevant pause is removed. Repost execution checks its target platform before changing execution state or writing to the provider. Pause-setting updates notify the queue, and accounts remain connected.
+
 ## Retention
 
 The general lane's maintenance loop prunes finished jobs hourly, by their last run time. Completed jobs are kept for 30 days and failed jobs for 90 days, because the Posts page lists failed delivery jobs. Pending and processing jobs are never pruned. Publications, renditions, lifecycle events, authorization receipts and provider write attempts keep the durable record of each post.

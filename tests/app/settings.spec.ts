@@ -248,6 +248,78 @@ test.describe("workspace settings", () => {
     ).toBe(true);
     expect(errors).toEqual([]);
   });
+
+  test("per-platform publishing controls show connected platforms and persist pauses", async ({
+    page,
+    request,
+  }, testInfo) => {
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    const auth = await registerUser(request, `platform-pause-${Date.now()}@example.com`);
+    const workspace = await createWorkspace(request, auth.token, "Platform pause");
+    await authenticatePage(page, auth.token);
+    const accountX = randomUUID();
+    const accountLinkedIn = randomUUID();
+    execute(`INSERT INTO social_accounts
+      (id, workspace_id, slug, platform, account_id, account_username, access_token_encrypted, is_active)
+      VALUES ('${accountX}', '${workspace.id}', 'x-test', 'x', 'x-test', 'Test X', '\\x00', true),
+      ('${accountLinkedIn}', '${workspace.id}', 'linkedin-test', 'linkedin', 'linkedin-test',
+      'Test LinkedIn', '\\x00', true);`);
+    await page.addInitScript((mode) => localStorage.setItem("mode-watcher-mode", mode), "light");
+    await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/settings?tab=general&workspace=${workspace.id}`);
+
+    const xPause = page.getByRole("checkbox", { name: "Pause X publishing" });
+    const linkedinPause = page.getByRole("checkbox", { name: "Pause LinkedIn publishing" });
+    await expect(xPause).toBeVisible();
+    await expect(linkedinPause).toBeVisible();
+    await expect(xPause).not.toBeChecked();
+    await expect(linkedinPause).not.toBeChecked();
+    const pauseRequest = page.waitForRequest(
+      (candidate) =>
+        candidate.method() === "PATCH" &&
+        candidate.url().includes(`/api/v1/workspaces/${workspace.id}/settings`),
+    );
+    await xPause.check();
+    expect((await pauseRequest).postDataJSON()).toMatchObject({
+      publishing_paused_platforms: ["x"],
+    });
+    await page.locator("#publishing").screenshot({
+      path: testInfo.outputPath("platform-pause-light-390.png"),
+    });
+    await page.reload();
+    await expect(xPause).toBeChecked();
+    await expect(linkedinPause).not.toBeChecked();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+
+    await page.addInitScript((mode) => localStorage.setItem("mode-watcher-mode", mode), "dark");
+    await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+    await page.setViewportSize({ width: 320, height: 780 });
+    await page.reload();
+    await expect(xPause).toBeChecked();
+    await expect(linkedinPause).not.toBeChecked();
+    await xPause.scrollIntoViewIfNeeded();
+    await expect(xPause).toBeInViewport();
+    await page.locator("#publishing").screenshot({
+      path: testInfo.outputPath("platform-pause-dark-320.png"),
+    });
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+
+    const resumed = page.waitForResponse(
+      (response) =>
+        response.request().method() === "PATCH" &&
+        response.url().includes(`/api/v1/workspaces/${workspace.id}/settings`),
+    );
+    await xPause.uncheck();
+    expect((await resumed).ok()).toBe(true);
+    await expect(xPause).not.toBeChecked();
+    expect(errors).toEqual([]);
+  });
 });
 
 test.describe("app branding", () => {
