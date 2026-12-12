@@ -1,0 +1,47 @@
+name: Investor Pages
+
+on:
+  push:
+    branches:
+      - docs/reader-feedback-and-agent-prompts
+    paths:
+      - ".github/workflows/investor-pages.yml"
+      - "pages-demo/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: investor-pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Assemble static preview
+        run: |
+          mkdir -p dist/investor-pages/assets
+          cp pages-demo/index.html pages-demo/styles.css dist/investor-pages/
+          cp -R pages-demo/assets/. dist/investor-pages/assets/
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa
+        with:
+          path: dist/investor-pages
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e
