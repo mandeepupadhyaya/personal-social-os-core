@@ -14,6 +14,7 @@ import (
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/config"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/pgnotify"
 	"github.com/openpost/backend/internal/services/auditprojection"
 	authservice "github.com/openpost/backend/internal/services/auth"
 	"github.com/openpost/backend/internal/services/entitlements"
@@ -1573,6 +1574,7 @@ type GetWorkspaceSettingsOutput struct {
 		SlotEndHour         int    `json:"slot_end_hour"`
 		SlotIntervalMinutes int    `json:"slot_interval_minutes"`
 		RequireClientReview bool   `json:"require_client_review" doc:"Whether every post needs an assigned client's approval of its current version before it can be scheduled or published"`
+		PublishingPaused    bool   `json:"publishing_paused" doc:"Whether post and automatic repost delivery is paused for this workspace"`
 	}
 }
 
@@ -1590,6 +1592,7 @@ type UpdateWorkspaceSettingsInput struct {
 		SlotEndHour         *int    `json:"slot_end_hour,omitempty"`
 		SlotIntervalMinutes *int    `json:"slot_interval_minutes,omitempty"`
 		RequireClientReview *bool   `json:"require_client_review,omitempty" doc:"Require an assigned client's approval for every post. Enabling needs client reviews on this deployment; disabling needs a signed-in browser session."`
+		PublishingPaused    *bool   `json:"publishing_paused,omitempty" doc:"Pause post and automatic repost delivery for this workspace"`
 	}
 }
 
@@ -1606,6 +1609,7 @@ type UpdateWorkspaceSettingsOutput struct {
 		SlotEndHour         int    `json:"slot_end_hour"`
 		SlotIntervalMinutes int    `json:"slot_interval_minutes"`
 		RequireClientReview bool   `json:"require_client_review" doc:"Whether every post needs an assigned client's approval of its current version before it can be scheduled or published"`
+		PublishingPaused    bool   `json:"publishing_paused" doc:"Whether post and automatic repost delivery is paused for this workspace"`
 	}
 }
 
@@ -1647,6 +1651,7 @@ func (h *WorkspaceHandler) GetWorkspaceSettings(api huma.API) {
 			SlotEndHour         int    `json:"slot_end_hour"`
 			SlotIntervalMinutes int    `json:"slot_interval_minutes"`
 			RequireClientReview bool   `json:"require_client_review" doc:"Whether every post needs an assigned client's approval of its current version before it can be scheduled or published"`
+			PublishingPaused    bool   `json:"publishing_paused" doc:"Whether post and automatic repost delivery is paused for this workspace"`
 		}{
 			Name:                settings.Name,
 			AvatarURL:           settings.AvatarURL,
@@ -1659,6 +1664,7 @@ func (h *WorkspaceHandler) GetWorkspaceSettings(api huma.API) {
 			SlotEndHour:         settings.SlotEndHour,
 			SlotIntervalMinutes: settings.SlotIntervalMinutes,
 			RequireClientReview: settings.RequireClientReview,
+			PublishingPaused:    settings.PublishingPaused,
 		}}, nil
 	})
 }
@@ -1756,11 +1762,24 @@ func (h *WorkspaceHandler) UpdateWorkspaceSettings(api huma.API) {
 			}
 			workspace.RequireClientReview = *input.Body.RequireClientReview
 		}
+		publishingPausedChanged := input.Body.PublishingPaused != nil &&
+			*input.Body.PublishingPaused != workspace.PublishingPaused
+		if input.Body.PublishingPaused != nil {
+			workspace.PublishingPaused = *input.Body.PublishingPaused
+		}
 
-		_, err = h.db.NewUpdate().Model(&workspace).
-			Column("name", "avatar_url", "color", "timezone", "week_start", "random_delay_minutes", "slot_start_hour", "slot_end_hour", "slot_interval_minutes", "require_client_review").
-			Where("id = ?", input.PathID).
-			Exec(ctx)
+		err = h.db.RunInTx(ctx, nil, func(txCtx context.Context, tx bun.Tx) error {
+			if _, updateErr := tx.NewUpdate().Model(&workspace).
+				Column("name", "avatar_url", "color", "timezone", "week_start", "random_delay_minutes", "slot_start_hour", "slot_end_hour", "slot_interval_minutes", "require_client_review", "publishing_paused").
+				Where("id = ?", input.PathID).
+				Exec(txCtx); updateErr != nil {
+				return updateErr
+			}
+			if publishingPausedChanged {
+				return pgnotify.Notify(txCtx, tx, pgnotify.ChannelJobs, "publishing-paused:"+input.PathID)
+			}
+			return nil
+		})
 		if err != nil {
 			return nil, huma.Error500InternalServerError("failed to update workspace")
 		}
@@ -1777,6 +1796,7 @@ func (h *WorkspaceHandler) UpdateWorkspaceSettings(api huma.API) {
 			SlotEndHour         int    `json:"slot_end_hour"`
 			SlotIntervalMinutes int    `json:"slot_interval_minutes"`
 			RequireClientReview bool   `json:"require_client_review" doc:"Whether every post needs an assigned client's approval of its current version before it can be scheduled or published"`
+			PublishingPaused    bool   `json:"publishing_paused" doc:"Whether post and automatic repost delivery is paused for this workspace"`
 		}{
 			Name:                workspace.Name,
 			AvatarURL:           workspace.AvatarURL,
@@ -1789,6 +1809,7 @@ func (h *WorkspaceHandler) UpdateWorkspaceSettings(api huma.API) {
 			SlotEndHour:         workspace.SlotEndHour,
 			SlotIntervalMinutes: workspace.SlotIntervalMinutes,
 			RequireClientReview: workspace.RequireClientReview,
+			PublishingPaused:    workspace.PublishingPaused,
 		}}, nil
 	})
 }

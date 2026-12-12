@@ -56,6 +56,37 @@ func TestWorkspaceSettingsRejectInvertedComposerRangeWithoutSaving(t *testing.T)
 	}
 }
 
+func TestWorkspaceSettingsPauseAndResumePublishing(t *testing.T) {
+	t.Parallel()
+
+	srv := newWorkspaceTestServer(t, entitlements.NewSelfHostedService())
+	srv.handler.GetWorkspaceSettings(srv.api)
+	srv.handler.UpdateWorkspaceSettings(srv.api)
+	seedWorkspaceUserAndMember(t, srv.db, "user-1", "user@example.com", models.WorkspaceRoleAdmin)
+
+	paused := srv.patchJSON(t, "/api/v1/workspaces/ws-1/settings", map[string]any{
+		"publishing_paused": true,
+	}, "web-token")
+	require.Equal(t, http.StatusOK, paused.Code, paused.Body.String())
+	var pausedSettings map[string]any
+	require.NoError(t, json.Unmarshal(paused.Body.Bytes(), &pausedSettings))
+	require.Equal(t, true, pausedSettings["publishing_paused"])
+
+	read := srv.getJSON(t, "/api/v1/workspaces/ws-1/settings", "web-token")
+	require.Equal(t, http.StatusOK, read.Code, read.Body.String())
+	var readSettings map[string]any
+	require.NoError(t, json.Unmarshal(read.Body.Bytes(), &readSettings))
+	require.Equal(t, true, readSettings["publishing_paused"])
+
+	resumed := srv.patchJSON(t, "/api/v1/workspaces/ws-1/settings", map[string]any{
+		"publishing_paused": false,
+	}, "web-token")
+	require.Equal(t, http.StatusOK, resumed.Code, resumed.Body.String())
+	var resumedSettings map[string]any
+	require.NoError(t, json.Unmarshal(resumed.Body.Bytes(), &resumedSettings))
+	require.Equal(t, false, resumedSettings["publishing_paused"])
+}
+
 func newWorkspaceTestServer(t *testing.T, entitlement entitlements.Service) *workspaceTestServer {
 	return newWorkspaceTestServerWithAuthenticator(t, entitlement, testAuthenticator{})
 }

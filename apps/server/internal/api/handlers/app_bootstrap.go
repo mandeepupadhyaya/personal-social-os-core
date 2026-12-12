@@ -30,6 +30,7 @@ type AppBootstrapWorkspaceSettings struct {
 	SlotEndHour         int      `json:"slot_end_hour"`
 	SlotIntervalMinutes int      `json:"slot_interval_minutes"`
 	RequireClientReview bool     `json:"require_client_review" doc:"Whether every post needs an assigned client's approval of its current version before it can be scheduled or published"`
+	PublishingPaused    bool     `json:"publishing_paused" doc:"Whether post and automatic repost delivery is paused for this workspace"`
 }
 
 type AppBootstrapUserProfile struct {
@@ -156,5 +157,6 @@ func bootstrapWorkspaceSettings(settings workspaceSettingsRead) *AppBootstrapWor
 		SlotEndHour:         settings.SlotEndHour,
 		SlotIntervalMinutes: settings.SlotIntervalMinutes,
 		RequireClientReview: settings.RequireClientReview,
+		PublishingPaused:    settings.PublishingPaused,
 	}
 }

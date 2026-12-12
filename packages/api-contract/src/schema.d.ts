@@ -7622,6 +7622,8 @@ export interface components {
              */
             media_cleanup_days: 14;
             name: string;
+            /** @description Whether post and automatic repost delivery is paused for this workspace */
+            publishing_paused: boolean;
             /** Format: int64 */
             random_delay_minutes: number;
             /** @description Whether every post needs an assigned client's approval of its current version before it can be scheduled or published */
@@ -10989,6 +10991,8 @@ export interface components {
              */
             media_cleanup_days: 14;
             name: string;
+            /** @description Whether post and automatic repost delivery is paused for this workspace */
+            publishing_paused: boolean;
             /** Format: int64 */
             random_delay_minutes: number;
             /** @description Whether every post needs an assigned client's approval of its current version before it can be scheduled or published */
@@ -17713,6 +17717,8 @@ export interface components {
             media_cleanup_days?: number;
             /** @description Workspace name */
             name?: string;
+            /** @description Pause post and automatic repost delivery for this workspace */
+            publishing_paused?: boolean;
             /** Format: int64 */
             random_delay_minutes?: number;
             /** @description Require an assigned client's approval for every post. Enabling needs client reviews on this deployment; disabling needs a signed-in browser session. */
@@ -17745,6 +17751,8 @@ export interface components {
              */
             media_cleanup_days: 14;
             name: string;
+            /** @description Whether post and automatic repost delivery is paused for this workspace */
+            publishing_paused: boolean;
             /** Format: int64 */
             random_delay_minutes: number;
             /** @description Whether every post needs an assigned client's approval of its current version before it can be scheduled or published */

@@ -41,6 +41,7 @@ type workspaceSettingsRead struct {
 	SlotEndHour         int
 	SlotIntervalMinutes int
 	RequireClientReview bool
+	PublishingPaused    bool
 }
 
 func (r appReadModel) user(ctx context.Context, userID string) (*models.User, error) {
@@ -199,5 +200,6 @@ func (r appReadModel) workspaceSettings(
 		SlotEndHour:         workspace.SlotEndHour,
 		SlotIntervalMinutes: workspace.SlotIntervalMinutes,
 		RequireClientReview: workspace.RequireClientReview,
+		PublishingPaused:    workspace.PublishingPaused,
 	}, true, nil
 }

@@ -68,7 +68,8 @@ function settings(timezone: string) {
 		random_delay_minutes: 5,
 		slot_start_hour: 6,
 		slot_end_hour: 22,
-		slot_interval_minutes: 30
+		slot_interval_minutes: 30,
+		publishing_paused: false
 	};
 }
 
@@ -120,6 +121,23 @@ describe('workspace settings state', () => {
 		vi.spyOn(console, 'error').mockImplementation(() => undefined);
 		storageData.clear();
 		localStorage.removeItem('openpost_current_workspace');
+	});
+
+	it('saves the workspace publishing pause state', async () => {
+		mocks.patch.mockResolvedValueOnce({ data: null, error: null });
+		const context = new WorkspaceContext();
+		context.currentWorkspace = workspaceA;
+		context.workspaces = [workspaceA];
+		context.settingsWorkspaceID = workspaceA.id;
+
+		await context.saveSettings({ publishing_paused: true });
+
+		expect(mocks.patch).toHaveBeenCalledWith('/workspaces/{id}/settings', {
+			params: { path: { id: workspaceA.id } },
+			body: { publishing_paused: true }
+		});
+		expect(context.settings.publishing_paused).toBe(true);
+		expect(context.savedSettings.publishing_paused).toBe(true);
 	});
 
 	it('deduplicates concurrent workspace initialization requests', async () => {

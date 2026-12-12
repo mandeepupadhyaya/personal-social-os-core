@@ -534,7 +534,10 @@ func (w *BackgroundWorker) Start(ctx context.Context) {
 // database error) is retried after a second rather than in a tight loop.
 func (w *BackgroundWorker) idleWait(ctx context.Context) time.Duration {
 	var next sql.NullTime
-	query := w.db.NewSelect().Model((*models.Job)(nil)).ColumnExpr("min(run_at)").Where("status = ?", jobStatusPending)
+	query := w.db.NewSelect().Model((*models.Job)(nil)).
+		ColumnExpr("min(run_at)").
+		Where("status = ?", jobStatusPending)
+	query = excludePausedPublishingJobs(query)
 	if err := scopeToLane(w, query).Scan(ctx, &next); err != nil || !next.Valid {
 		return w.interval
 	}
@@ -630,6 +633,32 @@ func (w *BackgroundWorker) laneTypes(jobTypes []string) []string {
 
 type typeFilteredQuery[Q any] interface {
 	Where(string, ...any) Q
+}
+
+const pausedPublishingJobPredicate = `NOT (
+	((type = ? OR type = ?) AND EXISTS (
+		SELECT 1
+		FROM publications AS paused_publication
+		JOIN workspaces AS paused_workspace ON paused_workspace.id = paused_publication.workspace_id
+		WHERE paused_publication.id = COALESCE(NULLIF(scope_id, ''), payload ->> 'publication_id')
+			AND paused_workspace.publishing_paused
+	))
+	OR (type = ? AND EXISTS (
+		SELECT 1
+		FROM repost_executions AS paused_repost
+		JOIN workspaces AS paused_workspace ON paused_workspace.id = paused_repost.workspace_id
+		WHERE paused_repost.id = COALESCE(NULLIF(scope_id, ''), payload ->> 'execution_id')
+			AND paused_workspace.publishing_paused
+	))
+)`
+
+func excludePausedPublishingJobs[Q typeFilteredQuery[Q]](query Q) Q {
+	return query.Where(
+		pausedPublishingJobPredicate,
+		jobregistry.TypePublishPublication,
+		jobregistry.TypePublishPost,
+		jobregistry.TypeRepostExecute,
+	)
 }
 
 // scopeToLane limits a jobs query to the types this worker claims, so a lane
@@ -812,6 +841,7 @@ func (w *BackgroundWorker) processNextJobIfAvailable(ctx context.Context) bool {
 			SELECT id
 			FROM jobs
 			WHERE status = ? AND run_at <= CURRENT_TIMESTAMP AND (? OR type IN (?)) AND (? OR type NOT IN (?))
+				AND `+pausedPublishingJobPredicate+`
 			ORDER BY run_at ASC, id ASC
 			FOR UPDATE SKIP LOCKED
 			LIMIT 1
@@ -821,7 +851,9 @@ func (w *BackgroundWorker) processNextJobIfAvailable(ctx context.Context) bool {
 		FROM next_job
 		WHERE jobs.id = next_job.id AND jobs.status = ?
 		RETURNING jobs.*
-	`, jobStatusPending, len(w.jobTypes) == 0, bun.List(w.jobTypes), len(w.excludedJobTypes) == 0, bun.List(w.excludedJobTypes), jobStatusProcessing, w.workerID, jobStatusPending).Scan(ctx, job)
+	`, jobStatusPending, len(w.jobTypes) == 0, bun.List(w.jobTypes), len(w.excludedJobTypes) == 0, bun.List(w.excludedJobTypes),
+		jobregistry.TypePublishPublication, jobregistry.TypePublishPost, jobregistry.TypeRepostExecute,
+		jobStatusProcessing, w.workerID, jobStatusPending).Scan(ctx, job)
 
 	if err != nil {
 		if !errors.Is(err, sql.ErrNoRows) {
