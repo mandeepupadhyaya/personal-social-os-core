@@ -54,6 +54,7 @@ interface WorkspaceSettings {
 	slot_end_hour: number;
 	slot_interval_minutes: number;
 	require_client_review: boolean;
+	publishing_paused: boolean;
 }
 
 export interface WorkspaceSwitchRequest {
@@ -77,7 +78,8 @@ function defaultWorkspaceSettings(): WorkspaceSettings {
 		slot_start_hour: 5,
 		slot_end_hour: 23,
 		slot_interval_minutes: 15,
-		require_client_review: false
+		require_client_review: false,
+		publishing_paused: false
 	};
 }
 
@@ -547,7 +549,8 @@ export class WorkspaceContext {
 			slot_start_hour: data.slot_start_hour ?? 5,
 			slot_end_hour: data.slot_end_hour ?? 23,
 			slot_interval_minutes: data.slot_interval_minutes ?? 15,
-			require_client_review: data.require_client_review ?? false
+			require_client_review: data.require_client_review ?? false,
+			publishing_paused: data.publishing_paused ?? false
 		};
 		this.settings = loadedSettings;
 		this.savedSettings = structuredClone(loadedSettings);
@@ -673,6 +676,8 @@ export class WorkspaceContext {
 			if (updates.slot_end_hour !== undefined) this.settings.slot_end_hour = updates.slot_end_hour;
 			if (updates.slot_interval_minutes !== undefined)
 				this.settings.slot_interval_minutes = updates.slot_interval_minutes;
+			if (updates.publishing_paused !== undefined)
+				this.settings.publishing_paused = updates.publishing_paused;
 
 			this.savedSettings = { ...this.savedSettings, ...structuredClone(updates) };
 			this.workspaces = this.workspaces.map((workspace) =>

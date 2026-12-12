@@ -1606,6 +1606,10 @@
 					"name": {
 						"type": "string"
 					},
+					"publishing_paused": {
+						"description": "Whether post and automatic repost delivery is paused for this workspace",
+						"type": "boolean"
+					},
 					"random_delay_minutes": {
 						"format": "int64",
 						"type": "integer"
@@ -1645,7 +1649,8 @@
 					"slot_start_hour",
 					"slot_end_hour",
 					"slot_interval_minutes",
-					"require_client_review"
+					"require_client_review",
+					"publishing_paused"
 				],
 				"type": ["object", "null"]
 			},
@@ -9411,6 +9416,10 @@
 					"name": {
 						"type": "string"
 					},
+					"publishing_paused": {
+						"description": "Whether post and automatic repost delivery is paused for this workspace",
+						"type": "boolean"
+					},
 					"random_delay_minutes": {
 						"format": "int64",
 						"type": "integer"
@@ -9450,7 +9459,8 @@
 					"slot_start_hour",
 					"slot_end_hour",
 					"slot_interval_minutes",
-					"require_client_review"
+					"require_client_review",
+					"publishing_paused"
 				],
 				"type": "object"
 			},
@@ -26084,6 +26094,10 @@
 						"minLength": 1,
 						"type": "string"
 					},
+					"publishing_paused": {
+						"description": "Pause post and automatic repost delivery for this workspace",
+						"type": "boolean"
+					},
 					"random_delay_minutes": {
 						"format": "int64",
 						"type": "integer"
@@ -26143,6 +26157,10 @@
 					"name": {
 						"type": "string"
 					},
+					"publishing_paused": {
+						"description": "Whether post and automatic repost delivery is paused for this workspace",
+						"type": "boolean"
+					},
 					"random_delay_minutes": {
 						"format": "int64",
 						"type": "integer"
@@ -26182,7 +26200,8 @@
 					"slot_start_hour",
 					"slot_end_hour",
 					"slot_interval_minutes",
-					"require_client_review"
+					"require_client_review",
+					"publishing_paused"
 				],
 				"type": "object"
 			},

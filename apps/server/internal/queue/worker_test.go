@@ -189,6 +189,78 @@ func TestWorkerFailsUnknownJobTypes(t *testing.T) {
 	require.NotContains(t, recorder.Exceptions[0].Properties, "payload")
 }
 
+func TestWorkerLeavesPausedWorkspacePublishingJobsQueued(t *testing.T) {
+	t.Parallel()
+
+	db := createTestDB(t)
+	now := time.Now().UTC()
+	_, err := db.NewUpdate().Model((*models.Workspace)(nil)).
+		Set("publishing_paused = ?", true).
+		Where("id = ?", "workspace-1").
+		Exec(t.Context())
+	require.NoError(t, err)
+
+	publication := &models.Publication{
+		ID: "publication-paused", WorkspaceID: "workspace-1", CreatedByID: "user-1",
+		Title: "Paused post", ContentProfile: models.ContentProfileShortText,
+		SourceText: "Paused post", SourceContent: "Paused post",
+		Status: models.PublicationStatusScheduled, CreatedAt: now, UpdatedAt: now,
+	}
+	_, err = db.NewInsert().Model(publication).Exec(t.Context())
+	require.NoError(t, err)
+	rendition := &models.Rendition{
+		ID: "rendition-paused", PublicationID: publication.ID, SocialAccountID: "account-1",
+		TargetKey: "x", Platform: "x", Profile: models.ContentProfileShortText,
+		Status: models.RenditionStatusPublished,
+	}
+	_, err = db.NewInsert().Model(rendition).Exec(t.Context())
+	require.NoError(t, err)
+	repost := &models.RepostExecution{
+		ID: "repost-paused", WorkspaceID: "workspace-1", PublicationID: publication.ID,
+		RenditionID: rendition.ID, SourceAccountID: "account-1", TargetAccountID: "account-1",
+		RuleSnapshotJSON: `{}`, Status: repostservice.StatusReady, CurrentStage: 1, TotalStages: 1,
+		StageHistoryJSON: `[]`, LastMetricsJSON: `{}`,
+		EligibleAfter: now, DeadlineAt: now.Add(time.Hour),
+	}
+	_, err = db.NewInsert().Model(repost).Exec(t.Context())
+	require.NoError(t, err)
+	_, _, err = jobregistry.Enqueue(t.Context(), db, jobregistry.Spec{
+		Type: jobregistry.TypePublishPublication,
+		Payload: `{"publication_id":"publication-paused","rendition_id":"rendition-paused",` +
+			`"authorization_batch_id":"authorization-paused"}`,
+		RunAt: now.Add(-time.Minute),
+	})
+	require.NoError(t, err)
+	_, _, err = jobregistry.Enqueue(t.Context(), db, jobregistry.Spec{
+		Type:    jobregistry.TypeRepostExecute,
+		Payload: `{"execution_id":"repost-paused"}`, RunAt: now.Add(-time.Minute),
+		Identity: jobregistry.Identity{ScopeID: repost.ID, DedupeKey: jobregistry.TypeRepostExecute},
+	})
+	require.NoError(t, err)
+
+	worker := NewWorker(db, "worker-publishing-pause", time.Hour, nil, nil, stubStorage{})
+	require.Equal(t, time.Hour, worker.idleWait(t.Context()))
+	require.False(t, worker.processNextJobIfAvailable(t.Context()))
+
+	var queued int
+	require.NoError(t, db.NewSelect().Model((*models.Job)(nil)).
+		ColumnExpr("count(*)").
+		Where("status = ?", jobStatusPending).
+		Where("type IN (?)", bun.List([]string{
+			jobregistry.TypePublishPublication, jobregistry.TypeRepostExecute,
+		})).
+		Scan(t.Context(), &queued))
+	require.Equal(t, 2, queued)
+
+	_, err = db.NewUpdate().Model((*models.Workspace)(nil)).
+		Set("publishing_paused = ?", false).
+		Where("id = ?", "workspace-1").
+		Exec(t.Context())
+	require.NoError(t, err)
+	require.True(t, worker.processNextJobIfAvailable(t.Context()))
+	require.True(t, worker.processNextJobIfAvailable(t.Context()))
+}
+
 func TestWorkerRequeuesCurrentJobForRepostContinuation(t *testing.T) {
 	t.Parallel()
 

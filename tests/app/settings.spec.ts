@@ -190,6 +190,64 @@ test.describe("workspace settings", () => {
     await page.reload();
     await expect(review).not.toBeChecked();
   });
+
+  test("workspace publishing pause saves immediately across themes and phone widths", async ({
+    page,
+    request,
+  }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    const auth = await registerUser(request, `workspace-pause-${Date.now()}@example.com`);
+    const workspace = await createWorkspace(request, auth.token, "Publishing pause");
+    await authenticatePage(page, auth.token);
+    await page.addInitScript((mode) => localStorage.setItem("mode-watcher-mode", mode), "light");
+    await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+    await page.setViewportSize({ width: 320, height: 780 });
+    await page.goto(`/settings?tab=general&workspace=${workspace.id}`);
+
+    const pause = page.getByRole("checkbox", { name: "Pause publishing in this Workspace" });
+    await expect(pause).toBeVisible();
+    await expect(pause).not.toBeChecked();
+    await expect(
+      page.getByText(
+        "Posts and automatic reposts stay queued. Sends already in progress may finish.",
+        { exact: true },
+      ),
+    ).toBeVisible();
+    const paused = page.waitForResponse(
+      (response) =>
+        response.request().method() === "PATCH" &&
+        response.url().includes(`/api/v1/workspaces/${workspace.id}/settings`),
+    );
+    await pause.check();
+    const pausedResponse = await paused;
+    expect(pausedResponse.ok(), await pausedResponse.text()).toBe(true);
+    expect(await pausedResponse.json()).toMatchObject({ publishing_paused: true });
+    await page.reload();
+    await expect(pause).toBeChecked();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+
+    await page.addInitScript((mode) => localStorage.setItem("mode-watcher-mode", mode), "dark");
+    await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.reload();
+    await expect(pause).toBeChecked();
+    const resumed = page.waitForResponse(
+      (response) =>
+        response.request().method() === "PATCH" &&
+        response.url().includes(`/api/v1/workspaces/${workspace.id}/settings`),
+    );
+    await pause.uncheck();
+    const resumedResponse = await resumed;
+    expect(resumedResponse.ok(), await resumedResponse.text()).toBe(true);
+    expect(await resumedResponse.json()).toMatchObject({ publishing_paused: false });
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+    expect(errors).toEqual([]);
+  });
 });
 
 test.describe("app branding", () => {

@@ -97,6 +97,32 @@
 		}
 	}
 
+	async function setPublishingPaused(checked: boolean | 'indeterminate') {
+		if (checked === 'indeterminate' || saving) return;
+		const workspaceID = workspaceCtx.currentWorkspace?.id;
+		if (!workspaceID || workspaceCtx.settings.publishing_paused === checked) return;
+		const previous = workspaceCtx.settings.publishing_paused;
+		workspaceCtx.settings.publishing_paused = checked;
+		saving = true;
+		try {
+			await workspaceCtx.saveSettings({ publishing_paused: checked });
+			if (workspaceCtx.currentWorkspace?.id !== workspaceID) return;
+			showToast(
+				checked ? m.settings_publishing_pause_saved() : m.settings_publishing_resume_saved()
+			);
+		} catch (cause) {
+			if (
+				workspaceCtx.currentWorkspace?.id === workspaceID &&
+				workspaceCtx.settings.publishing_paused === checked
+			) {
+				workspaceCtx.settings.publishing_paused = previous;
+			}
+			showToast(toUserMessage(cause, m.workspace_settings_save_failed()), 'error');
+		} finally {
+			saving = false;
+		}
+	}
+
 	function discardSettings() {
 		workspaceCtx.discardSettings();
 		nameTouched = false;
@@ -247,6 +273,29 @@
 					</Select.Root>
 				</div>
 			</div>
+		</section>
+
+		<section id="publishing" class="scroll-mt-24 space-y-4">
+			<SectionHeader title={m.settings_publishing()} />
+			<Label for="publishing-paused" class="flex min-h-11 cursor-pointer items-start gap-3">
+				<Checkbox
+					id="publishing-paused"
+					class="mt-1"
+					checked={workspaceCtx.settings.publishing_paused}
+					disabled={saving}
+					onCheckedChange={setPublishingPaused}
+					aria-describedby="publishing-paused-description"
+				/>
+				<span class="min-w-0 flex-1">
+					<span class="font-medium">{m.settings_publishing_paused()}</span>
+					<span
+						id="publishing-paused-description"
+						class="mt-1 block text-sm font-normal text-muted-foreground"
+					>
+						{m.settings_publishing_paused_description()}
+					</span>
+				</span>
+			</Label>
 		</section>
 
 		{#if isAdmin && (workspaceCtx.currentWorkspace?.client_reviews_enabled || workspaceCtx.savedSettings.require_client_review)}
