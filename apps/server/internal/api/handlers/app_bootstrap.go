@@ -18,19 +18,21 @@ type AppBootstrapInput struct {
 }
 
 type AppBootstrapWorkspaceSettings struct {
-	_                   struct{} `nullable:"true"`
-	Name                string   `json:"name"`
-	AvatarURL           string   `json:"avatar_url"`
-	Color               string   `json:"color"`
-	Timezone            string   `json:"timezone"`
-	WeekStart           int      `json:"week_start"`
-	MediaCleanupDays    int      `json:"media_cleanup_days" enum:"14" default:"14" deprecated:"true" doc:"Deprecated compatibility value. Always 14; temporary-media cleanup cannot be configured."`
-	RandomDelayMinutes  int      `json:"random_delay_minutes"`
-	SlotStartHour       int      `json:"slot_start_hour"`
-	SlotEndHour         int      `json:"slot_end_hour"`
-	SlotIntervalMinutes int      `json:"slot_interval_minutes"`
-	RequireClientReview bool     `json:"require_client_review" doc:"Whether every post needs an assigned client's approval of its current version before it can be scheduled or published"`
-	PublishingPaused    bool     `json:"publishing_paused" doc:"Whether post and automatic repost delivery is paused for this workspace"`
+	_                         struct{} `nullable:"true"`
+	Name                      string   `json:"name"`
+	AvatarURL                 string   `json:"avatar_url"`
+	Color                     string   `json:"color"`
+	Timezone                  string   `json:"timezone"`
+	WeekStart                 int      `json:"week_start"`
+	MediaCleanupDays          int      `json:"media_cleanup_days" enum:"14" default:"14" deprecated:"true" doc:"Deprecated compatibility value. Always 14; temporary-media cleanup cannot be configured."`
+	RandomDelayMinutes        int      `json:"random_delay_minutes"`
+	SlotStartHour             int      `json:"slot_start_hour"`
+	SlotEndHour               int      `json:"slot_end_hour"`
+	SlotIntervalMinutes       int      `json:"slot_interval_minutes"`
+	RequireClientReview       bool     `json:"require_client_review" doc:"Whether every post needs an assigned client's approval of its current version before it can be scheduled or published"`
+	PublishingPaused          bool     `json:"publishing_paused" doc:"Whether post and automatic repost delivery is paused for this workspace"`
+	PublishingPlatforms       []string `json:"publishing_platforms" nullable:"false" doc:"Platforms with active connected accounts or an existing platform pause"`
+	PublishingPausedPlatforms []string `json:"publishing_paused_platforms" nullable:"false" doc:"Platform keys whose post and automatic repost delivery is paused"`
 }
 
 type AppBootstrapUserProfile struct {
@@ -146,17 +148,19 @@ func selectBootstrapWorkspace(workspaces []WorkspaceResponse, preferredWorkspace
 
 func bootstrapWorkspaceSettings(settings workspaceSettingsRead) *AppBootstrapWorkspaceSettings {
 	return &AppBootstrapWorkspaceSettings{
-		Name:                settings.Name,
-		AvatarURL:           settings.AvatarURL,
-		Color:               settings.Color,
-		Timezone:            settings.Timezone,
-		WeekStart:           settings.WeekStart,
-		MediaCleanupDays:    settings.MediaCleanupDays,
-		RandomDelayMinutes:  settings.RandomDelayMinutes,
-		SlotStartHour:       settings.SlotStartHour,
-		SlotEndHour:         settings.SlotEndHour,
-		SlotIntervalMinutes: settings.SlotIntervalMinutes,
-		RequireClientReview: settings.RequireClientReview,
-		PublishingPaused:    settings.PublishingPaused,
+		Name:                      settings.Name,
+		AvatarURL:                 settings.AvatarURL,
+		Color:                     settings.Color,
+		Timezone:                  settings.Timezone,
+		WeekStart:                 settings.WeekStart,
+		MediaCleanupDays:          settings.MediaCleanupDays,
+		RandomDelayMinutes:        settings.RandomDelayMinutes,
+		SlotStartHour:             settings.SlotStartHour,
+		SlotEndHour:               settings.SlotEndHour,
+		SlotIntervalMinutes:       settings.SlotIntervalMinutes,
+		RequireClientReview:       settings.RequireClientReview,
+		PublishingPaused:          settings.PublishingPaused,
+		PublishingPlatforms:       append([]string{}, settings.PublishingPlatforms...),
+		PublishingPausedPlatforms: append([]string{}, settings.PublishingPausedPlatforms...),
 	}
 }

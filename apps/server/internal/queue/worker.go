@@ -30,6 +30,7 @@ import (
 	messagingservice "github.com/openpost/backend/internal/services/messaging"
 	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/services/organizationownership"
+	"github.com/openpost/backend/internal/services/platformpublishing"
 	postimportservice "github.com/openpost/backend/internal/services/postimport"
 	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/openpost/backend/internal/services/publicationbuilder"
@@ -538,6 +539,7 @@ func (w *BackgroundWorker) idleWait(ctx context.Context) time.Duration {
 		ColumnExpr("min(run_at)").
 		Where("status = ?", jobStatusPending)
 	query = excludePausedPublishingJobs(query)
+	query = excludePlatformPausedJobs(query)
 	if err := scopeToLane(w, query).Scan(ctx, &next); err != nil || !next.Valid {
 		return w.interval
 	}
@@ -657,6 +659,55 @@ func excludePausedPublishingJobs[Q typeFilteredQuery[Q]](query Q) Q {
 		pausedPublishingJobPredicate,
 		jobregistry.TypePublishPublication,
 		jobregistry.TypePublishPost,
+		jobregistry.TypeRepostExecute,
+	)
+}
+
+const pausedPlatformPublishingJobPredicate = `NOT (
+	(type = ? AND EXISTS (
+		SELECT 1
+		FROM publications AS platform_publication
+		JOIN workspaces AS platform_workspace ON platform_workspace.id = platform_publication.workspace_id
+		WHERE platform_publication.id = COALESCE(NULLIF(scope_id, ''), payload ->> 'publication_id')
+			AND EXISTS (
+				SELECT 1
+				FROM renditions AS paused_rendition
+				WHERE paused_rendition.publication_id = platform_publication.id
+					AND (NULLIF(payload ->> 'rendition_id', '') IS NULL OR paused_rendition.id = payload ->> 'rendition_id')
+					AND (
+						payload ->> 'action' = 'reply'
+						OR paused_rendition.status IN ('draft', 'ready', 'scheduled', 'publishing')
+						OR (paused_rendition.status = 'failed' AND paused_rendition.error_retryable)
+					)
+					AND jsonb_exists(platform_workspace.publishing_paused_platforms, paused_rendition.platform)
+			)
+			AND NOT EXISTS (
+				SELECT 1
+				FROM renditions AS available_rendition
+				WHERE available_rendition.publication_id = platform_publication.id
+					AND (NULLIF(payload ->> 'rendition_id', '') IS NULL OR available_rendition.id = payload ->> 'rendition_id')
+					AND (
+						payload ->> 'action' = 'reply'
+						OR available_rendition.status IN ('draft', 'ready', 'scheduled', 'publishing')
+						OR (available_rendition.status = 'failed' AND available_rendition.error_retryable)
+					)
+					AND NOT jsonb_exists(platform_workspace.publishing_paused_platforms, available_rendition.platform)
+			)
+	))
+	OR (type = ? AND EXISTS (
+		SELECT 1
+		FROM repost_executions AS platform_repost
+		JOIN workspaces AS repost_workspace ON repost_workspace.id = platform_repost.workspace_id
+		JOIN social_accounts AS repost_target ON repost_target.id = platform_repost.target_account_id
+		WHERE platform_repost.id = COALESCE(NULLIF(scope_id, ''), payload ->> 'execution_id')
+			AND jsonb_exists(repost_workspace.publishing_paused_platforms, repost_target.platform)
+	))
+)`
+
+func excludePlatformPausedJobs[Q typeFilteredQuery[Q]](query Q) Q {
+	return query.Where(
+		pausedPlatformPublishingJobPredicate,
+		jobregistry.TypePublishPublication,
 		jobregistry.TypeRepostExecute,
 	)
 }
@@ -842,6 +893,7 @@ func (w *BackgroundWorker) processNextJobIfAvailable(ctx context.Context) bool {
 			FROM jobs
 			WHERE status = ? AND run_at <= CURRENT_TIMESTAMP AND (? OR type IN (?)) AND (? OR type NOT IN (?))
 				AND `+pausedPublishingJobPredicate+`
+				AND `+pausedPlatformPublishingJobPredicate+`
 			ORDER BY run_at ASC, id ASC
 			FOR UPDATE SKIP LOCKED
 			LIMIT 1
@@ -853,6 +905,7 @@ func (w *BackgroundWorker) processNextJobIfAvailable(ctx context.Context) bool {
 		RETURNING jobs.*
 	`, jobStatusPending, len(w.jobTypes) == 0, bun.List(w.jobTypes), len(w.excludedJobTypes) == 0, bun.List(w.excludedJobTypes),
 		jobregistry.TypePublishPublication, jobregistry.TypePublishPost, jobregistry.TypeRepostExecute,
+		jobregistry.TypePublishPublication, jobregistry.TypeRepostExecute,
 		jobStatusProcessing, w.workerID, jobStatusPending).Scan(ctx, job)
 
 	if err != nil {
@@ -877,6 +930,10 @@ func (w *BackgroundWorker) handleLockedJob(ctx context.Context, job *models.Job)
 	defer cancelFinalize()
 
 	if processErr != nil {
+		if errors.Is(processErr, platformpublishing.ErrPaused) {
+			w.holdPausedJob(finalizeCtx, job, processErr)
+			return
+		}
 		w.finishFailedJob(finalizeCtx, job, processErr)
 		return
 	}
@@ -1075,6 +1132,39 @@ func (w *BackgroundWorker) finishFailedJob(ctx context.Context, job *models.Job,
 		w.recordTerminalFailure(ctx, job, processErr, failure)
 	}
 	w.observeCommittedJobFailure(ctx, job)
+}
+
+func (w *BackgroundWorker) holdPausedJob(ctx context.Context, job *models.Job, processErr error) {
+	if !errors.Is(processErr, platformpublishing.ErrPaused) {
+		return
+	}
+	if processErr != platformpublishing.ErrPaused {
+		log.Printf("[Worker %s] job %s held for paused platform delivery after partial processing", w.workerID, job.ID)
+		w.reportWorkerDiagnostic(job, processErr)
+	}
+	now := time.Now().UTC()
+	result, err := w.db.NewUpdate().Model((*models.Job)(nil)).
+		Set("status = ?", jobStatusPending).
+		Set("attempts = ?", job.Attempts).
+		Set("last_error = ?", "Delivery is paused for one or more platforms.").
+		Set("run_at = ?", now).
+		Set("locked_at = NULL").
+		Set("locked_by = ''").
+		Where("id = ? AND status = ? AND locked_by = ?", job.ID, jobStatusProcessing, w.workerID).
+		Where("lease_generation = ?", job.LeaseGeneration).
+		Exec(ctx)
+	if err != nil {
+		log.Printf("[Worker %s] failed to hold paused job %s: %v", w.workerID, job.ID, err)
+		return
+	}
+	rows, err := result.RowsAffected()
+	if err != nil {
+		log.Printf("[Worker %s] failed to confirm paused job %s hold: %v", w.workerID, job.ID, err)
+		return
+	}
+	if rows == 0 {
+		log.Printf("[Worker %s] job %s lease was lost before pause hold was recorded", w.workerID, job.ID)
+	}
 }
 
 func (w *BackgroundWorker) observeCommittedJobFailure(ctx context.Context, job *models.Job) {

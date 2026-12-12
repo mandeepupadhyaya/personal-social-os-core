@@ -3,9 +3,11 @@ package handlers
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"log"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
@@ -23,6 +25,7 @@ import (
 	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/services/organizationdeletion"
 	"github.com/openpost/backend/internal/services/organizationguard"
+	"github.com/openpost/backend/internal/services/platformpublishing"
 	"github.com/openpost/backend/internal/services/ratelimit"
 	"github.com/openpost/backend/internal/services/setupprojection"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
@@ -1563,53 +1566,58 @@ type GetWorkspaceSettingsInput struct {
 
 type GetWorkspaceSettingsOutput struct {
 	Body struct {
-		Name                string `json:"name"`
-		AvatarURL           string `json:"avatar_url"`
-		Color               string `json:"color"`
-		Timezone            string `json:"timezone"`
-		WeekStart           int    `json:"week_start"`
-		MediaCleanupDays    int    `json:"media_cleanup_days" enum:"14" default:"14" deprecated:"true" doc:"Deprecated compatibility value. Always 14; temporary-media cleanup cannot be configured."`
-		RandomDelayMinutes  int    `json:"random_delay_minutes"`
-		SlotStartHour       int    `json:"slot_start_hour"`
-		SlotEndHour         int    `json:"slot_end_hour"`
-		SlotIntervalMinutes int    `json:"slot_interval_minutes"`
-		RequireClientReview bool   `json:"require_client_review" doc:"Whether every post needs an assigned client's approval of its current version before it can be scheduled or published"`
-		PublishingPaused    bool   `json:"publishing_paused" doc:"Whether post and automatic repost delivery is paused for this workspace"`
+		Name                      string   `json:"name"`
+		AvatarURL                 string   `json:"avatar_url"`
+		Color                     string   `json:"color"`
+		Timezone                  string   `json:"timezone"`
+		WeekStart                 int      `json:"week_start"`
+		MediaCleanupDays          int      `json:"media_cleanup_days" enum:"14" default:"14" deprecated:"true" doc:"Deprecated compatibility value. Always 14; temporary-media cleanup cannot be configured."`
+		RandomDelayMinutes        int      `json:"random_delay_minutes"`
+		SlotStartHour             int      `json:"slot_start_hour"`
+		SlotEndHour               int      `json:"slot_end_hour"`
+		SlotIntervalMinutes       int      `json:"slot_interval_minutes"`
+		RequireClientReview       bool     `json:"require_client_review" doc:"Whether every post needs an assigned client's approval of its current version before it can be scheduled or published"`
+		PublishingPaused          bool     `json:"publishing_paused" doc:"Whether post and automatic repost delivery is paused for this workspace"`
+		PublishingPlatforms       []string `json:"publishing_platforms" nullable:"false" doc:"Platforms with active connected accounts or an existing platform pause"`
+		PublishingPausedPlatforms []string `json:"publishing_paused_platforms" nullable:"false" doc:"Platform keys whose post and automatic repost delivery is paused"`
 	}
 }
 
 type UpdateWorkspaceSettingsInput struct {
 	PathID string `path:"id" doc:"Workspace ID"`
 	Body   struct {
-		Name                *string `json:"name,omitempty" minLength:"1" maxLength:"100" doc:"Workspace name"`
-		AvatarURL           *string `json:"avatar_url,omitempty"`
-		Color               *string `json:"color,omitempty" pattern:"^#[0-9A-Fa-f]{6}$" doc:"Workspace accent color as a six-digit hex value"`
-		Timezone            *string `json:"timezone,omitempty"`
-		WeekStart           *int    `json:"week_start,omitempty"`
-		MediaCleanupDays    *int    `json:"media_cleanup_days,omitempty" deprecated:"true" doc:"Deprecated and ignored. Temporary media always becomes eligible after 14 unused days."`
-		RandomDelayMinutes  *int    `json:"random_delay_minutes,omitempty"`
-		SlotStartHour       *int    `json:"slot_start_hour,omitempty"`
-		SlotEndHour         *int    `json:"slot_end_hour,omitempty"`
-		SlotIntervalMinutes *int    `json:"slot_interval_minutes,omitempty"`
-		RequireClientReview *bool   `json:"require_client_review,omitempty" doc:"Require an assigned client's approval for every post. Enabling needs client reviews on this deployment; disabling needs a signed-in browser session."`
-		PublishingPaused    *bool   `json:"publishing_paused,omitempty" doc:"Pause post and automatic repost delivery for this workspace"`
+		Name                      *string   `json:"name,omitempty" minLength:"1" maxLength:"100" doc:"Workspace name"`
+		AvatarURL                 *string   `json:"avatar_url,omitempty"`
+		Color                     *string   `json:"color,omitempty" pattern:"^#[0-9A-Fa-f]{6}$" doc:"Workspace accent color as a six-digit hex value"`
+		Timezone                  *string   `json:"timezone,omitempty"`
+		WeekStart                 *int      `json:"week_start,omitempty"`
+		MediaCleanupDays          *int      `json:"media_cleanup_days,omitempty" deprecated:"true" doc:"Deprecated and ignored. Temporary media always becomes eligible after 14 unused days."`
+		RandomDelayMinutes        *int      `json:"random_delay_minutes,omitempty"`
+		SlotStartHour             *int      `json:"slot_start_hour,omitempty"`
+		SlotEndHour               *int      `json:"slot_end_hour,omitempty"`
+		SlotIntervalMinutes       *int      `json:"slot_interval_minutes,omitempty"`
+		RequireClientReview       *bool     `json:"require_client_review,omitempty" doc:"Require an assigned client's approval for every post. Enabling needs client reviews on this deployment; disabling needs a signed-in browser session."`
+		PublishingPaused          *bool     `json:"publishing_paused,omitempty" doc:"Pause post and automatic repost delivery for this workspace"`
+		PublishingPausedPlatforms *[]string `json:"publishing_paused_platforms,omitempty" maxItems:"100" doc:"Platform keys whose post and automatic repost delivery should be paused"`
 	}
 }
 
 type UpdateWorkspaceSettingsOutput struct {
 	Body struct {
-		Name                string `json:"name"`
-		AvatarURL           string `json:"avatar_url"`
-		Color               string `json:"color"`
-		Timezone            string `json:"timezone"`
-		WeekStart           int    `json:"week_start"`
-		MediaCleanupDays    int    `json:"media_cleanup_days" enum:"14" default:"14" deprecated:"true" doc:"Deprecated compatibility value. Always 14; temporary-media cleanup cannot be configured."`
-		RandomDelayMinutes  int    `json:"random_delay_minutes"`
-		SlotStartHour       int    `json:"slot_start_hour"`
-		SlotEndHour         int    `json:"slot_end_hour"`
-		SlotIntervalMinutes int    `json:"slot_interval_minutes"`
-		RequireClientReview bool   `json:"require_client_review" doc:"Whether every post needs an assigned client's approval of its current version before it can be scheduled or published"`
-		PublishingPaused    bool   `json:"publishing_paused" doc:"Whether post and automatic repost delivery is paused for this workspace"`
+		Name                      string   `json:"name"`
+		AvatarURL                 string   `json:"avatar_url"`
+		Color                     string   `json:"color"`
+		Timezone                  string   `json:"timezone"`
+		WeekStart                 int      `json:"week_start"`
+		MediaCleanupDays          int      `json:"media_cleanup_days" enum:"14" default:"14" deprecated:"true" doc:"Deprecated compatibility value. Always 14; temporary-media cleanup cannot be configured."`
+		RandomDelayMinutes        int      `json:"random_delay_minutes"`
+		SlotStartHour             int      `json:"slot_start_hour"`
+		SlotEndHour               int      `json:"slot_end_hour"`
+		SlotIntervalMinutes       int      `json:"slot_interval_minutes"`
+		RequireClientReview       bool     `json:"require_client_review" doc:"Whether every post needs an assigned client's approval of its current version before it can be scheduled or published"`
+		PublishingPaused          bool     `json:"publishing_paused" doc:"Whether post and automatic repost delivery is paused for this workspace"`
+		PublishingPlatforms       []string `json:"publishing_platforms" nullable:"false" doc:"Platforms with active connected accounts or an existing platform pause"`
+		PublishingPausedPlatforms []string `json:"publishing_paused_platforms" nullable:"false" doc:"Platform keys whose post and automatic repost delivery is paused"`
 	}
 }
 
@@ -1640,31 +1648,35 @@ func (h *WorkspaceHandler) GetWorkspaceSettings(api huma.API) {
 		}
 
 		return &GetWorkspaceSettingsOutput{Body: struct {
-			Name                string `json:"name"`
-			AvatarURL           string `json:"avatar_url"`
-			Color               string `json:"color"`
-			Timezone            string `json:"timezone"`
-			WeekStart           int    `json:"week_start"`
-			MediaCleanupDays    int    `json:"media_cleanup_days" enum:"14" default:"14" deprecated:"true" doc:"Deprecated compatibility value. Always 14; temporary-media cleanup cannot be configured."`
-			RandomDelayMinutes  int    `json:"random_delay_minutes"`
-			SlotStartHour       int    `json:"slot_start_hour"`
-			SlotEndHour         int    `json:"slot_end_hour"`
-			SlotIntervalMinutes int    `json:"slot_interval_minutes"`
-			RequireClientReview bool   `json:"require_client_review" doc:"Whether every post needs an assigned client's approval of its current version before it can be scheduled or published"`
-			PublishingPaused    bool   `json:"publishing_paused" doc:"Whether post and automatic repost delivery is paused for this workspace"`
+			Name                      string   `json:"name"`
+			AvatarURL                 string   `json:"avatar_url"`
+			Color                     string   `json:"color"`
+			Timezone                  string   `json:"timezone"`
+			WeekStart                 int      `json:"week_start"`
+			MediaCleanupDays          int      `json:"media_cleanup_days" enum:"14" default:"14" deprecated:"true" doc:"Deprecated compatibility value. Always 14; temporary-media cleanup cannot be configured."`
+			RandomDelayMinutes        int      `json:"random_delay_minutes"`
+			SlotStartHour             int      `json:"slot_start_hour"`
+			SlotEndHour               int      `json:"slot_end_hour"`
+			SlotIntervalMinutes       int      `json:"slot_interval_minutes"`
+			RequireClientReview       bool     `json:"require_client_review" doc:"Whether every post needs an assigned client's approval of its current version before it can be scheduled or published"`
+			PublishingPaused          bool     `json:"publishing_paused" doc:"Whether post and automatic repost delivery is paused for this workspace"`
+			PublishingPlatforms       []string `json:"publishing_platforms" nullable:"false" doc:"Platforms with active connected accounts or an existing platform pause"`
+			PublishingPausedPlatforms []string `json:"publishing_paused_platforms" nullable:"false" doc:"Platform keys whose post and automatic repost delivery is paused"`
 		}{
-			Name:                settings.Name,
-			AvatarURL:           settings.AvatarURL,
-			Color:               settings.Color,
-			Timezone:            settings.Timezone,
-			WeekStart:           settings.WeekStart,
-			MediaCleanupDays:    settings.MediaCleanupDays,
-			RandomDelayMinutes:  settings.RandomDelayMinutes,
-			SlotStartHour:       settings.SlotStartHour,
-			SlotEndHour:         settings.SlotEndHour,
-			SlotIntervalMinutes: settings.SlotIntervalMinutes,
-			RequireClientReview: settings.RequireClientReview,
-			PublishingPaused:    settings.PublishingPaused,
+			Name:                      settings.Name,
+			AvatarURL:                 settings.AvatarURL,
+			Color:                     settings.Color,
+			Timezone:                  settings.Timezone,
+			WeekStart:                 settings.WeekStart,
+			MediaCleanupDays:          settings.MediaCleanupDays,
+			RandomDelayMinutes:        settings.RandomDelayMinutes,
+			SlotStartHour:             settings.SlotStartHour,
+			SlotEndHour:               settings.SlotEndHour,
+			SlotIntervalMinutes:       settings.SlotIntervalMinutes,
+			RequireClientReview:       settings.RequireClientReview,
+			PublishingPaused:          settings.PublishingPaused,
+			PublishingPlatforms:       append([]string{}, settings.PublishingPlatforms...),
+			PublishingPausedPlatforms: append([]string{}, settings.PublishingPausedPlatforms...),
 		}}, nil
 	})
 }
@@ -1692,6 +1704,10 @@ func (h *WorkspaceHandler) UpdateWorkspaceSettings(api huma.API) {
 				return nil, huma.Error404NotFound("workspace not found")
 			}
 			return nil, huma.Error500InternalServerError("failed to fetch workspace")
+		}
+		publishingPlatforms, pausedPlatforms, err := platformpublishing.Settings(ctx, h.db, input.PathID)
+		if err != nil {
+			return nil, huma.Error500InternalServerError("failed to fetch workspace platform settings")
 		}
 
 		if input.Body.Timezone != nil {
@@ -1767,15 +1783,29 @@ func (h *WorkspaceHandler) UpdateWorkspaceSettings(api huma.API) {
 		if input.Body.PublishingPaused != nil {
 			workspace.PublishingPaused = *input.Body.PublishingPaused
 		}
+		platformPublishingChanged := false
+		if input.Body.PublishingPausedPlatforms != nil {
+			normalized, valid := normalizePausedPlatforms(*input.Body.PublishingPausedPlatforms, publishingPlatforms)
+			if !valid {
+				return nil, huma.Error400BadRequest("Choose only platforms with connected accounts in this workspace.")
+			}
+			platformPublishingChanged = !samePlatformList(normalized, pausedPlatforms)
+			pausedPlatforms = normalized
+			encoded, encodeErr := json.Marshal(normalized)
+			if encodeErr != nil {
+				return nil, huma.Error500InternalServerError("failed to encode workspace platform settings")
+			}
+			workspace.PublishingPausedPlatformsJSON = string(encoded)
+		}
 
 		err = h.db.RunInTx(ctx, nil, func(txCtx context.Context, tx bun.Tx) error {
 			if _, updateErr := tx.NewUpdate().Model(&workspace).
-				Column("name", "avatar_url", "color", "timezone", "week_start", "random_delay_minutes", "slot_start_hour", "slot_end_hour", "slot_interval_minutes", "require_client_review", "publishing_paused").
+				Column("name", "avatar_url", "color", "timezone", "week_start", "random_delay_minutes", "slot_start_hour", "slot_end_hour", "slot_interval_minutes", "require_client_review", "publishing_paused", "publishing_paused_platforms").
 				Where("id = ?", input.PathID).
 				Exec(txCtx); updateErr != nil {
 				return updateErr
 			}
-			if publishingPausedChanged {
+			if publishingPausedChanged || platformPublishingChanged {
 				return pgnotify.Notify(txCtx, tx, pgnotify.ChannelJobs, "publishing-paused:"+input.PathID)
 			}
 			return nil
@@ -1785,33 +1815,69 @@ func (h *WorkspaceHandler) UpdateWorkspaceSettings(api huma.API) {
 		}
 
 		return &UpdateWorkspaceSettingsOutput{Body: struct {
-			Name                string `json:"name"`
-			AvatarURL           string `json:"avatar_url"`
-			Color               string `json:"color"`
-			Timezone            string `json:"timezone"`
-			WeekStart           int    `json:"week_start"`
-			MediaCleanupDays    int    `json:"media_cleanup_days" enum:"14" default:"14" deprecated:"true" doc:"Deprecated compatibility value. Always 14; temporary-media cleanup cannot be configured."`
-			RandomDelayMinutes  int    `json:"random_delay_minutes"`
-			SlotStartHour       int    `json:"slot_start_hour"`
-			SlotEndHour         int    `json:"slot_end_hour"`
-			SlotIntervalMinutes int    `json:"slot_interval_minutes"`
-			RequireClientReview bool   `json:"require_client_review" doc:"Whether every post needs an assigned client's approval of its current version before it can be scheduled or published"`
-			PublishingPaused    bool   `json:"publishing_paused" doc:"Whether post and automatic repost delivery is paused for this workspace"`
+			Name                      string   `json:"name"`
+			AvatarURL                 string   `json:"avatar_url"`
+			Color                     string   `json:"color"`
+			Timezone                  string   `json:"timezone"`
+			WeekStart                 int      `json:"week_start"`
+			MediaCleanupDays          int      `json:"media_cleanup_days" enum:"14" default:"14" deprecated:"true" doc:"Deprecated compatibility value. Always 14; temporary-media cleanup cannot be configured."`
+			RandomDelayMinutes        int      `json:"random_delay_minutes"`
+			SlotStartHour             int      `json:"slot_start_hour"`
+			SlotEndHour               int      `json:"slot_end_hour"`
+			SlotIntervalMinutes       int      `json:"slot_interval_minutes"`
+			RequireClientReview       bool     `json:"require_client_review" doc:"Whether every post needs an assigned client's approval of its current version before it can be scheduled or published"`
+			PublishingPaused          bool     `json:"publishing_paused" doc:"Whether post and automatic repost delivery is paused for this workspace"`
+			PublishingPlatforms       []string `json:"publishing_platforms" nullable:"false" doc:"Platforms with active connected accounts or an existing platform pause"`
+			PublishingPausedPlatforms []string `json:"publishing_paused_platforms" nullable:"false" doc:"Platform keys whose post and automatic repost delivery is paused"`
 		}{
-			Name:                workspace.Name,
-			AvatarURL:           workspace.AvatarURL,
-			Color:               normalizedWorkspaceColor(workspace.Color),
-			Timezone:            workspace.Timezone,
-			WeekStart:           workspace.WeekStart,
-			MediaCleanupDays:    medialifecycle.TemporaryIdleDays,
-			RandomDelayMinutes:  workspace.RandomDelayMinutes,
-			SlotStartHour:       workspace.SlotStartHour,
-			SlotEndHour:         workspace.SlotEndHour,
-			SlotIntervalMinutes: workspace.SlotIntervalMinutes,
-			RequireClientReview: workspace.RequireClientReview,
-			PublishingPaused:    workspace.PublishingPaused,
+			Name:                      workspace.Name,
+			AvatarURL:                 workspace.AvatarURL,
+			Color:                     normalizedWorkspaceColor(workspace.Color),
+			Timezone:                  workspace.Timezone,
+			WeekStart:                 workspace.WeekStart,
+			MediaCleanupDays:          medialifecycle.TemporaryIdleDays,
+			RandomDelayMinutes:        workspace.RandomDelayMinutes,
+			SlotStartHour:             workspace.SlotStartHour,
+			SlotEndHour:               workspace.SlotEndHour,
+			SlotIntervalMinutes:       workspace.SlotIntervalMinutes,
+			RequireClientReview:       workspace.RequireClientReview,
+			PublishingPaused:          workspace.PublishingPaused,
+			PublishingPlatforms:       append([]string{}, publishingPlatforms...),
+			PublishingPausedPlatforms: append([]string{}, pausedPlatforms...),
 		}}, nil
 	})
+}
+
+func normalizePausedPlatforms(platforms, available []string) ([]string, bool) {
+	allowed := make(map[string]struct{}, len(available))
+	for _, platform := range available {
+		allowed[platform] = struct{}{}
+	}
+	selected := make(map[string]struct{}, len(platforms))
+	for _, platform := range platforms {
+		if _, ok := allowed[platform]; !ok {
+			return nil, false
+		}
+		selected[platform] = struct{}{}
+	}
+	normalized := make([]string, 0, len(selected))
+	for platform := range selected {
+		normalized = append(normalized, platform)
+	}
+	sort.Strings(normalized)
+	return normalized, true
+}
+
+func samePlatformList(left, right []string) bool {
+	if len(left) != len(right) {
+		return false
+	}
+	for index := range left {
+		if left[index] != right[index] {
+			return false
+		}
+	}
+	return true
 }
 
 // requireClientReviewChangeAllowed keeps the safeguard enforceable: it can only be

@@ -22,6 +22,7 @@ import (
 	"github.com/openpost/backend/internal/services/mediasigner"
 	"github.com/openpost/backend/internal/services/mediastore"
 	"github.com/openpost/backend/internal/services/notifications"
+	"github.com/openpost/backend/internal/services/platformpublishing"
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/services/provideruserresolutions"
 	"github.com/openpost/backend/internal/services/providerwrite"
@@ -231,6 +232,13 @@ func (s *Service) HandlePublishPublicationJob(ctx context.Context, jobPayload st
 	}
 	readinessIntent := publisherReadinessIntent(receipts[0].ExecutionIntent)
 	if payload.Action == "reply" {
+		paused, err := platformpublishing.IsRenditionPaused(ctx, s.db, payload.RenditionID)
+		if err != nil {
+			return err
+		}
+		if paused {
+			return platformpublishing.ErrPaused
+		}
 		return s.publishRenditionReply(ctx, payload.RenditionID, payload.Body, payload.ParentID, payload.Settings, &receipts[0], readinessIntent)
 	}
 	if payload.PublicationID == "" {
@@ -242,12 +250,28 @@ func (s *Service) HandlePublishPublicationJob(ctx context.Context, jobPayload st
 	if err := s.db.NewSelect().Model(publication).Where("id = ?", payload.PublicationID).Scan(ctx); err != nil {
 		return err
 	}
-	if err := s.markPublicationPublishing(ctx, publication); err != nil {
-		return err
-	}
-
 	renditions, receiptByRendition, err := s.loadAuthorizedRenditions(ctx, publication.ID, payload.RenditionID, receipts)
 	if err != nil {
+		return err
+	}
+	pausedDestinations := false
+	eligibleRenditions := make([]models.Rendition, 0, len(renditions))
+	for _, rendition := range renditions {
+		paused, pauseErr := platformpublishing.IsPaused(ctx, s.db, publication.WorkspaceID, rendition.Platform)
+		if pauseErr != nil {
+			return pauseErr
+		}
+		if paused {
+			pausedDestinations = true
+			continue
+		}
+		eligibleRenditions = append(eligibleRenditions, rendition)
+	}
+	if pausedDestinations && len(eligibleRenditions) == 0 {
+		return platformpublishing.ErrPaused
+	}
+	renditions = eligibleRenditions
+	if err := s.markPublicationPublishing(ctx, publication); err != nil {
 		return err
 	}
 
@@ -256,6 +280,15 @@ func (s *Service) HandlePublishPublicationJob(ctx context.Context, jobPayload st
 	var outcome publishOutcome
 	for i := range renditions {
 		rendition := &renditions[i]
+		paused, pauseErr := platformpublishing.IsPaused(ctx, s.db, publication.WorkspaceID, rendition.Platform)
+		if pauseErr != nil {
+			outcome.state = errors.Join(outcome.state, pauseErr)
+			continue
+		}
+		if paused {
+			pausedDestinations = true
+			continue
+		}
 		wasRetry := rendition.Status == models.RenditionStatusFailed
 		if wasRetry {
 			s.recordPublicationLifecycleEvent(ctx, publication.WorkspaceID, publication.ID, rendition.ID, lifecycle.EventRetried, lifecycle.StatusStarted, "retrying failed rendition", map[string]any{
@@ -271,7 +304,17 @@ func (s *Service) HandlePublishPublicationJob(ctx context.Context, jobPayload st
 		}
 	}
 	if err := s.finalizePublication(ctx, publication); err != nil {
-		return outcome.finalizationErr(err)
+		finalizationErr := outcome.finalizationErr(err)
+		if pausedDestinations && outcome.retry == nil && outcome.pending == nil {
+			return errors.Join(platformpublishing.ErrPaused, finalizationErr)
+		}
+		return finalizationErr
+	}
+	if pausedDestinations {
+		if outcome.retry != nil || outcome.pending != nil {
+			return outcome.err()
+		}
+		return errors.Join(platformpublishing.ErrPaused, outcome.err())
 	}
 	return outcome.err()
 }

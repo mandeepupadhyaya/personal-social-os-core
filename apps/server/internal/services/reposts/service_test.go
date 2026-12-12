@@ -9,6 +9,7 @@ import (
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/services/platformpublishing"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
@@ -67,6 +68,24 @@ func TestEvaluateDoesNotRepostAfterDeadline(t *testing.T) {
 	count, err := db.NewSelect().Model((*models.Job)(nil)).Where("type = ?", JobTypeExecute).Count(t.Context())
 	require.NoError(t, err)
 	require.Zero(t, count)
+}
+
+func TestExecuteDefersWhenTargetPlatformIsPaused(t *testing.T) {
+	t.Parallel()
+
+	db, service, adapter, execution := preparedRepostExecution(t, []Stage{{DelaySeconds: 0}}, time.Now().UTC().Add(-time.Minute), 3600)
+	require.NoError(t, service.evaluate(t.Context(), execution.ID))
+	_, err := db.NewUpdate().Model((*models.Workspace)(nil)).
+		Set("publishing_paused_platforms = ?::jsonb", `["x"]`).
+		Where("id = ?", execution.WorkspaceID).Exec(t.Context())
+	require.NoError(t, err)
+
+	err = service.execute(t.Context(), execution.ID)
+
+	require.ErrorIs(t, err, platformpublishing.ErrPaused)
+	require.Empty(t, adapter.requests)
+	require.NoError(t, db.NewSelect().Model(&execution).Where("id = ?", execution.ID).Scan(t.Context()))
+	require.Equal(t, StatusReady, execution.Status)
 }
 
 func TestMultiStageRepostPersistsUnrepostBeforeNextWrite(t *testing.T) {

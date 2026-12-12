@@ -1610,6 +1610,20 @@
 						"description": "Whether post and automatic repost delivery is paused for this workspace",
 						"type": "boolean"
 					},
+					"publishing_paused_platforms": {
+						"description": "Platform keys whose post and automatic repost delivery is paused",
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
+					},
+					"publishing_platforms": {
+						"description": "Platforms with active connected accounts or an existing platform pause",
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
+					},
 					"random_delay_minutes": {
 						"format": "int64",
 						"type": "integer"
@@ -1650,7 +1664,9 @@
 					"slot_end_hour",
 					"slot_interval_minutes",
 					"require_client_review",
-					"publishing_paused"
+					"publishing_paused",
+					"publishing_platforms",
+					"publishing_paused_platforms"
 				],
 				"type": ["object", "null"]
 			},
@@ -9420,6 +9436,20 @@
 						"description": "Whether post and automatic repost delivery is paused for this workspace",
 						"type": "boolean"
 					},
+					"publishing_paused_platforms": {
+						"description": "Platform keys whose post and automatic repost delivery is paused",
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
+					},
+					"publishing_platforms": {
+						"description": "Platforms with active connected accounts or an existing platform pause",
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
+					},
 					"random_delay_minutes": {
 						"format": "int64",
 						"type": "integer"
@@ -9460,7 +9490,9 @@
 					"slot_end_hour",
 					"slot_interval_minutes",
 					"require_client_review",
-					"publishing_paused"
+					"publishing_paused",
+					"publishing_platforms",
+					"publishing_paused_platforms"
 				],
 				"type": "object"
 			},
@@ -26098,6 +26130,14 @@
 						"description": "Pause post and automatic repost delivery for this workspace",
 						"type": "boolean"
 					},
+					"publishing_paused_platforms": {
+						"description": "Platform keys whose post and automatic repost delivery should be paused",
+						"items": {
+							"type": "string"
+						},
+						"maxItems": 100,
+						"type": "array"
+					},
 					"random_delay_minutes": {
 						"format": "int64",
 						"type": "integer"
@@ -26161,6 +26201,20 @@
 						"description": "Whether post and automatic repost delivery is paused for this workspace",
 						"type": "boolean"
 					},
+					"publishing_paused_platforms": {
+						"description": "Platform keys whose post and automatic repost delivery is paused",
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
+					},
+					"publishing_platforms": {
+						"description": "Platforms with active connected accounts or an existing platform pause",
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
+					},
 					"random_delay_minutes": {
 						"format": "int64",
 						"type": "integer"
@@ -26201,7 +26255,9 @@
 					"slot_end_hour",
 					"slot_interval_minutes",
 					"require_client_review",
-					"publishing_paused"
+					"publishing_paused",
+					"publishing_platforms",
+					"publishing_paused_platforms"
 				],
 				"type": "object"
 			},

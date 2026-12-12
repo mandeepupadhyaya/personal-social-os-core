@@ -13,6 +13,7 @@ import (
 	"github.com/openpost/backend/internal/services/entitlements"
 	"github.com/openpost/backend/internal/services/lifecycle"
 	"github.com/openpost/backend/internal/services/notifications"
+	"github.com/openpost/backend/internal/services/platformpublishing"
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/services/publicationauth"
 	"github.com/openpost/backend/internal/services/tokenmanager"
@@ -74,6 +75,79 @@ func TestSuccessfulFinalPublicationEnqueuesQueueEmptiedReminder(t *testing.T) {
 		Where("payload::text LIKE ?", "%queue_reminder%").Count(t.Context())
 	require.NoError(t, err)
 	require.EqualValues(t, 1, count)
+}
+
+func TestPublishJobSendsEnabledPlatformsAndHoldsPausedDestinations(t *testing.T) {
+	t.Parallel()
+
+	adapter := &fakePublisherAdapter{externalID: "external-post"}
+	srv := newPublisherLifecycleTestServer(t, adapter)
+	encryptor := crypto.NewTokenEncryptor("test-secret-key")
+	encAccess, err := encryptor.Encrypt("access-token")
+	require.NoError(t, err)
+	_, err = srv.db.NewInsert().Model(&models.OAuthGrant{
+		ID: "grant-bluesky", WorkspaceID: "ws-1", Provider: "bluesky", AccessTokenEnc: encAccess,
+		ValidationStatus: "valid", ValidatedAt: time.Now().UTC().Add(-time.Minute),
+	}).Exec(t.Context())
+	require.NoError(t, err)
+	_, err = srv.db.NewInsert().Model(&models.SocialAccount{
+		ID: "account-bluesky", WorkspaceID: "ws-1", Slug: "bluesky-account", Platform: "bluesky",
+		AccountID: "bluesky-account", AccessTokenEnc: encAccess, OAuthGrantID: "grant-bluesky", IsActive: true,
+	}).Exec(t.Context())
+	require.NoError(t, err)
+	var rendition models.Rendition
+	require.NoError(t, srv.db.NewSelect().Model(&rendition).Where("id = ?", "rendition-1").Scan(t.Context()))
+	rendition.ID = "rendition-bluesky"
+	rendition.SocialAccountID = "account-bluesky"
+	rendition.TargetKey = "bluesky-account"
+	rendition.Platform = "bluesky"
+	rendition.Position = 1
+	rendition.ExternalID = ""
+	rendition.Status = models.RenditionStatusReady
+	_, err = srv.db.NewInsert().Model(&rendition).Exec(t.Context())
+	require.NoError(t, err)
+
+	srv.service.SetProvider("bluesky", adapter)
+	srv.service.tm.SetProvider("bluesky", adapter)
+	catalog, err := providerreadiness.NewConfigurationCatalog(providerreadiness.RuntimeApps(
+		[]platform.AppConfig{
+			{Provider: "x", ClientID: "x-client", RedirectURI: "https://openpost.test/api/v1/accounts/x/callback"},
+			{Provider: "bluesky", ClientID: "bluesky-client", RedirectURI: "https://openpost.test/api/v1/accounts/bluesky/callback"},
+		},
+		providerreadiness.ConfigurationSourceEnvironment,
+		providerreadiness.ProviderEnvironmentDevelopment,
+	))
+	require.NoError(t, err)
+	srv.service.SetProviderReadiness(providerreadiness.NewService(
+		providerreadiness.NewRepository(srv.db),
+		providerreadiness.ServiceOptions{
+			Configurations: catalog, DefaultControl: providerreadiness.RuntimeControlStateEnabled,
+		},
+	))
+	_, err = srv.db.NewUpdate().Model((*models.Workspace)(nil)).
+		Set("publishing_paused_platforms = ?::jsonb", `["x"]`).
+		Where("id = ?", "ws-1").Exec(t.Context())
+	require.NoError(t, err)
+
+	ctx, payload := srv.authorizedPublicationJob(t)
+	err = srv.service.HandlePublishPublicationJob(ctx, payload)
+
+	require.ErrorIs(t, err, platformpublishing.ErrPaused)
+	require.Equal(t, 1, adapter.publishCalls)
+	require.NoError(t, srv.db.NewSelect().Model(&rendition).Where("id = ?", "rendition-1").Scan(t.Context()))
+	require.Equal(t, models.RenditionStatusReady, rendition.Status)
+	require.NoError(t, srv.db.NewSelect().Model(&rendition).Where("id = ?", "rendition-bluesky").Scan(t.Context()))
+	require.Equal(t, models.RenditionStatusPublished, rendition.Status)
+
+	_, err = srv.db.NewUpdate().Model((*models.Workspace)(nil)).
+		Set("publishing_paused_platforms = ?::jsonb", `[]`).
+		Where("id = ?", "ws-1").Exec(t.Context())
+	require.NoError(t, err)
+	ctx, payload = srv.authorizedPublicationJob(t)
+	require.NoError(t, srv.service.HandlePublishPublicationJob(ctx, payload))
+	require.Equal(t, 2, adapter.publishCalls)
+	require.NoError(t, srv.db.NewSelect().Model(&rendition).Where("id = ?", "rendition-1").Scan(t.Context()))
+	require.Equal(t, models.RenditionStatusPublished, rendition.Status)
 }
 
 type publisherTestEmailSender struct{}

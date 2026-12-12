@@ -186,9 +186,10 @@ type Workspace struct {
 	SlotEndHour               int `bun:",default:23" json:"slot_end_hour"`         // 0-23
 	SlotIntervalMinutes       int `bun:",default:15" json:"slot_interval_minutes"` // 1-180
 	// RequireClientReview blocks every provider write until an assigned Client approves the current version.
-	RequireClientReview bool      `bun:"require_client_review,notnull,default:false" json:"require_client_review"`
-	PublishingPaused    bool      `bun:"publishing_paused,notnull,default:false" json:"publishing_paused"`
-	CreatedAt           time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
+	RequireClientReview           bool      `bun:"require_client_review,notnull,default:false" json:"require_client_review"`
+	PublishingPaused              bool      `bun:"publishing_paused,notnull,default:false" json:"publishing_paused"`
+	PublishingPausedPlatformsJSON string    `bun:"publishing_paused_platforms,notnull,default:'[]'" json:"-"`
+	CreatedAt                     time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
 }
 
 type SavedMention struct {

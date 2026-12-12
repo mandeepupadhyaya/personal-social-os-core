@@ -13,6 +13,7 @@ import (
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/crypto"
 	"github.com/openpost/backend/internal/services/engagement"
+	"github.com/openpost/backend/internal/services/platformpublishing"
 	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/openpost/backend/internal/services/publicationbuilder"
 	"github.com/openpost/backend/internal/services/publisher"
@@ -258,6 +259,162 @@ func TestWorkerLeavesPausedWorkspacePublishingJobsQueued(t *testing.T) {
 		Exec(t.Context())
 	require.NoError(t, err)
 	require.True(t, worker.processNextJobIfAvailable(t.Context()))
+	require.True(t, worker.processNextJobIfAvailable(t.Context()))
+}
+
+func TestWorkerClaimsMixedPlatformJobButLeavesFullyPausedJobQueued(t *testing.T) {
+	t.Parallel()
+
+	db := createTestDB(t)
+	now := time.Now().UTC()
+	for workspaceID, paused := range map[string]string{
+		"workspace-1":  `["x"]`,
+		"workspace-10": `["bluesky"]`,
+	} {
+		_, err := db.NewUpdate().Model((*models.Workspace)(nil)).
+			Set("publishing_paused_platforms = ?::jsonb", paused).
+			Where("id = ?", workspaceID).Exec(t.Context())
+		require.NoError(t, err)
+	}
+	_, err := db.NewInsert().Model(&models.SocialAccount{
+		ID: "account-x-workspace10", WorkspaceID: "workspace-10", Slug: "x", Platform: "x", AccountID: "x-10",
+		AccessTokenEnc: []byte("ciphertext"), IsActive: true,
+	}).Exec(t.Context())
+	require.NoError(t, err)
+	publications := []models.Publication{
+		{
+			ID: "publication-platform-paused", WorkspaceID: "workspace-1", CreatedByID: "user-1",
+			Title: "Paused", ContentProfile: models.ContentProfileShortText, SourceText: "Paused", SourceContent: "Paused",
+			Status: models.PublicationStatusScheduled, CreatedAt: now, UpdatedAt: now,
+		},
+		{
+			ID: "publication-platform-mixed", WorkspaceID: "workspace-10", CreatedByID: "user-1",
+			Title: "Mixed", ContentProfile: models.ContentProfileShortText, SourceText: "Mixed", SourceContent: "Mixed",
+			Status: models.PublicationStatusScheduled, CreatedAt: now, UpdatedAt: now,
+		},
+	}
+	_, err = db.NewInsert().Model(&publications).Exec(t.Context())
+	require.NoError(t, err)
+	renditions := []models.Rendition{
+		{
+			ID: "rendition-platform-paused", PublicationID: publications[0].ID, SocialAccountID: "account-1",
+			TargetKey: "x-paused", Platform: "x", Profile: models.ContentProfileShortText, Status: models.RenditionStatusScheduled,
+		},
+		{
+			ID: "rendition-platform-mixed-x", PublicationID: publications[1].ID, SocialAccountID: "account-x-workspace10",
+			TargetKey: "x-mixed", Platform: "x", Profile: models.ContentProfileShortText, Status: models.RenditionStatusScheduled,
+		},
+		{
+			ID: "rendition-platform-mixed-bluesky", PublicationID: publications[1].ID, SocialAccountID: "account-rendition-b",
+			TargetKey: "bluesky-mixed", Platform: "bluesky", Profile: models.ContentProfileShortText, Status: models.RenditionStatusScheduled,
+		},
+	}
+	_, err = db.NewInsert().Model(&renditions).Exec(t.Context())
+	require.NoError(t, err)
+	pausedJob, _, err := jobregistry.Enqueue(t.Context(), db, jobregistry.Spec{
+		Type: jobregistry.TypePublishPublication,
+		Payload: `{"publication_id":"publication-platform-paused","rendition_id":"rendition-platform-paused",` +
+			`"authorization_batch_id":"authorization-paused-platform"}`,
+		RunAt: now.Add(-time.Minute),
+	})
+	require.NoError(t, err)
+	mixedJob, _, err := jobregistry.Enqueue(t.Context(), db, jobregistry.Spec{
+		Type:    jobregistry.TypePublishPublication,
+		Payload: `{"publication_id":"publication-platform-mixed","authorization_batch_id":"authorization-mixed-platform"}`,
+		RunAt:   now.Add(-time.Minute),
+	})
+	require.NoError(t, err)
+
+	worker := NewWorker(db, "worker-platform-pause", time.Hour, nil, nil, stubStorage{})
+	require.True(t, worker.processNextJobIfAvailable(t.Context()))
+	var storedPausedJob models.Job
+	require.NoError(t, db.NewSelect().Model(&storedPausedJob).Where("id = ?", pausedJob.ID).Scan(t.Context()))
+	require.Equal(t, jobStatusPending, storedPausedJob.Status)
+	var storedMixedJob models.Job
+	require.NoError(t, db.NewSelect().Model(&storedMixedJob).Where("id = ?", mixedJob.ID).Scan(t.Context()))
+	require.NotEqual(t, jobStatusPending, storedMixedJob.Status)
+
+	_, err = db.NewUpdate().Model((*models.Workspace)(nil)).
+		Set("publishing_paused_platforms = ?::jsonb", `[]`).
+		Where("id = ?", "workspace-1").Exec(t.Context())
+	require.NoError(t, err)
+	require.True(t, worker.processNextJobIfAvailable(t.Context()))
+}
+
+func TestWorkerHoldsPlatformPausedJobWithoutConsumingAttempts(t *testing.T) {
+	t.Parallel()
+
+	db := createTestDB(t)
+	now := time.Now().UTC()
+	job := &models.Job{
+		ID: "platform-paused-hold", Type: jobregistry.TypeRefreshToken, Payload: `{}`,
+		Status: jobStatusProcessing, Attempts: 2, MaxAttempts: 3, RunAt: now,
+		LockedAt: now, LockedBy: "worker-platform-pause", LeaseGeneration: 1,
+	}
+	_, err := db.NewInsert().Model(job).Exec(t.Context())
+	require.NoError(t, err)
+
+	worker := NewWorker(db, job.LockedBy, time.Hour, nil, nil, stubStorage{})
+	worker.holdPausedJob(t.Context(), job, platformpublishing.ErrPaused)
+
+	var stored models.Job
+	require.NoError(t, db.NewSelect().Model(&stored).Where("id = ?", job.ID).Scan(t.Context()))
+	require.Equal(t, jobStatusPending, stored.Status)
+	require.Equal(t, 2, stored.Attempts)
+	require.Contains(t, stored.LastError, "paused")
+	require.True(t, stored.RunAt.After(now.Add(-time.Second)))
+}
+
+func TestWorkerLeavesPlatformPausedRepostQueued(t *testing.T) {
+	t.Parallel()
+
+	db := createTestDB(t)
+	now := time.Now().UTC()
+	_, err := db.NewUpdate().Model((*models.Workspace)(nil)).
+		Set("publishing_paused_platforms = ?::jsonb", `["x"]`).
+		Where("id = ?", "workspace-1").Exec(t.Context())
+	require.NoError(t, err)
+	publication := &models.Publication{
+		ID: "publication-platform-repost", WorkspaceID: "workspace-1", CreatedByID: "user-1",
+		Title: "Repost source", ContentProfile: models.ContentProfileShortText,
+		SourceText: "Source", SourceContent: "Source", Status: models.PublicationStatusPublished,
+		ActualRunAt: now, CreatedAt: now, UpdatedAt: now,
+	}
+	_, err = db.NewInsert().Model(publication).Exec(t.Context())
+	require.NoError(t, err)
+	_, err = db.NewInsert().Model(&models.Rendition{
+		ID: "rendition-platform-repost", PublicationID: publication.ID, SocialAccountID: "account-1",
+		TargetKey: "x", Platform: "x", Profile: models.ContentProfileShortText,
+		Status: models.RenditionStatusPublished,
+	}).Exec(t.Context())
+	require.NoError(t, err)
+	repost := &models.RepostExecution{
+		ID: "repost-platform-paused", WorkspaceID: "workspace-1",
+		PublicationID: publication.ID, RenditionID: "rendition-platform-repost",
+		SourceAccountID: "account-1", TargetAccountID: "account-1",
+		RuleSnapshotJSON: `{}`, Status: repostservice.StatusReady,
+		CurrentStage: 1, TotalStages: 1, StageHistoryJSON: `[]`, LastMetricsJSON: `{}`,
+		EligibleAfter: now, DeadlineAt: now.Add(time.Hour),
+	}
+	_, err = db.NewInsert().Model(repost).Exec(t.Context())
+	require.NoError(t, err)
+	job, _, err := jobregistry.Enqueue(t.Context(), db, jobregistry.Spec{
+		Type: jobregistry.TypeRepostExecute, Payload: `{"execution_id":"repost-platform-paused"}`,
+		RunAt:    now.Add(-time.Minute),
+		Identity: jobregistry.Identity{ScopeID: repost.ID, DedupeKey: jobregistry.TypeRepostExecute},
+	})
+	require.NoError(t, err)
+
+	worker := NewWorker(db, "worker-platform-repost", time.Hour, nil, nil, stubStorage{})
+	require.False(t, worker.processNextJobIfAvailable(t.Context()))
+	var stored models.Job
+	require.NoError(t, db.NewSelect().Model(&stored).Where("id = ?", job.ID).Scan(t.Context()))
+	require.Equal(t, jobStatusPending, stored.Status)
+
+	_, err = db.NewUpdate().Model((*models.Workspace)(nil)).
+		Set("publishing_paused_platforms = ?::jsonb", `[]`).
+		Where("id = ?", "workspace-1").Exec(t.Context())
+	require.NoError(t, err)
 	require.True(t, worker.processNextJobIfAvailable(t.Context()))
 }
 

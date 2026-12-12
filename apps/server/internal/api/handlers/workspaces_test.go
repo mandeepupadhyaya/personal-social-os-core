@@ -87,6 +87,59 @@ func TestWorkspaceSettingsPauseAndResumePublishing(t *testing.T) {
 	require.Equal(t, false, resumedSettings["publishing_paused"])
 }
 
+func TestWorkspaceSettingsPausePlatformsOnlyForConnectedAccounts(t *testing.T) {
+	t.Parallel()
+
+	srv := newWorkspaceTestServer(t, entitlements.NewSelfHostedService())
+	srv.handler.GetWorkspaceSettings(srv.api)
+	srv.handler.UpdateWorkspaceSettings(srv.api)
+	seedWorkspaceUserAndMember(t, srv.db, "user-1", "user@example.com", models.WorkspaceRoleAdmin)
+	for _, account := range []models.SocialAccount{
+		{ID: "account-x", WorkspaceID: "ws-1", Slug: "x", Platform: "x", AccountID: "x-account", AccessTokenEnc: []byte("ciphertext"), IsActive: true},
+		{ID: "account-x-2", WorkspaceID: "ws-1", Slug: "x-2", Platform: "x", AccountID: "x-account-2", AccessTokenEnc: []byte("ciphertext"), IsActive: true},
+		{ID: "account-inactive", WorkspaceID: "ws-1", Slug: "inactive", Platform: "linkedin", AccountID: "linkedin-account", AccessTokenEnc: []byte("ciphertext"), IsActive: false},
+	} {
+		_, err := srv.db.NewInsert().Model(&account).Exec(t.Context())
+		require.NoError(t, err)
+	}
+	_, err := srv.db.NewUpdate().Model((*models.SocialAccount)(nil)).
+		Set("is_active = ?", false).
+		Where("id = ?", "account-inactive").Exec(t.Context())
+	require.NoError(t, err)
+
+	paused := srv.patchJSON(t, "/api/v1/workspaces/ws-1/settings", map[string]any{
+		"publishing_paused_platforms": []string{"x"},
+	}, "web-token")
+	require.Equal(t, http.StatusOK, paused.Code, paused.Body.String())
+	var pausedSettings map[string]any
+	require.NoError(t, json.Unmarshal(paused.Body.Bytes(), &pausedSettings))
+	require.Equal(t, []any{"x"}, pausedSettings["publishing_platforms"])
+	require.Equal(t, []any{"x"}, pausedSettings["publishing_paused_platforms"])
+
+	read := srv.getJSON(t, "/api/v1/workspaces/ws-1/settings", "web-token")
+	require.Equal(t, http.StatusOK, read.Code, read.Body.String())
+	var readSettings map[string]any
+	require.NoError(t, json.Unmarshal(read.Body.Bytes(), &readSettings))
+	require.Equal(t, []any{"x"}, readSettings["publishing_platforms"])
+	require.Equal(t, []any{"x"}, readSettings["publishing_paused_platforms"])
+
+	invalid := srv.patchJSON(t, "/api/v1/workspaces/ws-1/settings", map[string]any{
+		"publishing_paused_platforms": []string{"linkedin"},
+	}, "web-token")
+	require.Equal(t, http.StatusBadRequest, invalid.Code, invalid.Body.String())
+	read = srv.getJSON(t, "/api/v1/workspaces/ws-1/settings", "web-token")
+	require.Equal(t, http.StatusOK, read.Code, read.Body.String())
+	require.NoError(t, json.Unmarshal(read.Body.Bytes(), &pausedSettings))
+	require.Equal(t, []any{"x"}, pausedSettings["publishing_paused_platforms"])
+
+	resumed := srv.patchJSON(t, "/api/v1/workspaces/ws-1/settings", map[string]any{
+		"publishing_paused_platforms": []string{},
+	}, "web-token")
+	require.Equal(t, http.StatusOK, resumed.Code, resumed.Body.String())
+	require.NoError(t, json.Unmarshal(resumed.Body.Bytes(), &pausedSettings))
+	require.Equal(t, []any{}, pausedSettings["publishing_paused_platforms"])
+}
+
 func newWorkspaceTestServer(t *testing.T, entitlement entitlements.Service) *workspaceTestServer {
 	return newWorkspaceTestServerWithAuthenticator(t, entitlement, testAuthenticator{})
 }
