@@ -98,7 +98,7 @@
 	}
 
 	async function setPublishingPaused(checked: boolean | 'indeterminate') {
-		if (typeof checked !== 'boolean' || saving) return;
+		if (checked === 'indeterminate' || saving) return;
 		const workspaceID = workspaceCtx.currentWorkspace?.id;
 		if (!workspaceID || workspaceCtx.settings.publishing_paused === checked) return;
 		const previous = workspaceCtx.settings.publishing_paused;
