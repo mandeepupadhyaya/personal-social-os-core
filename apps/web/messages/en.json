@@ -1634,6 +1634,7 @@
 	"accounts_server": "Server",
 	"accounts_add_channel": "Add an account",
 	"accounts_search_providers": "Search platforms",
+	"accounts_platform_x_twitter": "X (Twitter)",
 	"accounts_no_providers_match": "No platforms match your search.",
 	"accounts_custom_connector": "Custom connector",
 	"accounts_connector_connecting": "Connecting…",

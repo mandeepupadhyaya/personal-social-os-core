@@ -16,8 +16,62 @@ import {
   assignBuiltInTheme,
 } from "./helpers";
 import { readFile } from "node:fs/promises";
+import { providerFixtures } from "./product-capture-fixtures";
 
 test.describe("integration settings", () => {
+  test("account platforms are searchable click options", async ({ page, request }, testInfo) => {
+    const auth = await registerUser(request, `platform-options-${randomUUID()}@example.com`);
+    const workspace = await createWorkspace(request, auth.token, "Platform options");
+    const oauthURL = "https://linkedin.example/oauth";
+    await page.route("**/api/v1/accounts/providers*", (route) =>
+      route.fulfill({ json: providerFixtures }),
+    );
+    await page.route("**/api/v1/accounts/linkedin/auth-url**", async (route) => {
+      expect(new URL(route.request().url()).searchParams.get("workspace_id")).toBe(workspace.id);
+      await route.fulfill({ json: { url: oauthURL } });
+    });
+    await page.route("https://linkedin.example/**", (route) =>
+      route.fulfill({ contentType: "text/html", body: "OAuth test destination" }),
+    );
+
+    await authenticatePage(page, auth.token);
+    await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/accounts");
+
+    const options = page.getByTestId("provider-options");
+    const search = page.getByRole("searchbox", { name: "Search platforms" });
+    const xOption = page.getByTestId("provider-card-x");
+    await expect(options).toBeVisible();
+    await expect(xOption).toContainText("X (Twitter)");
+    await expect(page.getByTestId("provider-card-linkedin")).toBeVisible();
+    await expect(page.getByTestId("provider-card-facebook")).toBeVisible();
+    await expect(page.getByTestId("provider-card-instagram")).toBeVisible();
+    await expect(page.getByTestId("provider-card-threads")).toBeVisible();
+    await expect(page.getByTestId("provider-card-facebook").getByRole("button")).toBeDisabled();
+    await expect(page.getByTestId("provider-readiness-facebook")).toBeVisible();
+
+    await search.fill("Twitter");
+    await expect(xOption).toBeVisible();
+    await expect(page.getByTestId("provider-card-linkedin")).toHaveCount(0);
+    await search.fill("");
+    await expect(page.getByTestId("provider-card-linkedin")).toBeVisible();
+    await page.screenshot({
+      path: testInfo.outputPath("provider-options-light-390.png"),
+      fullPage: true,
+    });
+
+    for (const width of [320, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      ).toBe(true);
+    }
+
+    await page.getByTestId("provider-card-linkedin").getByRole("button").click();
+    await expect(page).toHaveURL(oauthURL);
+  });
+
   async function openDiscordPublication(
     page: Page,
     request: APIRequestContext,
