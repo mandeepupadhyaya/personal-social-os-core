@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agent Workspace — Social Media Agent</title>
+  <script>
+    (function () {
+      try {
+        var raw = localStorage.getItem('social_media_agent_v2');
+        var s = raw ? JSON.parse(raw) : null;
+        if (s && s.theme === 'dark') document.documentElement.dataset.theme = 'dark';
+        var hasConn = s && s.accounts && Object.keys(s.accounts).some(function (k) { return s.accounts[k] && s.accounts[k].connected; });
+        if (!s || (s.sessionActive !== true && !hasConn)) {
+          window.location.replace('index.html');
+        }
+      } catch (e) {
+        window.location.replace('index.html');
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="topbar-root"></div>
+
+  <main class="page-container">
+    <div style="margin-bottom:20px;">
+      <div class="eyebrow">Editorial Control Plane</div>
+      <h1 class="display-title" style="font-size:2.1rem;margin-top:4px;">Agent Workspace</h1>
+    </div>
+
+    <nav class="tabs-bar" aria-label="Workspace Views">
+      <button class="tab-btn active" data-tab="compose" type="button">Compose &amp; Post</button>
+      <button class="tab-btn" data-tab="queue" type="button">Queue</button>
+      <button class="tab-btn" data-tab="autocomment" type="button">Auto-Comment</button>
+      <button class="tab-btn" data-tab="ideas" type="button">Ideas</button>
+      <button class="tab-btn" data-tab="audit" type="button">Audit</button>
+    </nav>
+
+    <section id="workspace-view"></section>
+  </main>
+
+  <script src="app.js"></script>
+  <script>
+    (function () {
+      var SA = window.SocialAgent;
+      var activeTab = 'compose';
+
+      var TEMPLATES = {
+        Achievement: 'Shipped a new milestone today: ',
+        Update: 'Quick engineering & product update: ',
+        Milestone: 'Grateful to share we just reached ',
+        'Link Share': 'Worth reading — key takeaways on '
+      };
+
+      var draft = {
+        postType: 'Achievement',
+        baseText: 'Shipped a new milestone today: modularized our editorial publishing workflow with per-platform preflight verification.',
+        hashtags: '#buildinpublic #shipping',
+        authenticMedia: false,
+        mediaLabel: '',
+        targets: { li: true, x: true, ig: false, th: true, fb: false },
+        variants: {},
+        firstComment: true,
+        firstCommentText: 'Full changelog and architecture notes in the thread.',
+        autoReply: false,
+        humanApproved: false,
+        scheduleAt: 'Today · 17:30'
+      };
+
+      function getTargets() {
+        var state = SA.getState();
+        return SA.PLATFORMS.filter(function (p) {
+          return state.accounts[p.id] && state.accounts[p.id].connected && draft.targets[p.id];
+        });
+      }
+
+      function computePreflight() {
+        var state = SA.getState();
+        var targets = getTargets();
+        var checks = [];
+        var blocked = false;
+
+        if (state.globalPaused) {
+          checks.push({ ok: false, text: 'Global Pause is ON — scheduling is blocked until resumed.' });
+          blocked = true;
+        } else {
+          checks.push({ ok: true, text: 'Agent active (Global Pause OFF).' });
+        }
+
+        if (targets.length === 0) {
+          checks.push({ ok: false, text: 'Select at least one connected target account.' });
+          blocked = true;
+        } else {
+          checks.push({ ok: true, text: targets.length + ' connected destination(s) selected.' });
+        }
+
+        var igTargeted = targets.some(function (p) { return p.id === 'ig'; });
+        if (igTargeted && !draft.authenticMedia) {
+          checks.push({ ok: false, text: 'Instagram requires Authentic Original Media attached (blocked).' });
+          blocked = true;
+        } else if (igTargeted) {
+          checks.push({ ok: true, text: 'Instagram authentic media requirement satisfied.' });
+        }
+
+        var textOnlyOk = targets.filter(function (p) { return p.id === 'x' || p.id === 'th'; });
+        if (textOnlyOk.length && !draft.authenticMedia) {
+          checks.push({ ok: true, text: 'Text-only publishing allowed on ' + textOnlyOk.map(function (p) { return p.name; }).join(', ') + '.' });
+        }
+
+        if (!draft.humanApproved) {
+          checks.push({ ok: false, text: 'Mandatory Human Approval required before scheduling.' });
+          blocked = true;
+        } else {
+          checks.push({ ok: true, text: 'Human Approval confirmed.' });
+        }
+
+        return { checks: checks, blocked: blocked, targets: targets };
+      }
+
+      function renderCompose() {
+        var state = SA.getState();
+        var pf = computePreflight();
+
+        var typeChips = ['Achievement', 'Update', 'Milestone', 'Link Share'].map(function (t) {
+          return '<button class="chip ' + (draft.postType === t ? 'selected' : '') + ' cmp-type-btn" data-type="' + t + '" type="button">' + t + '</button>';
+        }).join('');
+
+        var targetChips = SA.PLATFORMS.map(function (p) {
+          var acc = state.accounts[p.id];
+          var conn = acc && acc.connected;
+          if (!conn) {
+            return '<button class="chip cmp-connect-btn" data-pid="' + p.id + '" type="button">+ Connect ' + SA.escapeHtml(p.name) + '</button>';
+          }
+          return '<button class="chip ' + (draft.targets[p.id] ? 'selected' : '') + ' cmp-target-btn" data-pid="' + p.id + '" type="button">' + SA.escapeHtml(p.name) + ' (' + SA.escapeHtml(acc.handle) + ')</button>';
+        }).join('');
+
+        var variantsHtml = pf.targets.map(function (p) {
+          var val = draft.variants[p.id] !== undefined ? draft.variants[p.id] : (draft.baseText + (draft.hashtags ? '\n\n' + draft.hashtags : ''));
+          return (
+            '<div class="field">' +
+              '<label>' + SA.escapeHtml(p.name) + ' Caption Variant</label>' +
+              '<textarea class="textarea cmp-variant-input" data-pid="' + p.id + '" style="min-height:76px;">' + SA.escapeHtml(val) + '</textarea>' +
+            '</div>'
+          );
+        }).join('') || '<div class="muted" style="font-size:13.5px;">Select a connected destination above to customize its caption.</div>';
+
+        var checksHtml = pf.checks.map(function (c) {
+          return '<div class="check-row ' + (c.ok ? 'ok' : 'blocked') + '"><span>' + (c.ok ? '✓' : '✕') + '</span><span>' + SA.escapeHtml(c.text) + '</span></div>';
+        }).join('');
+
+        return (
+          '<div class="workspace-grid">' +
+            '<div class="card">' +
+              '<div class="card-header"><strong>Compose &amp; Post / Achievement</strong><span class="mono-label">' + (state.dryRun ? 'DRY-RUN ON' : 'LIVE QUEUE') + '</span></div>' +
+              '<div class="field"><label>Post Type</label><div class="chip-group">' + typeChips + '</div></div>' +
+              '<div class="field"><label>Core Message</label><textarea class="textarea" id="cmp-base">' + SA.escapeHtml(draft.baseText) + '</textarea></div>' +
+              '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">' +
+                '<div class="field"><label>Hashtags</label><input class="input" id="cmp-tags" value="' + SA.escapeHtml(draft.hashtags) + '"></div>' +
+                '<div class="field"><label>Schedule Slot</label><input class="input" id="cmp-slot" value="' + SA.escapeHtml(draft.scheduleAt) + '"></div>' +
+              '</div>' +
+              '<div class="field"><label>Authentic Original Media</label>' +
+                '<label class="check-row ' + (draft.authenticMedia ? 'ok' : '') + '" style="cursor:pointer;">' +
+                  '<input type="checkbox" id="cmp-media-chk" ' + (draft.authenticMedia ? 'checked' : '') + '>' +
+                  '<span>Attach verified original photo/diagram (required for Instagram)</span>' +
+                '</label>' +
+              '</div>' +
+              '<div class="field"><label>Target Connected Accounts</label><div class="chip-group">' + targetChips + '</div></div>' +
+              '<div class="field"><label>Per-Platform Editable Variants</label>' + variantsHtml + '</div>' +
+            '</div>' +
+            '<div class="list-stack">' +
+              '<div class="card">' +
+                '<div class="card-header"><strong>Live Preflight Checks</strong><span class="status-pill ' + (pf.blocked ? 'err' : 'ok') + '">' + (pf.blocked ? 'Blocked' : 'Ready') + '</span></div>' +
+                '<div class="list-stack" style="gap:8px;">' + checksHtml + '</div>' +
+              '</div>' +
+              '<div class="card">' +
+                '<div class="card-header"><strong>Auto-Comment &amp; Safety</strong></div>' +
+                '<label class="check-row" style="cursor:pointer;margin-bottom:8px;">' +
+                  '<input type="checkbox" id="cmp-fc-chk" ' + (draft.firstComment ? 'checked' : '') + '>' +
+                  '<span>Post first-comment link / context</span>' +
+                '</label>' +
+                (draft.firstComment ? '<div class="field"><label>First Comment</label><input class="input" id="cmp-fc-text" value="' + SA.escapeHtml(draft.firstCommentText) + '"></div>' : '') +
+                '<label class="check-row" style="cursor:pointer;margin-bottom:8px;">' +
+                  '<input type="checkbox" id="cmp-ar-chk" ' + (draft.autoReply ? 'checked' : '') + '>' +
+                  '<span>Enable per-post auto-reply</span>' +
+                '</label>' +
+                '<label class="check-row" style="cursor:pointer;margin-bottom:12px;">' +
+                  '<input type="checkbox" id="cmp-dry-chk" ' + (state.dryRun ? 'checked' : '') + '>' +
+                  '<span>Dry-Run mode (simulate without external publish)</span>' +
+                '</label>' +
+                '<label class="check-row ' + (draft.humanApproved ? 'ok' : '') + '" style="cursor:pointer;margin-bottom:14px;">' +
+                  '<input type="checkbox" id="cmp-approve-chk" ' + (draft.humanApproved ? 'checked' : '') + '>' +
+                  '<span><strong>Human Approval:</strong> I have reviewed all captions and media.</span>' +
+                '</label>' +
+                '<button class="btn btn-primary" id="cmp-schedule-btn" type="button" style="width:100%;" ' + (pf.blocked ? 'disabled' : '') + '>' +
+                  (state.dryRun ? 'Run Dry-Run &amp; Queue →' : 'Approve &amp; Schedule Post →') +
+                '</button>' +
+              '</div>' +
+            '</div>' +
+          '</div>'
+        );
+      }
+
+      function renderQueue() {
+        var state = SA.getState();
+        if (!state.queue.length) {
+          return '<div class="card"><div class="eyebrow">Queue Empty</div><p class="muted" style="margin-bottom:0;">Approve and schedule a post from Compose &amp; Post to see independent per-destination status pills here.</p></div>';
+        }
+        return '<div class="list-stack">' + state.queue.map(function (item) {
+          var dests = item.destinations.map(function (d) {
+            var p = SA.PLATFORMS.find(function (x) { return x.id === d.platformId; });
+            var pillCls = d.status === 'Cancelled' ? 'err' : (d.status === 'Paused' ? 'paused' : 'ok');
+            return (
+              '<div class="check-row" style="justify-content:space-between;align-items:center;">' +
+                '<div><strong>' + SA.escapeHtml(p ? p.name : d.platformId) + '</strong> <span class="status-pill ' + pillCls + '" style="margin-left:6px;">' + SA.escapeHtml(d.status) + '</span></div>' +
+                '<div style="display:flex;gap:6px;">' +
+                  (d.status !== 'Cancelled' ? '<button class="btn btn-secondary btn-sm q-pause-btn" data-qid="' + item.id + '" data-pid="' + d.platformId + '" type="button">' + (d.status === 'Paused' ? 'Resume' : 'Pause') + '</button>' : '') +
+                  (d.status !== 'Cancelled' ? '<button class="btn btn-danger btn-sm q-cancel-btn" data-qid="' + item.id + '" data-pid="' + d.platformId + '" type="button">Cancel</button>' : '') +
+                '</div>' +
+              '</div>'
+            );
+          }).join('');
+          return (
+            '<div class="card">' +
+              '<div class="card-header">' +
+                '<div><span class="mono-label">' + SA.escapeHtml(item.postType) + ' · ' + SA.escapeHtml(item.scheduleAt) + (item.dryRun ? ' · DRY-RUN' : '') + '</span><div style="font-weight:600;margin-top:4px;">' + SA.escapeHtml(item.summary) + '</div></div>' +
+              '</div>' +
+              '<div class="list-stack" style="gap:8px;">' + dests + '</div>' +
+            '</div>'
+          );
+        }).join('') + '</div>';
+      }
+
+      function renderAutoComment() {
+        var state = SA.getState();
+        return '<div class="list-stack">' + SA.PLATFORMS.map(function (p) {
+          var rule = state.autoCommentDefaults[p.id];
+          return (
+            '<div class="card">' +
+              '<div class="card-header"><strong>' + SA.escapeHtml(p.name) + '</strong><span class="mono-label">Per-Platform Rule</span></div>' +
+              '<div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:12px;">' +
+                '<label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" class="ac-fc" data-pid="' + p.id + '" ' + (rule.firstComment ? 'checked' : '') + '> First-comment link</label>' +
+                '<label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" class="ac-ar" data-pid="' + p.id + '" ' + (rule.autoReply ? 'checked' : '') + '> Auto-reply to early comments</label>' +
+              '</div>' +
+              '<div class="field" style="margin-bottom:0;"><label>Default Comment Template</label><input class="input ac-tpl" data-pid="' + p.id + '" value="' + SA.escapeHtml(rule.template) + '"></div>' +
+            '</div>'
+          );
+        }).join('') + '</div>';
+      }
+
+      function renderIdeas() {
+        var state = SA.getState();
+        return (
+          '<div class="card" style="margin-bottom:16px;">' +
+            '<div class="card-header"><strong>Capture New Idea</strong></div>' +
+            '<div style="display:grid;grid-template-columns:1fr 160px auto;gap:10px;align-items:end;">' +
+              '<div class="field" style="margin-bottom:0;"><label>Idea Title</label><input class="input" id="idea-new-title" placeholder="Drafting a release note..."></div>' +
+              '<div class="field" style="margin-bottom:0;"><label>Category</label><select class="select" id="idea-new-cat"><option>Achievement</option><option>Update</option><option>Milestone</option><option>Link Share</option></select></div>' +
+              '<button class="btn btn-primary" id="idea-add-btn" type="button">Add Idea</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="list-stack">' + state.ideas.map(function (idea) {
+            return (
+              '<div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;">' +
+                '<div><span class="mono-label">' + SA.escapeHtml(idea.category) + '</span><div style="font-weight:600;margin-top:2px;">' + SA.escapeHtml(idea.title) + '</div><div class="muted" style="font-size:13px;">' + SA.escapeHtml(idea.notes) + '</div></div>' +
+                '<button class="btn btn-accent btn-sm idea-promote-btn" data-iid="' + idea.id + '" type="button">Promote to Composer →</button>' +
+              '</div>'
+            );
+          }).join('') + '</div>'
+        );
+      }
+
+      function renderAudit() {
+        var state = SA.getState();
+        return '<div class="card"><div class="card-header"><strong>Transparent Activity Log</strong><span class="mono-label">' + state.audit.length + ' Events</span></div>' +
+          '<div class="list-stack" style="gap:8px;">' + state.audit.map(function (a) {
+            return '<div class="check-row" style="justify-content:space-between;"><span><strong>' + SA.escapeHtml(a.actor) + ':</strong> ' + SA.escapeHtml(a.action) + '</span><span class="mono-label">' + SA.escapeHtml(a.ts) + '</span></div>';
+          }).join('') + '</div></div>';
+      }
+
+      function bindComposeEvents() {
+        var state = SA.getState();
+        document.querySelectorAll('.cmp-type-btn').forEach(function (b) {
+          b.onclick = function () {
+            draft.postType = b.dataset.type;
+            if (!draft.baseText.trim()) draft.baseText = TEMPLATES[draft.postType] || '';
+            render();
+          };
+        });
+        document.getElementById('cmp-base').oninput = function (e) { draft.baseText = e.target.value; };
+        document.getElementById('cmp-tags').oninput = function (e) { draft.hashtags = e.target.value; };
+        document.getElementById('cmp-slot').oninput = function (e) { draft.scheduleAt = e.target.value; };
+        document.getElementById('cmp-media-chk').onchange = function (e) { draft.authenticMedia = e.target.checked; render(); };
+        document.querySelectorAll('.cmp-target-btn').forEach(function (b) {
+          b.onclick = function () { draft.targets[b.dataset.pid] = !draft.targets[b.dataset.pid]; render(); };
+        });
+        document.querySelectorAll('.cmp-connect-btn').forEach(function (b) {
+          b.onclick = function () { SA.openSetupModal(b.dataset.pid); };
+        });
+        document.querySelectorAll('.cmp-variant-input').forEach(function (ta) {
+          ta.oninput = function (e) { draft.variants[ta.dataset.pid] = e.target.value; };
+        });
+        document.getElementById('cmp-fc-chk').onchange = function (e) { draft.firstComment = e.target.checked; render(); };
+        var fcText = document.getElementById('cmp-fc-text');
+        if (fcText) fcText.oninput = function (e) { draft.firstCommentText = e.target.value; };
+        document.getElementById('cmp-ar-chk').onchange = function (e) { draft.autoReply = e.target.checked; };
+        document.getElementById('cmp-dry-chk').onchange = function (e) {
+          state.dryRun = e.target.checked;
+          SA.saveState();
+        };
+        document.getElementById('cmp-approve-chk').onchange = function (e) { draft.humanApproved = e.target.checked; render(); };
+        document.getElementById('cmp-schedule-btn').onclick = function () {
+          var pf = computePreflight();
+          if (pf.blocked) return;
+          state.queue.unshift({
+            id: 'q-' + Date.now(),
+            postType: draft.postType,
+            scheduleAt: draft.scheduleAt,
+            dryRun: state.dryRun,
+            summary: draft.baseText.slice(0, 110),
+            destinations: pf.targets.map(function (p) {
+              return { platformId: p.id, status: state.dryRun ? 'Dry-Run Queued' : 'Scheduled' };
+            })
+          });
+          SA.addAudit((state.dryRun ? 'Dry-run queued ' : 'Scheduled ') + draft.postType + ' to ' + pf.targets.map(function (p) { return p.name; }).join(', ') + '.');
+          draft.humanApproved = false;
+          activeTab = 'queue';
+          SA.saveState();
+        };
+      }
+
+      function render() {
+        var state = SA.getState();
+        if (!state.sessionActive && SA.connectedCount() === 0) {
+          window.location.replace('index.html');
+          return;
+        }
+        SA.renderTopbar('topbar-root', { showStatus: true });
+
+        document.querySelectorAll('.tab-btn').forEach(function (btn) {
+          btn.classList.toggle('active', btn.dataset.tab === activeTab);
+        });
+
+        var view = document.getElementById('workspace-view');
+        if (activeTab === 'compose') {
+          view.innerHTML = renderCompose();
+          bindComposeEvents();
+        } else if (activeTab === 'queue') {
+          view.innerHTML = renderQueue();
+          document.querySelectorAll('.q-pause-btn').forEach(function (b) {
+            b.onclick = function () {
+              var item = state.queue.find(function (q) { return q.id === b.dataset.qid; });
+              var d = item && item.destinations.find(function (x) { return x.platformId === b.dataset.pid; });
+              if (d) {
+                d.status = d.status === 'Paused' ? 'Scheduled' : 'Paused';
+                SA.addAudit((d.status === 'Paused' ? 'Paused ' : 'Resumed ') + d.platformId + ' queue item.');
+                SA.saveState();
+              }
+            };
+          });
+          document.querySelectorAll('.q-cancel-btn').forEach(function (b) {
+            b.onclick = function () {
+              var item = state.queue.find(function (q) { return q.id === b.dataset.qid; });
+              var d = item && item.destinations.find(function (x) { return x.platformId === b.dataset.pid; });
+              if (d) {
+                d.status = 'Cancelled';
+                SA.addAudit('Cancelled ' + d.platformId + ' queue item.');
+                SA.saveState();
+              }
+            };
+          });
+        } else if (activeTab === 'autocomment') {
+          view.innerHTML = renderAutoComment();
+          document.querySelectorAll('.ac-fc').forEach(function (c) {
+            c.onchange = function () { state.autoCommentDefaults[c.dataset.pid].firstComment = c.checked; SA.saveState(); };
+          });
+          document.querySelectorAll('.ac-ar').forEach(function (c) {
+            c.onchange = function () { state.autoCommentDefaults[c.dataset.pid].autoReply = c.checked; SA.saveState(); };
+          });
+          document.querySelectorAll('.ac-tpl').forEach(function (i) {
+            i.onchange = function () { state.autoCommentDefaults[i.dataset.pid].template = i.value; SA.saveState(); };
+          });
+        } else if (activeTab === 'ideas') {
+          view.innerHTML = renderIdeas();
+          document.getElementById('idea-add-btn').onclick = function () {
+            var title = document.getElementById('idea-new-title').value.trim();
+            if (!title) return;
+            var cat = document.getElementById('idea-new-cat').value;
+            state.ideas.unshift({ id: 'idea-' + Date.now(), title: title, category: cat, notes: 'Captured in workspace.' });
+            SA.addAudit('Added idea: ' + title);
+            SA.saveState();
+          };
+          document.querySelectorAll('.idea-promote-btn').forEach(function (b) {
+            b.onclick = function () {
+              var idea = state.ideas.find(function (x) { return x.id === b.dataset.iid; });
+              if (!idea) return;
+              draft.postType = idea.category;
+              draft.baseText = idea.title + (idea.notes ? ' — ' + idea.notes : '');
+              draft.humanApproved = false;
+              activeTab = 'compose';
+              SA.addAudit('Promoted idea "' + idea.title + '" to composer.');
+              SA.saveState();
+            };
+          });
+        } else {
+          view.innerHTML = renderAudit();
+        }
+      }
+
+      document.querySelectorAll('.tab-btn').forEach(function (btn) {
+        btn.onclick = function () {
+          activeTab = btn.dataset.tab;
+          render();
+        };
+      });
+
+      SA.subscribe(render);
+      render();
+    })();
+  </script>
+</body>
+</html>
