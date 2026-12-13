@@ -11,7 +11,7 @@
         var s = raw ? JSON.parse(raw) : null;
         if (s && s.theme === 'dark') document.documentElement.dataset.theme = 'dark';
         var hasConn = s && s.accounts && Object.keys(s.accounts).some(function (k) { return s.accounts[k] && s.accounts[k].connected; });
-        if (!s || (s.sessionActive !== true && !hasConn)) window.location.replace('index.html');
+        if (!s || s.sessionActive !== true) window.location.replace('index.html');
       } catch (e) { window.location.replace('index.html'); }
     })();
   </script>
@@ -132,7 +132,7 @@
                 ${popoverHtml}
                 <button class="btn btn-sm" id="btn-pop-media">+ Media</button>
                 <button class="btn btn-sm" id="btn-pop-tpl">+ Template</button>
-                <button class="btn btn-sm" id="btn-adapt-ai">✦ Adapt with AI</button>
+                <button class="btn btn-sm" id="btn-adapt-ai"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z"/></svg>Adapt with AI</button>
                 <button class="btn btn-ghost btn-sm" id="btn-save-idea">Save to Ideas</button>
                 ${draft.aiAdapted ? `<span class="ai-provenance">AI-assisted · text-only</span>` : ''}
               </div>
