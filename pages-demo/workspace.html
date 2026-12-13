@@ -132,9 +132,9 @@
                 ${popoverHtml}
                 <button class="btn btn-sm" id="btn-pop-media">+ Media</button>
                 <button class="btn btn-sm" id="btn-pop-tpl">+ Template</button>
-                <button class="btn btn-sm" id="btn-adapt-ai">✦ Adapt with Gemini</button>
+                <button class="btn btn-sm" id="btn-adapt-ai">✦ Adapt with AI</button>
                 <button class="btn btn-ghost btn-sm" id="btn-save-idea">Save to Ideas</button>
-                ${draft.aiAdapted ? `<span class="ai-provenance">Text adapted · ${A.escapeHtml(draft.aiModel)}</span>` : ''}
+                ${draft.aiAdapted ? `<span class="ai-provenance">AI-assisted · text-only</span>` : ''}
               </div>
             </div>
 
@@ -223,8 +223,8 @@
           s.aiConfig.requestsToday += 1;
           s.aiConfig.tokensUsed += 320;
           A.saveState(s);
-          A.addAudit('Gemini AI', `Adapted text-only variants via ${s.aiConfig.provider}`);
-          A.showToast(`Adapted text variants (${s.aiConfig.provider})`);
+          A.addAudit('AI Assistant', 'Adapted text-only variants');
+          A.showToast('Adapted text-only variants');
           render();
         };
 
