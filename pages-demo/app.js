@@ -632,6 +632,34 @@
     toggleGlobalPause,
     logOut
   };
+const _listeners = [];
+const _origSave = saveState;
+saveState = function (st) { _origSave(st); _listeners.forEach(fn => { try { fn(st); } catch (_) {} }); };
+API.saveState = saveState;
+API.subscribe = function (fn) { if (typeof fn === 'function') _listeners.push(fn); return () => { const i = _listeners.indexOf(fn); if (i >= 0) _listeners.splice(i, 1); }; };
+API.openSetupModal = function (pid, onDone) {
+  const p = PLATFORMS.find(x => x.id === pid);
+  if (!p) return;
+  const st = loadState();
+  const acc = st.accounts[pid] || {};
+  let step = 1, h = acc.handle || '', n = acc.displayName || p.name + ' Account', perms = (acc.permissions && acc.permissions.length) ? acc.permissions.slice() : PERMISSION_LABELS.map(x => x.id);
+  function draw() {
+    const hdr = '<div class="muted small" style="margin-bottom:8px;">Step ' + step + ' of 3</div>';
+    let body = '';
+    if (step === 1) body = hdr + '<label class="field-label">Handle<input class="input" id="s-h" value="' + escapeHtml(h) + '" placeholder="@handle"></label><label class="field-label" style="margin-top:8px;">Label<input class="input" id="s-n" value="' + escapeHtml(n) + '"></label><div class="modal-actions"><button class="btn ghost" id="s-c">Cancel</button><button class="btn primary" id="s-1">Continue to Verification →</button></div>';
+    else if (step === 2) body = hdr + '<p class="muted">Verify <strong>' + escapeHtml(h || '@' + p.id) + '</strong> on ' + escapeHtml(p.name) + '.</p><label class="field-label">Verification Code<input class="input" id="s-code" value="482910"></label><div class="modal-actions"><button class="btn ghost" id="s-b2">← Back</button><button class="btn primary" id="s-2">Verify & Continue →</button></div>';
+    else body = hdr + '<div class="perm-list">' + PERMISSION_LABELS.map(pm => '<label class="check-row"><input type="checkbox" class="s-p" value="' + pm.id + '"' + (perms.includes(pm.id) ? ' checked' : '') + '> <span><strong>' + pm.label + '</strong> — ' + pm.desc + '</span></label>').join('') + '</div><div class="modal-actions"><button class="btn ghost" id="s-b3">← Back</button><button class="btn primary" id="s-3">Connect & Grant Full Access</button></div>';
+    openModal('Connect ' + p.name, body);
+    const g = id => document.getElementById(id);
+    if (g('s-c')) g('s-c').onclick = closeModal;
+    if (g('s-1')) g('s-1').onclick = () => { h = g('s-h').value.trim() || '@' + p.id; n = g('s-n').value.trim() || p.name; step = 2; draw(); };
+    if (g('s-b2')) g('s-b2').onclick = () => { step = 1; draw(); };
+    if (g('s-2')) g('s-2').onclick = () => { step = 3; draw(); };
+    if (g('s-b3')) g('s-b3').onclick = () => { step = 2; draw(); };
+    if (g('s-3')) g('s-3').onclick = () => { perms = Array.from(document.querySelectorAll('.s-p:checked')).map(el => el.value); const c = loadState(); c.accounts[pid] = { connected: true, handle: h, displayName: n, permissions: perms, connectedAt: new Date().toISOString() }; saveState(c); addAudit('account_connected', p.name, 'Connected ' + h); closeModal(); showToast(p.name + ' connected'); if (typeof onDone === 'function') onDone(); };
+  }
+  draw();
+};
 
   window.App = API;
   window.SocialAgent = API;
