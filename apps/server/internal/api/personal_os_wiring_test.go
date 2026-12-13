@@ -81,6 +81,9 @@ func TestPersonalOSStartupWiring_RouteDepsAndOpenAPI(t *testing.T) {
 			if liveOp == nil {
 				t.Fatalf("expected live Huma OpenAPI operation %s %s to be registered", strings.ToUpper(method), fullPath)
 			}
+			if trimmed := strings.TrimSpace(liveOp.Summary); trimmed == "" || len(trimmed) > 95 {
+				t.Fatalf("expected concise OG-safe Summary (1..95 chars) on %s %s, got len=%d (%q)", strings.ToUpper(method), fullPath, len(trimmed), trimmed)
+			}
 			opCount++
 
 			if fragOp.Automation["access"] == "human_only" {

@@ -3,7 +3,7 @@
     "/personal-os/summary": {
       "get": {
         "operationId": "personal-os-summary",
-        "summary": "Return Personal Social OS guardrail defaults, Gemini config, persisted counts, sandbox mode, and MCP tool count",
+        "summary": "Get Personal Social OS workspace summary",
         "tags": [
           "PersonalSocialOS"
         ],
@@ -13,7 +13,8 @@
           "exposure": "both",
           "idempotency": "natural",
           "retry": "safe"
-        }
+        },
+        "description": "Return Personal Social OS guardrail defaults, Gemini config, persisted counts, sandbox mode, and MCP tool count"
       }
     },
     "/personal-os/preflight": {
@@ -131,7 +132,7 @@
     "/personal-os/deliveries": {
       "get": {
         "operationId": "personal-os-deliveries-list",
-        "summary": "List per-destination deliveries including partial-success, uncertain_timeout, and failed_confirmed states",
+        "summary": "List destination publication deliveries",
         "tags": [
           "PersonalSocialOS"
         ],
@@ -141,7 +142,8 @@
           "exposure": "both",
           "idempotency": "natural",
           "retry": "safe"
-        }
+        },
+        "description": "List per-destination deliveries including partial-success, uncertain_timeout, and failed_confirmed states"
       }
     },
     "/personal-os/deliveries/{id}/reconcile": {
@@ -315,7 +317,7 @@
       },
       "post": {
         "operationId": "personal-os-media-assets-register",
-        "summary": "Register an immutable original media asset with SHA-256 deduplication and organization metadata",
+        "summary": "Register immutable original media asset",
         "tags": [
           "PersonalSocialOS"
         ],
@@ -325,7 +327,8 @@
           "exposure": "both",
           "idempotency": "natural",
           "retry": "safe"
-        }
+        },
+        "description": "Register an immutable original media asset with SHA-256 deduplication and organization metadata"
       }
     },
     "/personal-os/media/assets/{id}/organize": {
@@ -425,7 +428,7 @@
     "/personal-os/recommendations": {
       "post": {
         "operationId": "personal-os-recommendations",
-        "summary": "Compute deterministic cadence, window, and pillar recommendations from official-API metrics",
+        "summary": "Compute cadence and pillar recommendations",
         "tags": [
           "PersonalSocialOS"
         ],
@@ -435,7 +438,8 @@
           "exposure": "both",
           "idempotency": "natural",
           "retry": "safe"
-        }
+        },
+        "description": "Compute deterministic cadence, window, and pillar recommendations from official-API metrics"
       }
     },
     "/personal-os/autopilot/grants": {
@@ -503,7 +507,7 @@
     "/personal-os/sandbox/publish-dry-run": {
       "post": {
         "operationId": "personal-os-sandbox-publish-dry-run",
-        "summary": "Run full preflight -> approval -> cadence -> SandboxDispatcher -> redacted notification preview with zero external network calls",
+        "summary": "Run zero-network sandbox publish dry-run",
         "tags": [
           "PersonalSocialOS"
         ],
@@ -513,7 +517,8 @@
           "exposure": "both",
           "idempotency": "natural",
           "retry": "safe"
-        }
+        },
+        "description": "Run full preflight -> approval -> cadence -> SandboxDispatcher -> redacted notification preview with zero external network calls"
       }
     },
     "/personal-os/cadence/rules": {
@@ -549,7 +554,7 @@
     "/personal-os/policy": {
       "get": {
         "operationId": "personal-os-policy-get",
-        "summary": "Return persisted Personal Social OS workspace policy (human approval, synthetic media, global pause, and paused platforms)",
+        "summary": "Get workspace guardrail and pause policy",
         "tags": [
           "PersonalSocialOS"
         ],
@@ -559,11 +564,12 @@
           "exposure": "both",
           "idempotency": "natural",
           "retry": "safe"
-        }
+        },
+        "description": "Return persisted Personal Social OS workspace policy (human approval, synthetic media, global pause, and paused platforms)"
       },
       "post": {
         "operationId": "personal-os-policy-set",
-        "summary": "Update Personal Social OS workspace policy and pause controls (human-only; blocks MCP and CLI callers)",
+        "summary": "Update workspace policy and pause controls",
         "tags": [
           "PersonalSocialOS"
         ],
@@ -573,7 +579,8 @@
           "exposure": "disabled",
           "idempotency": "header",
           "retry": "safe"
-        }
+        },
+        "description": "Update Personal Social OS workspace policy and pause controls (human-only; blocks MCP and CLI callers)"
       }
     }
   }

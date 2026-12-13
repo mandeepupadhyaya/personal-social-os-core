@@ -218,6 +218,8 @@ describe('Personal Social OS OpenAPI 3.1.0 contract validation', () => {
         openapi?: string;
         paths: Record<string, Record<string, {
           operationId?: string;
+          summary?: string;
+          description?: string;
           tags?: string[];
           'x-openpost-automation'?: {
             access?: string;
@@ -256,6 +258,9 @@ describe('Personal Social OS OpenAPI 3.1.0 contract validation', () => {
         expect(Array.isArray(op.tags)).toBe(true);
         expect(op.tags).toContain('PersonalSocialOS');
         expect(op['x-openpost-automation']).toBeDefined();
+        expect(typeof op.summary).toBe('string');
+        expect((op.summary || '').trim().length).toBeGreaterThan(0);
+        expect((op.summary || '').trim().length).toBeLessThanOrEqual(95);
         expect(routePath.length).toBeGreaterThan(0);
       }
     }

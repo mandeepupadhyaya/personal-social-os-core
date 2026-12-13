@@ -6989,7 +6989,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Return Personal Social OS guardrail defaults, Gemini config, persisted counts, sandbox mode, and MCP tool count */
+        /**
+         * Get Personal Social OS workspace summary
+         * @description Return Personal Social OS guardrail defaults, Gemini config, persisted counts, sandbox mode, and MCP tool count
+         */
         get: operations["personal-os-summary"];
         put?: never;
         post?: never;
@@ -7125,7 +7128,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List per-destination deliveries including partial-success, uncertain_timeout, and failed_confirmed states */
+        /**
+         * List destination publication deliveries
+         * @description List per-destination deliveries including partial-success, uncertain_timeout, and failed_confirmed states
+         */
         get: operations["personal-os-deliveries-list"];
         put?: never;
         post?: never;
@@ -7267,7 +7273,10 @@ export interface paths {
         /** List SHA-256 deduplicated immutable media library assets by tag, collection, or favorite */
         get: operations["personal-os-media-assets-list"];
         put?: never;
-        /** Register an immutable original media asset with SHA-256 deduplication and organization metadata */
+        /**
+         * Register immutable original media asset
+         * @description Register an immutable original media asset with SHA-256 deduplication and organization metadata
+         */
         post: operations["personal-os-media-assets-register"];
         delete?: never;
         options?: never;
@@ -7370,7 +7379,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Compute deterministic cadence, window, and pillar recommendations from official-API metrics */
+        /**
+         * Compute cadence and pillar recommendations
+         * @description Compute deterministic cadence, window, and pillar recommendations from official-API metrics
+         */
         post: operations["personal-os-recommendations"];
         delete?: never;
         options?: never;
@@ -7439,7 +7451,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Run full preflight -> approval -> cadence -> SandboxDispatcher -> redacted notification preview with zero external network calls */
+        /**
+         * Run zero-network sandbox publish dry-run
+         * @description Run full preflight -> approval -> cadence -> SandboxDispatcher -> redacted notification preview with zero external network calls
+         */
         post: operations["personal-os-sandbox-publish-dry-run"];
         delete?: never;
         options?: never;
@@ -7472,10 +7487,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Return persisted Personal Social OS workspace policy (human approval, synthetic media, global pause, and paused platforms) */
+        /**
+         * Get workspace guardrail and pause policy
+         * @description Return persisted Personal Social OS workspace policy (human approval, synthetic media, global pause, and paused platforms)
+         */
         get: operations["personal-os-policy-get"];
         put?: never;
-        /** Update Personal Social OS workspace policy and pause controls (human-only; blocks MCP and CLI callers) */
+        /**
+         * Update workspace policy and pause controls
+         * @description Update Personal Social OS workspace policy and pause controls (human-only; blocks MCP and CLI callers)
+         */
         post: operations["personal-os-policy-set"];
         delete?: never;
         options?: never;
