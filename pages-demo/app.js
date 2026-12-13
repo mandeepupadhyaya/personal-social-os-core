@@ -585,7 +585,7 @@
 
   const API = {
     PLATFORMS,
-    PLATFORM_LIMITS, PLATFORM_META: Object.fromEntries(PLATFORMS.map(p => [p.id, { ...p, limit: PLATFORM_LIMITS[p.id] || 3000 }])),
+    PLATFORM_LIMITS, PLATFORM_META: Object.fromEntries(PLATFORMS.map(p => [p.id, { ...p, limit: PLATFORM_LIMITS[p.id] || 3000 }]),
     PERMISSION_LABELS,
     AUTONOMY_CATEGORIES,
     loadState,
