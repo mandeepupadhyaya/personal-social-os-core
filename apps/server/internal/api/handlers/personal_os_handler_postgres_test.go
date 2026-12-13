@@ -15,8 +15,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/danielgtaylor/huma/v2"
-	"github.com/danielgtaylor/huma/v2/humatest"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/uptrace/bun"
 	"github.com/uptrace/bun/dialect/pgdialect"
@@ -146,11 +144,8 @@ func TestPersonalOSHandler_RealPostgres(t *testing.T) {
 	coord := personalos.NewPipelineCoordinator(personalos.PipelineConfig{SandboxMode: true}, nil, nil)
 	coord.Repo = personalos.NewRepository(db)
 
-	_, api := humatest.New(t)
 	h := NewPersonalOSHandler(nil, coord)
-	h.registerRoutes(api, func(hctx huma.Context, next func(huma.Context)) {
-		next(hctx)
-	})
+	api := newPersonalOSEchoTestAPI(t, h)
 
 	// 1. AI Variants (persisted to personal_os_ai_usage_events)
 	aiResp := api.Post("/api/v1/personal-os/ai/variants",
@@ -605,11 +600,8 @@ func TestPersonalOSHandler_RealPostgres_ConcurrencyAndIdempotency(t *testing.T) 
 	coord := personalos.NewPipelineCoordinator(personalos.PipelineConfig{SandboxMode: true}, nil, nil)
 	coord.Repo = personalos.NewRepository(db)
 
-	_, api := humatest.New(t)
 	h := NewPersonalOSHandler(nil, coord)
-	h.registerRoutes(api, func(hctx huma.Context, next func(huma.Context)) {
-		next(hctx)
-	})
+	api := newPersonalOSEchoTestAPI(t, h)
 
 	// A. 8 concurrent identical POST /cadence/rules requests with the same Idempotency-Key -> all 200, 1 row in Postgres
 	const identicalWorkers = 8
@@ -772,15 +764,12 @@ func TestPersonalOSHandler_RealPostgres_IdempotencySurvivesRestart(t *testing.T)
 		_, _ = db.ExecContext(cleanCtx, `DELETE FROM personal_os_templates WHERE workspace_id = $1`, workspaceID)
 	})
 
-	newTestAPI := func() humatest.TestAPI {
+	newTestAPI := func() *personalOSEchoTestAPI {
 		repo := personalos.NewRepository(db)
 		coord := personalos.NewPipelineCoordinator(personalos.PipelineConfig{SandboxMode: true}, nil, nil)
 		coord.Repo = repo
 		h := NewPersonalOSHandler(nil, coord)
-		_, api := humatest.New(t)
-		h.registerRoutes(api, func(hctx huma.Context, next func(huma.Context)) {
-			next(hctx)
-		})
+		api := newPersonalOSEchoTestAPI(t, h)
 		return api
 	}
 
@@ -1278,11 +1267,8 @@ func TestPersonalOSMCP_RealPostgres(t *testing.T) {
 	// HTTP POST /sandbox/publish-dry-run omitting approval_state and rule matches MCP behavior
 	coord := personalos.NewPipelineCoordinator(personalos.PipelineConfig{SandboxMode: true}, nil, nil)
 	coord.Repo = repo
-	_, httpAPI := humatest.New(t)
 	posHandler := NewPersonalOSHandler(nil, coord)
-	posHandler.registerRoutes(httpAPI, func(hctx huma.Context, next func(huma.Context)) {
-		next(hctx)
-	})
+	httpAPI := newPersonalOSEchoTestAPI(t, posHandler)
 	httpResp := httpAPI.Post("/api/v1/personal-os/sandbox/publish-dry-run", map[string]any{
 		"workspace_id":   workspaceID,
 		"publication_id": approvedPubID,
@@ -1356,10 +1342,7 @@ func TestPersonalOSHandler_RealPostgres_DeliveryAuthoritativeStateAndCooldown(t 
 	coord := personalos.NewPipelineCoordinator(personalos.PipelineConfig{SandboxMode: true}, nil, nil)
 	coord.Repo = repo
 	h := NewPersonalOSHandler(nil, coord)
-	_, api := humatest.New(t)
-	h.registerRoutes(api, func(hctx huma.Context, next func(huma.Context)) {
-		next(hctx)
-	})
+	api := newPersonalOSEchoTestAPI(t, h)
 	mcp := NewMCPHandler(bun.NewDB(db, pgdialect.New()), nil)
 
 	futureRetry := time.Now().UTC().Add(30 * time.Minute)
@@ -1519,9 +1502,7 @@ func TestPersonalOSHandler_RealPostgres_WorkspacePolicyControls(t *testing.T) {
 	coord := personalos.NewPipelineCoordinator(personalos.PipelineConfig{SandboxMode: false}, nil, nil)
 	coord.Repo = repo
 	h := NewPersonalOSHandler(nil, coord)
-
-	_, api := humatest.New(t)
-	h.registerRoutes(api, func(hctx huma.Context, next func(huma.Context)) { next(hctx) })
+	api := newPersonalOSEchoTestAPI(t, h)
 
 	// 1. GET /policy returns safe defaults before any row exists.
 	getDefault := api.Get("/api/v1/personal-os/policy?workspace_id=" + workspaceID)
@@ -1671,8 +1652,7 @@ func TestPersonalOSHandler_RealPostgres_MediaAndNotificationsSurviveRestart(t *t
 	coord1 := personalos.NewPipelineCoordinator(personalos.PipelineConfig{SandboxMode: true}, nil, nil)
 	coord1.Repo = repo
 	h1 := NewPersonalOSHandler(nil, coord1)
-	_, api1 := humatest.New(t)
-	h1.registerRoutes(api1, func(hctx huma.Context, next func(huma.Context)) { next(hctx) })
+	api1 := newPersonalOSEchoTestAPI(t, h1)
 
 	regResp := api1.Post("/api/v1/personal-os/media/assets", map[string]any{
 		"id":                 assetID,
@@ -1713,8 +1693,7 @@ func TestPersonalOSHandler_RealPostgres_MediaAndNotificationsSurviveRestart(t *t
 	coord2 := personalos.NewPipelineCoordinator(personalos.PipelineConfig{SandboxMode: true}, nil, nil)
 	coord2.Repo = repo
 	h2 := NewPersonalOSHandler(nil, coord2)
-	_, api2 := humatest.New(t)
-	h2.registerRoutes(api2, func(hctx huma.Context, next func(huma.Context)) { next(hctx) })
+	api2 := newPersonalOSEchoTestAPI(t, h2)
 
 	// 1. GET /media/assets on h2 reloads persisted asset from Postgres
 	listResp := api2.Get("/api/v1/personal-os/media/assets?workspace_id=" + workspaceID + "&tag=assam&collection=field-notes")

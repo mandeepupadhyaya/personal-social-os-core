@@ -164,7 +164,7 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 	huma.Register(api, huma.Operation{
 		OperationID: "personal-os-summary",
 		Method:      http.MethodGet,
-		Path:        "/api/v1/personal-os/summary",
+		Path:        "/personal-os/summary",
 		Summary:     "Get Personal Social OS workspace summary",
 		Description: "Return Personal Social OS guardrail defaults, Gemini config, persisted counts, sandbox mode, and MCP tool count",
 		Tags:        []string{"PersonalSocialOS"},
@@ -174,7 +174,7 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 	huma.Register(api, huma.Operation{
 		OperationID: "personal-os-policy-get",
 		Method:      http.MethodGet,
-		Path:        "/api/v1/personal-os/policy",
+		Path:        "/personal-os/policy",
 		Summary:     "Get workspace guardrail and pause policy",
 		Description: "Return persisted Personal Social OS workspace policy (human approval, synthetic media, global pause, and paused platforms)",
 		Tags:        []string{"PersonalSocialOS"},
@@ -184,7 +184,7 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 	huma.Register(api, huma.Operation{
 		OperationID: "personal-os-policy-set",
 		Method:      http.MethodPost,
-		Path:        "/api/v1/personal-os/policy",
+		Path:        "/personal-os/policy",
 		Summary:     "Update workspace policy and pause controls",
 		Description: "Update Personal Social OS workspace policy and pause controls (human-only; blocks MCP and CLI callers)",
 		Tags:        []string{"PersonalSocialOS"},
@@ -195,7 +195,7 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 	huma.Register(api, huma.Operation{
 		OperationID: "personal-os-preflight",
 		Method:      http.MethodPost,
-		Path:        "/api/v1/personal-os/preflight",
+		Path:        "/personal-os/preflight",
 		Summary:     "Evaluate authentic-media and platform capability preflight",
 		Tags:        []string{"PersonalSocialOS"},
 		Middlewares: huma.Middlewares{authMiddleware},
@@ -204,7 +204,7 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 	huma.Register(api, huma.Operation{
 		OperationID: "personal-os-cadence-rules-list",
 		Method:      http.MethodGet,
-		Path:        "/api/v1/personal-os/cadence/rules",
+		Path:        "/personal-os/cadence/rules",
 		Summary:     "List persisted per-platform weekly caps and preferred posting windows",
 		Tags:        []string{"PersonalSocialOS"},
 		Middlewares: huma.Middlewares{authMiddleware},
@@ -213,7 +213,7 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 	huma.Register(api, huma.Operation{
 		OperationID: "personal-os-cadence-rules-upsert",
 		Method:      http.MethodPost,
-		Path:        "/api/v1/personal-os/cadence/rules",
+		Path:        "/personal-os/cadence/rules",
 		Summary:     "Create or update a per-platform cadence cap and preferred posting window",
 		Tags:        []string{"PersonalSocialOS"},
 		Middlewares: huma.Middlewares{authMiddleware},
@@ -222,7 +222,7 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 	huma.Register(api, huma.Operation{
 		OperationID: "personal-os-cadence-evaluate",
 		Method:      http.MethodPost,
-		Path:        "/api/v1/personal-os/cadence/evaluate",
+		Path:        "/personal-os/cadence/evaluate",
 		Summary:     "Evaluate per-platform cadence and preferred publishing window",
 		Tags:        []string{"PersonalSocialOS"},
 		Middlewares: huma.Middlewares{authMiddleware},
@@ -231,7 +231,7 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 	huma.Register(api, huma.Operation{
 		OperationID: "personal-os-provider-health",
 		Method:      http.MethodPost,
-		Path:        "/api/v1/personal-os/providers/health",
+		Path:        "/personal-os/providers/health",
 		Summary:     "Check secret-redacted health across target platforms",
 		Tags:        []string{"PersonalSocialOS"},
 		Middlewares: huma.Middlewares{authMiddleware},
@@ -240,7 +240,7 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 	huma.Register(api, huma.Operation{
 		OperationID: "personal-os-ai-variants",
 		Method:      http.MethodPost,
-		Path:        "/api/v1/personal-os/ai/variants",
+		Path:        "/personal-os/ai/variants",
 		Summary:     "Generate optional Gemini text variants with token/cost and deterministic fallback tracking",
 		Tags:        []string{"PersonalSocialOS"},
 		Middlewares: huma.Middlewares{authMiddleware},
@@ -249,7 +249,7 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 	huma.Register(api, huma.Operation{
 		OperationID: "personal-os-approvals-list",
 		Method:      http.MethodGet,
-		Path:        "/api/v1/personal-os/approvals",
+		Path:        "/personal-os/approvals",
 		Summary:     "List pending, approved, rejected, or skipped publication approvals",
 		Tags:        []string{"PersonalSocialOS"},
 		Middlewares: huma.Middlewares{authMiddleware},
@@ -258,7 +258,7 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 	huma.Register(api, huma.Operation{
 		OperationID: "personal-os-post-approve",
 		Method:      http.MethodPost,
-		Path:        "/api/v1/personal-os/posts/{id}/approve",
+		Path:        "/personal-os/posts/{id}/approve",
 		Summary:     "Record human-only publication approval (blocks MCP/CLI self-approval)",
 		Tags:        []string{"PersonalSocialOS"},
 		Extensions:  humanOnlyAutomationExtensions(),
@@ -268,7 +268,7 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 	huma.Register(api, huma.Operation{
 		OperationID: "personal-os-post-reject",
 		Method:      http.MethodPost,
-		Path:        "/api/v1/personal-os/posts/{id}/reject",
+		Path:        "/personal-os/posts/{id}/reject",
 		Summary:     "Record human-only publication rejection with reason (blocks MCP/CLI callers)",
 		Tags:        []string{"PersonalSocialOS"},
 		Extensions:  humanOnlyAutomationExtensions(),
@@ -278,7 +278,7 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 	huma.Register(api, huma.Operation{
 		OperationID: "personal-os-deliveries-list",
 		Method:      http.MethodGet,
-		Path:        "/api/v1/personal-os/deliveries",
+		Path:        "/personal-os/deliveries",
 		Summary:     "List destination publication deliveries",
 		Description: "List per-destination deliveries including partial-success, uncertain_timeout, and failed_confirmed states",
 		Tags:        []string{"PersonalSocialOS"},
@@ -288,7 +288,7 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 	huma.Register(api, huma.Operation{
 		OperationID: "personal-os-delivery-reconcile",
 		Method:      http.MethodPost,
-		Path:        "/api/v1/personal-os/deliveries/{id}/reconcile",
+		Path:        "/personal-os/deliveries/{id}/reconcile",
 		Summary:     "Human-only reconciliation for uncertain_timeout destination deliveries",
 		Tags:        []string{"PersonalSocialOS"},
 		Extensions:  humanOnlyAutomationExtensions(),
@@ -298,7 +298,7 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 	huma.Register(api, huma.Operation{
 		OperationID: "personal-os-delivery-retry-failed",
 		Method:      http.MethodPost,
-		Path:        "/api/v1/personal-os/deliveries/{id}/retry-failed",
+		Path:        "/personal-os/deliveries/{id}/retry-failed",
 		Summary:     "Retry a confirmed failure after inspecting state (blocked on uncertain_timeout)",
 		Tags:        []string{"PersonalSocialOS"},
 		Middlewares: huma.Middlewares{authMiddleware},
@@ -307,7 +307,7 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 	huma.Register(api, huma.Operation{
 		OperationID: "personal-os-templates-list",
 		Method:      http.MethodGet,
-		Path:        "/api/v1/personal-os/templates",
+		Path:        "/personal-os/templates",
 		Summary:     "List persisted reusable templates for a workspace",
 		Tags:        []string{"PersonalSocialOS"},
 		Middlewares: huma.Middlewares{authMiddleware},
@@ -316,7 +316,7 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 	huma.Register(api, huma.Operation{
 		OperationID: "personal-os-hashtags-list",
 		Method:      http.MethodGet,
-		Path:        "/api/v1/personal-os/hashtags",
+		Path:        "/personal-os/hashtags",
 		Summary:     "List persisted per-platform hashtag groups for a workspace",
 		Tags:        []string{"PersonalSocialOS"},
 		Middlewares: huma.Middlewares{authMiddleware},
@@ -325,7 +325,7 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 	huma.Register(api, huma.Operation{
 		OperationID: "personal-os-pillars-list",
 		Method:      http.MethodGet,
-		Path:        "/api/v1/personal-os/pillars",
+		Path:        "/personal-os/pillars",
 		Summary:     "List persisted draft-only content pillar topic slots for a workspace",
 		Tags:        []string{"PersonalSocialOS"},
 		Middlewares: huma.Middlewares{authMiddleware},
@@ -334,7 +334,7 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 	huma.Register(api, huma.Operation{
 		OperationID: "personal-os-templates-upsert",
 		Method:      http.MethodPost,
-		Path:        "/api/v1/personal-os/templates",
+		Path:        "/personal-os/templates",
 		Summary:     "Create or update a reusable template with extracted required variables",
 		Tags:        []string{"PersonalSocialOS"},
 		Middlewares: huma.Middlewares{authMiddleware},
@@ -343,7 +343,7 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 	huma.Register(api, huma.Operation{
 		OperationID: "personal-os-templates-render",
 		Method:      http.MethodPost,
-		Path:        "/api/v1/personal-os/templates/render",
+		Path:        "/personal-os/templates/render",
 		Summary:     "Render a reusable template with strict variable validation and optional platform hashtag group",
 		Tags:        []string{"PersonalSocialOS"},
 		Middlewares: huma.Middlewares{authMiddleware},
@@ -352,7 +352,7 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 	huma.Register(api, huma.Operation{
 		OperationID: "personal-os-hashtags-upsert",
 		Method:      http.MethodPost,
-		Path:        "/api/v1/personal-os/hashtags",
+		Path:        "/personal-os/hashtags",
 		Summary:     "Create or update a per-platform hashtag group enforcing platform hashtag limits",
 		Tags:        []string{"PersonalSocialOS"},
 		Middlewares: huma.Middlewares{authMiddleware},
@@ -361,7 +361,7 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 	huma.Register(api, huma.Operation{
 		OperationID: "personal-os-pillars-enqueue",
 		Method:      http.MethodPost,
-		Path:        "/api/v1/personal-os/pillars",
+		Path:        "/personal-os/pillars",
 		Summary:     "Enqueue a strictly draft-only content pillar topic slot (never auto-publishes)",
 		Tags:        []string{"PersonalSocialOS"},
 		Middlewares: huma.Middlewares{authMiddleware},
@@ -370,7 +370,7 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 	huma.Register(api, huma.Operation{
 		OperationID: "personal-os-pillars-slot-skip",
 		Method:      http.MethodPost,
-		Path:        "/api/v1/personal-os/pillars/slots/{id}/skip",
+		Path:        "/personal-os/pillars/slots/{id}/skip",
 		Summary:     "Explicitly skip a draft-only content pillar topic slot",
 		Tags:        []string{"PersonalSocialOS"},
 		Middlewares: huma.Middlewares{authMiddleware},
@@ -379,7 +379,7 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 	huma.Register(api, huma.Operation{
 		OperationID: "personal-os-media-assets-list",
 		Method:      http.MethodGet,
-		Path:        "/api/v1/personal-os/media/assets",
+		Path:        "/personal-os/media/assets",
 		Summary:     "List SHA-256 deduplicated immutable media library assets by tag, collection, or favorite",
 		Tags:        []string{"PersonalSocialOS"},
 		Middlewares: huma.Middlewares{authMiddleware},
@@ -388,7 +388,7 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 	huma.Register(api, huma.Operation{
 		OperationID: "personal-os-media-assets-register",
 		Method:      http.MethodPost,
-		Path:        "/api/v1/personal-os/media/assets",
+		Path:        "/personal-os/media/assets",
 		Summary:     "Register immutable original media asset",
 		Description: "Register an immutable original media asset with SHA-256 deduplication and organization metadata",
 		Tags:        []string{"PersonalSocialOS"},
@@ -398,7 +398,7 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 	huma.Register(api, huma.Operation{
 		OperationID: "personal-os-media-assets-organize",
 		Method:      http.MethodPatch,
-		Path:        "/api/v1/personal-os/media/assets/{id}/organize",
+		Path:        "/personal-os/media/assets/{id}/organize",
 		Summary:     "Update tags, collection, favorite flag, and source attribution without mutating original media",
 		Tags:        []string{"PersonalSocialOS"},
 		Middlewares: huma.Middlewares{authMiddleware},
@@ -407,7 +407,7 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 	huma.Register(api, huma.Operation{
 		OperationID: "personal-os-notifications-config-get",
 		Method:      http.MethodGet,
-		Path:        "/api/v1/personal-os/notifications/config",
+		Path:        "/personal-os/notifications/config",
 		Summary:     "Get workspace notification channels, quiet hours, and minimum severity settings",
 		Tags:        []string{"PersonalSocialOS"},
 		Middlewares: huma.Middlewares{authMiddleware},
@@ -416,7 +416,7 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 	huma.Register(api, huma.Operation{
 		OperationID: "personal-os-notifications-config-upsert",
 		Method:      http.MethodPost,
-		Path:        "/api/v1/personal-os/notifications/config",
+		Path:        "/personal-os/notifications/config",
 		Summary:     "Update workspace notification channels, quiet hours, and minimum severity settings",
 		Tags:        []string{"PersonalSocialOS"},
 		Middlewares: huma.Middlewares{authMiddleware},
@@ -425,7 +425,7 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 	huma.Register(api, huma.Operation{
 		OperationID: "personal-os-notifications-test-dispatch",
 		Method:      http.MethodPost,
-		Path:        "/api/v1/personal-os/notifications/test-dispatch",
+		Path:        "/personal-os/notifications/test-dispatch",
 		Summary:     "Run a dry-run notification test using SecretRedactingNotifier and quiet-hours enforcement",
 		Tags:        []string{"PersonalSocialOS"},
 		Middlewares: huma.Middlewares{authMiddleware},
@@ -434,7 +434,7 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 	huma.Register(api, huma.Operation{
 		OperationID: "personal-os-analytics-ingest",
 		Method:      http.MethodPost,
-		Path:        "/api/v1/personal-os/analytics/ingest",
+		Path:        "/personal-os/analytics/ingest",
 		Summary:     "Ingest an official_api analytics snapshot (strictly rejects scraped or unverified sources)",
 		Tags:        []string{"PersonalSocialOS"},
 		Middlewares: huma.Middlewares{authMiddleware},
@@ -443,7 +443,7 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 	huma.Register(api, huma.Operation{
 		OperationID: "personal-os-analytics-metrics",
 		Method:      http.MethodGet,
-		Path:        "/api/v1/personal-os/analytics/metrics",
+		Path:        "/personal-os/analytics/metrics",
 		Summary:     "List official_api analytics snapshots and per-platform summaries",
 		Tags:        []string{"PersonalSocialOS"},
 		Middlewares: huma.Middlewares{authMiddleware},
@@ -452,7 +452,7 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 	huma.Register(api, huma.Operation{
 		OperationID: "personal-os-recommendations",
 		Method:      http.MethodPost,
-		Path:        "/api/v1/personal-os/recommendations",
+		Path:        "/personal-os/recommendations",
 		Summary:     "Compute cadence and pillar recommendations",
 		Description: "Compute deterministic cadence, window, and pillar recommendations from official-API metrics",
 		Tags:        []string{"PersonalSocialOS"},
@@ -462,7 +462,7 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 	huma.Register(api, huma.Operation{
 		OperationID: "personal-os-autopilot-grants-list",
 		Method:      http.MethodGet,
-		Path:        "/api/v1/personal-os/autopilot/grants",
+		Path:        "/personal-os/autopilot/grants",
 		Summary:     "List opt-in bounded autopilot policy grants (strictly off by default)",
 		Tags:        []string{"PersonalSocialOS"},
 		Middlewares: huma.Middlewares{authMiddleware},
@@ -471,7 +471,7 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 	huma.Register(api, huma.Operation{
 		OperationID: "personal-os-autopilot-grants-upsert",
 		Method:      http.MethodPost,
-		Path:        "/api/v1/personal-os/autopilot/grants",
+		Path:        "/personal-os/autopilot/grants",
 		Summary:     "Human-only opt-in bounded autopilot grant configuration (blocks MCP/CLI callers)",
 		Tags:        []string{"PersonalSocialOS"},
 		Extensions:  humanOnlyAutomationExtensions(),
@@ -481,7 +481,7 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 	huma.Register(api, huma.Operation{
 		OperationID: "personal-os-autopilot-audit-list",
 		Method:      http.MethodGet,
-		Path:        "/api/v1/personal-os/autopilot/audit",
+		Path:        "/personal-os/autopilot/audit",
 		Summary:     "List immutable bounded autopilot audit log entries",
 		Tags:        []string{"PersonalSocialOS"},
 		Middlewares: huma.Middlewares{authMiddleware},
@@ -490,7 +490,7 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 	huma.Register(api, huma.Operation{
 		OperationID: "personal-os-autopilot-revoke",
 		Method:      http.MethodPost,
-		Path:        "/api/v1/personal-os/autopilot/revoke",
+		Path:        "/personal-os/autopilot/revoke",
 		Summary:     "Instantly revoke opt-in bounded autopilot for a platform or entire workspace",
 		Tags:        []string{"PersonalSocialOS"},
 		Middlewares: huma.Middlewares{authMiddleware},
@@ -499,7 +499,7 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 	huma.Register(api, huma.Operation{
 		OperationID: "personal-os-sandbox-publish-dry-run",
 		Method:      http.MethodPost,
-		Path:        "/api/v1/personal-os/sandbox/publish-dry-run",
+		Path:        "/personal-os/sandbox/publish-dry-run",
 		Summary:     "Run zero-network sandbox publish dry-run",
 		Description: "Run full preflight -> approval -> cadence -> SandboxDispatcher -> redacted notification preview with zero external network calls",
 		Tags:        []string{"PersonalSocialOS"},

@@ -14,7 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/danielgtaylor/huma/v2/humatest"
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/ai"
 	"github.com/openpost/backend/internal/services/personalos"
@@ -99,32 +98,31 @@ func assertJSONBodyEqual(t *testing.T, label string, first, second any) {
 }
 
 func TestPersonalOSHandler_RegisterRoutesAndAuthBoundary(t *testing.T) {
-	_, api := humatest.New(t)
 	h := NewPersonalOSHandler(nil, nil)
-	h.RegisterRoutes(api)
+	api := newPersonalOSEchoTestAPIWithAuth(t, h, true)
 
 	expectedPostPaths := []string{
-		"/api/v1/personal-os/preflight",
-		"/api/v1/personal-os/cadence/evaluate",
-		"/api/v1/personal-os/providers/health",
-		"/api/v1/personal-os/ai/variants",
-		"/api/v1/personal-os/posts/{id}/approve",
-		"/api/v1/personal-os/posts/{id}/reject",
-		"/api/v1/personal-os/deliveries/{id}/reconcile",
-		"/api/v1/personal-os/deliveries/{id}/retry-failed",
-		"/api/v1/personal-os/templates",
-		"/api/v1/personal-os/templates/render",
-		"/api/v1/personal-os/hashtags",
-		"/api/v1/personal-os/pillars",
-		"/api/v1/personal-os/pillars/slots/{id}/skip",
-		"/api/v1/personal-os/media/assets",
-		"/api/v1/personal-os/notifications/config",
-		"/api/v1/personal-os/notifications/test-dispatch",
-		"/api/v1/personal-os/analytics/ingest",
-		"/api/v1/personal-os/recommendations",
-		"/api/v1/personal-os/autopilot/grants",
-		"/api/v1/personal-os/autopilot/revoke",
-		"/api/v1/personal-os/sandbox/publish-dry-run",
+		"/personal-os/preflight",
+		"/personal-os/cadence/evaluate",
+		"/personal-os/providers/health",
+		"/personal-os/ai/variants",
+		"/personal-os/posts/{id}/approve",
+		"/personal-os/posts/{id}/reject",
+		"/personal-os/deliveries/{id}/reconcile",
+		"/personal-os/deliveries/{id}/retry-failed",
+		"/personal-os/templates",
+		"/personal-os/templates/render",
+		"/personal-os/hashtags",
+		"/personal-os/pillars",
+		"/personal-os/pillars/slots/{id}/skip",
+		"/personal-os/media/assets",
+		"/personal-os/notifications/config",
+		"/personal-os/notifications/test-dispatch",
+		"/personal-os/analytics/ingest",
+		"/personal-os/recommendations",
+		"/personal-os/autopilot/grants",
+		"/personal-os/autopilot/revoke",
+		"/personal-os/sandbox/publish-dry-run",
 	}
 	spec := api.OpenAPI()
 	for _, p := range expectedPostPaths {
@@ -137,14 +135,14 @@ func TestPersonalOSHandler_RegisterRoutesAndAuthBoundary(t *testing.T) {
 		}
 	}
 	expectedGetPaths := []string{
-		"/api/v1/personal-os/summary",
-		"/api/v1/personal-os/approvals",
-		"/api/v1/personal-os/deliveries",
-		"/api/v1/personal-os/media/assets",
-		"/api/v1/personal-os/notifications/config",
-		"/api/v1/personal-os/analytics/metrics",
-		"/api/v1/personal-os/autopilot/grants",
-		"/api/v1/personal-os/autopilot/audit",
+		"/personal-os/summary",
+		"/personal-os/approvals",
+		"/personal-os/deliveries",
+		"/personal-os/media/assets",
+		"/personal-os/notifications/config",
+		"/personal-os/analytics/metrics",
+		"/personal-os/autopilot/grants",
+		"/personal-os/autopilot/audit",
 	}
 	for _, p := range expectedGetPaths {
 		item, ok := spec.Paths[p]
@@ -152,7 +150,7 @@ func TestPersonalOSHandler_RegisterRoutesAndAuthBoundary(t *testing.T) {
 			t.Fatalf("expected GET route %s to be registered in OpenAPI", p)
 		}
 	}
-	if item := spec.Paths["/api/v1/personal-os/media/assets/{id}/organize"]; item == nil || item.Patch == nil {
+	if item := spec.Paths["/personal-os/media/assets/{id}/organize"]; item == nil || item.Patch == nil {
 		t.Fatal("expected PATCH /api/v1/personal-os/media/assets/{id}/organize to be registered in OpenAPI")
 	}
 
@@ -724,11 +722,8 @@ func TestPersonalOSHandler_ResolveCallerKindFailClosed(t *testing.T) {
 
 func TestPersonalOSHandler_HumaHTTPContracts_AllRoutes(t *testing.T) {
 	coord := personalos.NewPipelineCoordinator(personalos.PipelineConfig{SandboxMode: true}, nil, nil)
-	_, api := humatest.New(t)
 	h := NewPersonalOSHandler(nil, coord)
-	h.registerRoutes(api, func(hctx huma.Context, next func(huma.Context)) {
-		next(hctx)
-	})
+	api := newPersonalOSEchoTestAPI(t, h)
 
 	ws := "11111111-1111-4111-8111-111111111111"
 	pub := "22222222-2222-4222-8222-222222222222"
@@ -908,11 +903,8 @@ func TestPersonalOSHandler_HumaHTTPContracts_AllRoutes(t *testing.T) {
 
 func TestPersonalOSHandler_PluggableAIProviderAndCooldownHTTP(t *testing.T) {
 	coord := personalos.NewPipelineCoordinator(personalos.PipelineConfig{SandboxMode: true}, nil, nil)
-	_, api := humatest.New(t)
 	h := NewPersonalOSHandler(nil, coord)
-	h.registerRoutes(api, func(hctx huma.Context, next func(huma.Context)) {
-		next(hctx)
-	})
+	api := newPersonalOSEchoTestAPI(t, h)
 
 	ws := "11111111-1111-4111-8111-111111111111"
 
@@ -1092,11 +1084,8 @@ func TestPersonalOSHandler_PluggableAIProviderAndCooldownHTTP(t *testing.T) {
 func TestPersonalOSHandler_SummaryPrefersCoordinatorAI(t *testing.T) {
 	coord := personalos.NewPipelineCoordinator(personalos.PipelineConfig{SandboxMode: true}, nil, nil)
 	coord.AI = &ai.GeminiClient{Model: "gemini-2.5-pro", DeterministicFallback: true}
-	_, api := humatest.New(t)
 	h := NewPersonalOSHandler(nil, coord)
-	h.registerRoutes(api, func(hctx huma.Context, next func(huma.Context)) {
-		next(hctx)
-	})
+	api := newPersonalOSEchoTestAPI(t, h)
 
 	// Even when env says disabled, injected coord.AI takes precedence in GET /summary.
 	t.Setenv("PERSONAL_OS_AI_PROVIDER", "disabled")
@@ -1147,11 +1136,8 @@ func TestPersonalOSHandler_SummaryPrefersCoordinatorAI(t *testing.T) {
 }
 
 func TestPersonalOSHandler_PillarSlotSkipUpdatesInMemoryCache(t *testing.T) {
-	_, api := humatest.New(t)
 	h := NewPersonalOSHandler(nil, nil)
-	h.registerRoutes(api, func(hctx huma.Context, next func(huma.Context)) {
-		next(hctx)
-	})
+	api := newPersonalOSEchoTestAPI(t, h)
 
 	ws := "ws-pillar-mem"
 	slotID := "slot-skip-mem-1"
