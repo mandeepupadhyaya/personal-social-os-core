@@ -645,6 +645,25 @@ API.openSetupModal = function (pid, onDone) {
   draw();
 };
 
+  const SAMPLE_IDS = new Set(['med_1', 'med_2', 'med_3', 'tpl_1', 'tpl_2', 'hg_1', 'hg_2']);
+  API.isSampleItem = function (item) {
+    return !!(item && (item.isSample === true || SAMPLE_IDS.has(item.id)));
+  };
+  API.clearSampleItems = function (st) {
+    const target = st || loadState();
+    if (Array.isArray(target.mediaLibrary)) {
+      target.mediaLibrary = target.mediaLibrary.filter(x => !API.isSampleItem(x));
+    }
+    if (Array.isArray(target.templates)) {
+      target.templates = target.templates.filter(x => !API.isSampleItem(x));
+    }
+    if (Array.isArray(target.hashtagGroups)) {
+      target.hashtagGroups = target.hashtagGroups.filter(x => !API.isSampleItem(x));
+    }
+    saveState(target);
+    return target;
+  };
+
   window.App = API;
   window.SocialAgent = API;
 })();
