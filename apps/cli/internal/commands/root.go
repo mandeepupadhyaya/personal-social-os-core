@@ -100,6 +100,7 @@ func NewRoot(version string) *cobra.Command {
 	root.AddCommand(newBillingCmd())
 	root.AddCommand(newCompletionCmd())
 	root.AddCommand(newDoctorCmd())
+	root.AddCommand(NewPersonalOSCommand(instance, nil))
 	root.AddCommand(newVersionCmd(version))
 
 	return root

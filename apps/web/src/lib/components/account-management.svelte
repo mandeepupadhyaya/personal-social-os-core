@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { UserFacingError, toUserMessage } from '#lib/errors.ts';
-	import YouTubeBrand from './youtube-brand.svelte';
 	import XMessagingSettings from '#lib/components/x-messaging-settings.svelte';
 	import { onDestroy } from 'svelte';
 	import { createQuery } from '@tanstack/svelte-query';
@@ -211,7 +210,6 @@
 	let toastTone = $state<'neutral' | 'error'>('neutral');
 	let lastFailedProvider = $state.raw<ProviderEntry | null>(null);
 	let lastFailedMessage = $state('');
-	let setupRequiredOpen = $state(false);
 	let connectingInstallationID = $state('');
 
 	let blueskyModalOpen = $state(false);
@@ -362,17 +360,14 @@
 		if (result.isSuccess && selectedWorkspaceId === workspaceID) clearConnectionFailure();
 	}
 
-	let directProviders = $derived(
-		connectionProviderEntries.filter((provider) => !providerNeedsAdminSetup(provider))
-	);
 	let setupRequiredProviders = $derived(connectionProviderEntries.filter(providerNeedsAdminSetup));
 	let providerSearch = $state('');
 	let visibleProviders = $derived.by(() => {
 		const query = providerSearch.trim().toLowerCase();
-		if (!query) return directProviders;
-		return directProviders.filter(
+		if (!query) return connectionProviderEntries;
+		return connectionProviderEntries.filter(
 			(provider) =>
-				providerTitle(provider).toLowerCase().includes(query) ||
+				providerOptionTitle(provider).toLowerCase().includes(query) ||
 				providerDescription(provider).toLowerCase().includes(query)
 		);
 	});
@@ -1299,6 +1294,12 @@
 		return provider.installation_id || provider.platform;
 	}
 
+	function providerOptionTitle(provider: ProviderEntry): string {
+		return provider.platform === 'x' && !isConnectorProvider(provider)
+			? m.accounts_platform_x_twitter()
+			: providerTitle(provider);
+	}
+
 	function providerActionEnabled(provider: ProviderEntry): boolean {
 		if (
 			connectingInstallationID !== provider.installation_id &&
@@ -1855,79 +1856,80 @@
 		{/if}
 		{#if providersLoading && !providersReady}
 			<PageLoading layout="grid" label={m.common_loading()} items={4} />
-		{:else if providersReady && providerEntries.length > 0}
-			{#if directProviders.length > 0}
-				<div class="mb-4 sm:max-w-72">
-					<Input
-						type="search"
-						value={providerSearch}
-						oninput={(event) => (providerSearch = event.currentTarget.value)}
-						placeholder={m.accounts_search_providers()}
-						aria-label={m.accounts_search_providers()}
-						class="h-11 sm:h-9"
-						data-testid="provider-search"
-					/>
-				</div>
-				{#if visibleProviders.length === 0}
-					<p class="py-6 text-center text-sm text-muted-foreground">
-						{m.accounts_no_providers_match()}
-					</p>
-				{:else}
-					<ul
-						class="@container divide-y overflow-hidden rounded-lg border bg-card"
-						data-testid="provider-list"
-					>
-						{#each visibleProviders as provider (providerKey(provider))}
-							<li
-								data-testid={`provider-card-${providerTestID(provider)}`}
-								class="flex min-h-16 items-center gap-3 px-4 py-3 transition-colors hover:bg-navigation-hover {providerCanConnect(
-									provider
-								) || provider.platform === 'youtube'
-									? ''
-									: 'opacity-75'}"
+		{:else if providersReady && connectionProviderEntries.length > 0}
+			<div class="mb-4 sm:max-w-72">
+				<Input
+					type="search"
+					value={providerSearch}
+					oninput={(event) => (providerSearch = event.currentTarget.value)}
+					placeholder={m.accounts_search_providers()}
+					aria-label={m.accounts_search_providers()}
+					class="h-11 sm:h-9"
+					data-testid="provider-search"
+				/>
+			</div>
+			{#if setupRequiredProviders.length > 0}
+				<p class="mb-3 text-sm text-muted-foreground">
+					{viewerIsInstanceAdmin
+						? m.accounts_provider_admin_enable_self()
+						: m.accounts_provider_admin_enable()}
+				</p>
+			{/if}
+			{#if visibleProviders.length === 0}
+				<p class="py-6 text-center text-sm text-muted-foreground">
+					{m.accounts_no_providers_match()}
+				</p>
+			{:else}
+				<ul
+					class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3"
+					data-testid="provider-options"
+				>
+					{#each visibleProviders as provider (providerKey(provider))}
+						<li data-testid={`provider-card-${providerTestID(provider)}`} class="min-w-0">
+							<Button
+								variant={providerCanConnect(provider) ? 'outline' : 'ghost'}
+								class="h-full min-h-36 w-full flex-col items-stretch justify-between gap-3 whitespace-normal rounded-lg p-4 text-start"
+								onclick={() => handleProviderAction(provider)}
+								size="sm"
+								disabled={!providerActionEnabled(provider)}
 							>
-								<div class="flex w-14 shrink-0 items-center justify-center">
-									{#if provider.platform === 'youtube'}<YouTubeBrand />{:else}<span
-											class={`flex size-10 items-center justify-center rounded-full ${getPlatformColor(provider.platform)}`}
-											><PlatformIcon platform={provider.platform} class="size-4 text-white" /></span
-										>{/if}
-								</div>
-								<div class="min-w-0 flex-1">
-									<div class="flex flex-wrap items-center gap-2">
-										<h3 class="text-sm font-medium">
-											{providerTitle(provider)}
-										</h3>
-										{#if isConnectorProvider(provider) || provider.status === 'planned' || !providerReadiness(provider).quiet}
-											<Badge
-												class="rounded-full px-2 py-0.5 text-xs shadow-none {providerStatusClass(
-													provider
-												)}"
-											>
-												{providerStatusLabel(provider)}
-											</Badge>
-										{/if}
-									</div>
-									{#if isConnectorProvider(provider)}
-										<p class="truncate text-sm text-muted-foreground">
-											{providerDescription(provider)}
-										</p>
-									{/if}
-									{#if provider.status !== 'planned' && !providerReadiness(provider).quiet}
-										<p
-											data-testid={`provider-readiness-${providerTestID(provider)}`}
-											class="mt-0.5 text-xs leading-5 text-muted-foreground"
-										>
-											{providerReadinessMessage(provider)}
-										</p>
-									{/if}
-								</div>
-								<Button
-									variant={providerCanConnect(provider) ? 'outline' : 'ghost'}
-									class="min-h-11 shrink-0 sm:min-h-9"
-									onclick={() => handleProviderAction(provider)}
-									size="sm"
-									disabled={!providerActionEnabled(provider)}
+								<span class="flex w-full min-w-0 items-center gap-3">
+									<span
+										class="flex size-10 shrink-0 items-center justify-center rounded-full {getPlatformColor(
+											provider.platform
+										)}"
+									>
+										<PlatformIcon platform={provider.platform} class="size-4 text-white" />
+									</span>
+									<span class="min-w-0 flex-1">
+										<span class="flex flex-wrap items-center gap-2">
+											<span class="text-sm font-medium">{providerOptionTitle(provider)}</span>
+											{#if isConnectorProvider(provider) || provider.status === 'planned' || !providerReadiness(provider).quiet}
+												<Badge
+													class="rounded-full px-2 py-0.5 text-xs shadow-none {providerStatusClass(
+														provider
+													)}"
+												>
+													{providerStatusLabel(provider)}
+												</Badge>
+											{/if}
+										</span>
+									</span>
+								</span>
+								<span
+									class="min-h-10 w-full text-sm font-normal leading-5 text-muted-foreground"
 								>
+									{providerDescription(provider)}
+								</span>
+								{#if provider.status !== 'planned' && !providerReadiness(provider).quiet}
+									<span
+										data-testid={`provider-readiness-${providerTestID(provider)}`}
+										class="w-full text-xs font-normal leading-5 text-muted-foreground"
+									>
+										{providerReadinessMessage(provider)}
+									</span>
+								{/if}
+								<span class="flex min-h-6 w-full items-center gap-2 text-sm font-medium">
 									{#if connectingInstallationID === provider.installation_id}
 										<ProtectedIcon
 											icon="loading"
@@ -1935,84 +1937,11 @@
 										/>
 									{/if}
 									{providerActionLabel(provider)}
-								</Button>
-							</li>
-						{/each}
-					</ul>
-				{/if}
-			{/if}
-			{#if setupRequiredProviders.length > 0}
-				<Disclosure
-					summary={`${m.accounts_provider_admin_required()} · ${setupRequiredProviders.length}`}
-					bind:open={setupRequiredOpen}
-					boxed
-					class="mt-4 bg-muted/10"
-				>
-					{#snippet summaryEnd()}
-						<span class="text-xs font-normal text-muted-foreground"
-							>{setupRequiredOpen
-								? m.accounts_provider_admin_hide()
-								: m.accounts_provider_admin_show()}</span
-						>
-					{/snippet}
-					<div class="border-t px-3 py-3">
-						<p class="mb-3 text-xs text-muted-foreground">
-							{viewerIsInstanceAdmin
-								? m.accounts_provider_admin_enable_self()
-								: m.accounts_provider_admin_enable()}
-						</p>
-						<div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-3">
-							{#each setupRequiredProviders as provider (providerKey(provider))}
-								<div
-									data-testid={`provider-card-${providerTestID(provider)}`}
-									class={provider.platform === 'youtube'
-										? 'flex h-full min-h-28 flex-col rounded-lg border bg-card p-4'
-										: 'flex h-full min-h-28 flex-col rounded-lg border bg-card p-4 opacity-75'}
-								>
-									<div class="flex items-start gap-3">
-										<div class="flex w-14 shrink-0 items-center justify-center">
-											{#if provider.platform === 'youtube'}<YouTubeBrand />{:else}<span
-													class={`flex size-10 items-center justify-center rounded-full ${getPlatformColor(provider.platform)}`}
-													><PlatformIcon
-														platform={provider.platform}
-														class="size-4 text-white"
-													/></span
-												>{/if}
-										</div>
-										<div class="min-w-0 flex-1">
-											<div class="flex flex-wrap items-center gap-2">
-												<h3 class="text-sm font-medium">
-													{providerTitle(provider)}
-												</h3>
-												<span
-													class="inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium {providerStatusClass(
-														provider
-													)}"
-												>
-													{providerStatusLabel(provider)}
-												</span>
-											</div>
-											<p
-												data-testid={`provider-readiness-${providerTestID(provider)}`}
-												class="mt-1 text-xs leading-5 text-muted-foreground"
-											>
-												{providerReadinessMessage(provider)}
-											</p>
-										</div>
-									</div>
-									<Button
-										class="mt-3 min-h-11 self-end sm:min-h-9"
-										onclick={() => handleProviderAction(provider)}
-										size="sm"
-										disabled={!providerActionEnabled(provider)}
-									>
-										{providerActionLabel(provider)}
-									</Button>
-								</div>
-							{/each}
-						</div>
-					</div>
-				</Disclosure>
+								</span>
+							</Button>
+						</li>
+					{/each}
+				</ul>
 			{/if}
 		{/if}
 	</div>

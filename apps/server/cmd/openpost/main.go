@@ -91,6 +91,7 @@ import (
 	"github.com/openpost/backend/internal/services/publicationbuilder"
 	"github.com/openpost/backend/internal/services/publicationdiscovery"
 	"github.com/openpost/backend/internal/services/publicurl"
+	"github.com/openpost/backend/internal/services/personalos"
 	"github.com/openpost/backend/internal/services/publisher"
 	"github.com/openpost/backend/internal/services/ratelimit"
 	repostservice "github.com/openpost/backend/internal/services/reposts"
@@ -619,6 +620,14 @@ func main() {
 	tokenManager.SetNotifications(notificationService)
 	accountPreflightService := accountpreflightservice.NewService(db, tokenManager, notificationService)
 	publishSvc.SetNotificationService(notificationService)
+	personalOSSandboxMode := !strings.EqualFold(strings.TrimSpace(os.Getenv("PERSONAL_OS_SANDBOX_MODE")), "false")
+	personalOSCoordinator := personalos.NewPipelineCoordinator(personalos.PipelineConfig{
+		SandboxMode: personalOSSandboxMode,
+	}, nil, personalos.NewNotifierFromEnv(personalOSSandboxMode))
+	personalOSCoordinator.Repo = personalos.NewRepository(db.DB)
+	personalOSCoordinator.AI = ai.NewProviderFromEnv(ai.DefaultGeminiModel, true)
+	personalOSGateway := personalos.NewAgentPublishGateway(nil)
+	publishSvc.SetPersonalOSCoordinator(personalOSCoordinator)
 	publishSvc.SetRepostScheduler(repostService)
 	engagementService := engagementservice.NewService(db, tokenManager, notificationService)
 	engagementService.SetXDailyReadBudget(cfg.XEngagementDailyReadBudget)
@@ -884,6 +893,7 @@ func main() {
 		worker.SetNotificationService(notificationService)
 		worker.SetOrganizationOwnershipService(organizationOwnershipService)
 		worker.SetRepostService(repostService)
+	worker.SetPersonalOSCoordinator(personalOSCoordinator)
 		worker.SetVideoProcessingService(videoProcessingService)
 		worker.SetGrowthService(growthService)
 		worker.SetPostImportService(postImportService)
@@ -1009,6 +1019,8 @@ func main() {
 		WaitlistService:           registrationWaitlist,
 		DB:                        db,
 		WorkflowService:           workflowService,
+		PersonalOSCoordinator:     personalOSCoordinator,
+		PersonalOSGateway:         personalOSGateway,
 		Readiness:                 readiness,
 		AuthService:               authService,
 		Authenticator:             authenticator,

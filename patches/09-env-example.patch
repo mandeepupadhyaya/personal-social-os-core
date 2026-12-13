@@ -1,0 +1,34 @@
+diff --git a/.env.example b/.env.example
+--- a/.env.example
++++ b/.env.example
+@@ -434,2 +434,13 @@
+ # Enable new client review requests only after all publishing workers are upgraded.
+ OPENPOST_CLIENT_REVIEWS_ENABLED=false
++
++# Personal Social OS (optional text-only AI provider + safe dry-run sandbox default)
++# PERSONAL_OS_AI_PROVIDER: gemini (default), openai_compat, ollama, openrouter, or disabled
++PERSONAL_OS_AI_PROVIDER=gemini
++GEMINI_API_KEY=
++GEMINI_MODEL=gemini-2.5-flash
++PERSONAL_OS_OPENAI_BASE_URL=
++PERSONAL_OS_OPENAI_MODEL=
++PERSONAL_OS_OPENAI_API_KEY=
++PERSONAL_OS_SANDBOX_MODE=true
++PERSONAL_OS_NOTIFY_WEBHOOK_URL=
+diff --git a/apps/server/.env.example b/apps/server/.env.example
+--- a/apps/server/.env.example
++++ b/apps/server/.env.example
+@@ -258,2 +258,13 @@
+ # See docs/development/client-reviews-and-series.md for rollout and rollback.
+ OPENPOST_CLIENT_REVIEWS_ENABLED=false
++
++# Personal Social OS (optional text-only AI provider + safe dry-run sandbox default)
++# PERSONAL_OS_AI_PROVIDER: gemini (default), openai_compat, ollama, openrouter, or disabled
++PERSONAL_OS_AI_PROVIDER=gemini
++GEMINI_API_KEY=
++GEMINI_MODEL=gemini-2.5-flash
++PERSONAL_OS_OPENAI_BASE_URL=
++PERSONAL_OS_OPENAI_MODEL=
++PERSONAL_OS_OPENAI_API_KEY=
++PERSONAL_OS_SANDBOX_MODE=true
++PERSONAL_OS_NOTIFY_WEBHOOK_URL=

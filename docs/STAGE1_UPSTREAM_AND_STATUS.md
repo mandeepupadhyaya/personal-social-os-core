@@ -1,0 +1,32 @@
+# Stage 0–5 Readiness & Upstream Status (`mandeepupadhyaya-social-os-project-foundation`)
+
+Verified status summary for **Personal Social OS** on `mandeepupadhyaya/personal-social-os-core` (branch `mandeepupadhyaya-social-os-project-foundation`), preserving OpenPost's Go (`apps/server`) + SvelteKit (`apps/web`) + Go/Cobra CLI (`apps/cli`) architecture with zero separate Node scheduler.
+
+## Stage Readiness Matrix
+
+| Stage | Scope | Implementation Status | Verification |
+| :--- | :--- | :--- | :--- |
+| **Stage 0** | Fork capability audit vs `REFERENCE-FEATURE-ADOPTION.md` & 5-provider audit (`internal/platform/*.go`, `capabilities.go`) | **Complete** (`docs/FORK_AUDIT_AGAINST_REFERENCE_PLAN.md`, `apps/server/PROVIDER_AUDIT_STAGE0_1.md`) | Verified against live branch files |
+| **Stage 1** | Upstream remote hygiene, AGPL-3.0 provenance, app-review, `.env.example` safe defaults, and public-media HTTPS checklist | **Complete** (`docs/PROVIDER_APP_REVIEW_CHECKLIST.md`, `THIRD_PARTY_NOTICES_ADDENDUM.md`, `docs/RUNBOOK_AND_CHECKS.md`, `patches/09-env-example.patch`, `scripts/check_upstream_baseline.sh`) | `check_upstream_baseline.sh` + secret-hygiene Go tests passing |
+| **Stage 2** | Optional Gemini AI provider (`internal/ai/gemini.go`) with model/token/cost ledger + OpenPost `EditorCallMetadata` bridge + deterministic fallback + mandatory human approval & rejection (`0074`) | **Complete** (`0074`, `approval.go`, `ai_usage_bridge.go`, `POST /ai/variants`, `GET /approvals`, `POST /posts/{id}/approve`, `POST /posts/{id}/reject`) | Real PostgreSQL 17 Repository + HTTP Handler E2E + fail-closed caller-ID tests passing |
+| **Stage 3** | Immutable original media (SHA-256 deduplicated), reusable Media Library organization (tags/collections/favorites/attribution), and strict Instagram authentic-media preflight (`0075`, `0079`) | **Complete** (`0075`, `0079`, `media_preflight.go`, `media_library_and_notify.go`, `POST /preflight`, `GET/POST /media/assets`, `PATCH /media/assets/{id}/organize`) | Real PostgreSQL 17 Repository + HTTP Handler E2E, CLI, and Bun tests passing |
+| **Stage 4** | Destination partial-success, idempotency (`Idempotency-Key` replay/409), conservative `uncertain_timeout` background-worker recovery (`recoverStaleJobs` -> `ReconcileStaleJobIDsWithPersonalOS`), per-platform cadence rules (`0072`–`0073`, `0076`–`0077`, `0081`), `WebhookNotificationChannel` secret-redacted notifications & zero-network sandbox dry-run | **Complete** (`0076`, `0077`, `0080`, `0081`, `delivery_reconciliation.go`, `cadence.go`, `notifications.go`, `sandbox_and_health.go`, `personal_os_worker.go`, `GET/POST /policy`, `GET/POST /cadence/rules`, `GET /deliveries`, `POST /deliveries/{id}/reconcile`, `POST /deliveries/{id}/retry-failed`, `GET/POST /notifications/config`, `POST /sandbox/publish-dry-run`) | 10-suite real PostgreSQL 17 `-race` verification + publisher/recovery/queue Go suites passing |
+| **Stage 5** | Reusable strict templates, hashtag groups, draft-only topic queues, official-API analytics ingest/metrics, deterministic recommendations, human-only opt-in bounded autopilot + immutable audit trail + instant revocation (`0078`), auto-hydrated `/personal-os` SvelteKit workspace, live composer guardrail props, 10 MCP tools, GitHub Pages preview & CI workflow | **Complete** (`0078`, `templates_and_pillars.go`, `analytics_and_autopilot.go`, `recommendations.go`, `apps/web/src/routes/personal-os/+page.svelte`, `personal-os-guardrail-panel.svelte`, `pages-demo/personal-os.html`, `.github/workflows/personal-os-verify.yml`, `patches/01`–`09` + 4 wiring scripts) | 10-suite real PostgreSQL 17 `-race` E2E, `verify_personal_os.sh`, OpenAPI 3.1.0 contract tests, `bun test` & `svelte-check` passing |
+
+## API, CLI, MCP & Real PostgreSQL 17 Verification Summary
+
+- **Migrations**: `0074` through `0081` under `apps/server/internal/database/schema/` verified cleanly on real **PostgreSQL 17**.
+- **Real PostgreSQL 17 Integration (10 `-race` Suites)**: All 10 real PostgreSQL 17 `-race` suites pass end-to-end: `TestRepository_RealPostgres_FullRoundTrip` (all **35 `Repository` methods**), `TestPersonalOSPublisherHook_RealPostgres` (live publisher policy/approval/sandbox hook), `TestPersonalOSWorker_RealPostgres_StaleJobRecoveryAndWebhook` (worker stale-lease recovery preserving real metadata, skipping already-published rows, and dispatching secret-redacted `WebhookNotificationChannel` alerts), `TestPersonalOSHandler_RealPostgres`, `TestPersonalOSHandler_RealPostgres_ConcurrencyAndIdempotency`, `TestPersonalOSHandler_RealPostgres_IdempotencySurvivesRestart`, `TestPersonalOSMCP_RealPostgres`, `TestPersonalOSHandler_RealPostgres_DeliveryAuthoritativeStateAndCooldown`, `TestPersonalOSHandler_RealPostgres_WorkspacePolicyControls`, and `TestPersonalOSHandler_RealPostgres_MediaAndNotificationsSurviveRestart`.
+- **Idempotent Patches & Wiring**: All 9 patches (`01`–`09`) + 4 idempotent Node wiring scripts (`merge_contracts.mjs`, `apply_worker_wiring.mjs`, `apply_ci_and_pages_wiring.mjs`, `apply_composer_props_wiring.mjs`) apply cleanly with zero warnings via `bash patches/apply_all.sh`.
+- **OpenAPI 3.1.0 Contract**: **37 operations across 29 paths** under `/api/v1/personal-os/*` with `x-openpost-automation: { access: "human_only", exposure: "disabled" }` enforced on approve, reject, reconcile, autopilot-grant, and workspace policy routes.
+- **MCP Parity**: **10 server-side MCP tools** (`personal_os.preflight`, `inspect_status`, `submit_draft`, `evaluate_cadence`, `retry_confirmed_failure`, `list_approvals`, `list_deliveries`, `list_media_assets`, `official_recommendations`, `sandbox_dry_run`), honoring persisted `WorkspacePolicy` and explicitly blocking approve, `post_reject`, reconcile, and `autopilot_grant`.
+- **CLI Parity**: **29 `openpost personal-os` subcommands** (including `policy-get` and `policy-set`) with full Go unit test coverage.
+- **Web UI & CI**: Auto-hydrated `/personal-os` route, live composer props wired onto `<PersonalOSGuardrailPanel>` in `compose-text-post.svelte`, `pages-demo/personal-os.html` deployed by `investor-pages.yml`, and `.github/workflows/personal-os-verify.yml`.
+
+## Upstream Remote & Morning Verification Checklist
+
+```bash
+bash scripts/check_upstream_baseline.sh
+OPENPOST_TEST_POSTGRES_URL="postgres://postgres:postgres@localhost:5432/openpost_test?sslmode=disable" bash scripts/verify_personal_os.sh
+bash patches/apply_all.sh
+```

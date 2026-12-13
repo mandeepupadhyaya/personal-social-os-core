@@ -15,10 +15,28 @@ import (
 
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/personalos"
 	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/openpost/backend/internal/services/publicationauth"
 	"github.com/uptrace/bun"
 )
+
+// RecoverWithPersonalOS transitions stale-lease deliveries conservatively to uncertain_timeout.
+func RecoverWithPersonalOS(
+	ctx context.Context,
+	coordinator *personalos.PipelineCoordinator,
+	deliveries []*personalos.DestinationDelivery,
+	cutoff time.Time,
+) error {
+	if coordinator == nil {
+		return nil
+	}
+	var failures error
+	for _, d := range deliveries {
+		failures = errors.Join(failures, coordinator.ReconcileStaleLeaseJob(ctx, d, cutoff))
+	}
+	return failures
+}
 
 var (
 	errAuthorizationMissing = errors.New("authorization batch binding is missing")

@@ -51,7 +51,7 @@ const appRouteFamilies = {
 		'/voice-profiles'
 	],
 	accounts: ['/accounts'],
-	settings: ['/settings'],
+	settings: ['/settings', '/personal-os'],
 	'local-editors': ['/video-editor', '/quick-cut', '/record']
 } satisfies Record<AppRouteFamily, readonly string[]>;
 

@@ -66,6 +66,14 @@ A custom endpoint gets no OpenRouter `provider` preferences, `HTTP-Referer` or `
 
 The key, the base URL and the caption settings are environment-only. The text, meme and decision models, the content provider pin and its zero-retention switch can also be changed in **Settings → Advanced → Configuration → Features**. Values saved there override the environment, and a change needs a restart. The [settings reference](/self-hosting/settings-reference) lists each one.
 
+To use Gemini for post drafts, set the text model to an OpenRouter Gemini model, for example:
+
+```dotenv
+OPENPOST_TEXT_GENERATION_MODEL=google/gemini-3.8-flash
+```
+
+The existing server-side AI adapter sends the request; never put the OpenRouter key in browser code. Check that the model is available to your account and compatible with any provider or zero-retention routing you require. Gemini 3.8 Flash is not available through OpenRouter's EU in-region route.
+
 Apply the environment with `docker compose up -d --force-recreate openpost`, using the same values on separate web and worker processes if you run them.
 
 ## Check the setup

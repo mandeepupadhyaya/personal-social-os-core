@@ -1,0 +1,314 @@
+package ai
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"strings"
+	"time"
+)
+
+const (
+	ProviderGemini              = "gemini"
+	DefaultGeminiModel          = "gemini-2.5-flash"
+	ExecutionModeLive           = "live"
+	ExecutionModeFallback       = "deterministic_fallback"
+	defaultGeminiEndpointFormat = "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s"
+)
+
+// TextVariantRequest captures authentic source material for text-only platform adaptation.
+type TextVariantRequest struct {
+	WorkspaceID       string   `json:"workspace_id"`
+	PublicationID     string   `json:"publication_id,omitempty" required:"false"`
+	SourceTitle       string   `json:"source_title"`
+	SourceNotes       string   `json:"source_notes,omitempty" required:"false"`
+	Platforms         []string `json:"platforms"`
+	HasAuthenticMedia bool     `json:"has_authentic_media" required:"false"`
+}
+
+// UsageRecord maps directly to personal_os_ai_usage_events (migration 0074).
+type UsageRecord struct {
+	WorkspaceID      string    `json:"workspace_id"`
+	PublicationID    string    `json:"publication_id,omitempty"`
+	Provider         string    `json:"provider"`
+	Model            string    `json:"model"`
+	ExecutionMode    string    `json:"execution_mode"`
+	PromptTokens     int       `json:"prompt_tokens"`
+	OutputTokens     int       `json:"output_tokens"`
+	EstimatedCostUSD float64   `json:"estimated_cost_usd"`
+	FallbackReason   string    `json:"fallback_reason,omitempty"`
+	RecordedAt       time.Time `json:"recorded_at"`
+}
+
+// TextVariantResponse holds per-platform text captions plus full provenance/cost metadata.
+type TextVariantResponse struct {
+	Variants map[string]string `json:"variants"`
+	Usage    UsageRecord       `json:"usage"`
+}
+
+// TextVariantProvider keeps the AI provider replaceable while starting with Gemini.
+type TextVariantProvider interface {
+	DraftPlatformVariants(ctx context.Context, req TextVariantRequest) (*TextVariantResponse, error)
+}
+
+type modelPricing struct {
+	InputPer1M  float64
+	OutputPer1M float64
+}
+
+var geminiPricing = map[string]modelPricing{
+	"gemini-2.5-flash": {InputPer1M: 0.15, OutputPer1M: 0.60},
+	"gemini-2.5-pro":   {InputPer1M: 1.25, OutputPer1M: 10.00},
+}
+
+// EstimateGeminiCostUSD computes estimated USD cost for a Gemini call.
+func EstimateGeminiCostUSD(model string, promptTokens, outputTokens int) float64 {
+	p, ok := geminiPricing[model]
+	if !ok {
+		p = geminiPricing[DefaultGeminiModel]
+	}
+	return (float64(promptTokens)/1_000_000.0)*p.InputPer1M + (float64(outputTokens)/1_000_000.0)*p.OutputPer1M
+}
+
+// GeminiClient implements TextVariantProvider using Google AI Studio with optional deterministic fallback.
+type GeminiClient struct {
+	APIKey                string
+	Model                 string
+	BaseURL               string
+	DeterministicFallback bool
+	HTTPClient            *http.Client
+}
+
+// NewGeminiClientFromEnv constructs a GeminiClient reading GEMINI_API_KEY and optional
+// PERSONAL_OS_GEMINI_MODEL / GEMINI_MODEL strictly from env.
+func NewGeminiClientFromEnv(model string, enableFallback bool) *GeminiClient {
+	resolvedModel := strings.TrimSpace(os.Getenv("PERSONAL_OS_GEMINI_MODEL"))
+	if resolvedModel == "" {
+		resolvedModel = strings.TrimSpace(os.Getenv("GEMINI_MODEL"))
+	}
+	if resolvedModel == "" {
+		resolvedModel = strings.TrimSpace(model)
+	}
+	if resolvedModel == "" {
+		resolvedModel = DefaultGeminiModel
+	}
+	return &GeminiClient{
+		APIKey:                strings.TrimSpace(os.Getenv("GEMINI_API_KEY")),
+		Model:                 resolvedModel,
+		DeterministicFallback: enableFallback,
+		HTTPClient:            &http.Client{Timeout: 20 * time.Second},
+	}
+}
+
+func (c *GeminiClient) DraftPlatformVariants(ctx context.Context, req TextVariantRequest) (*TextVariantResponse, error) {
+	title := strings.TrimSpace(req.SourceTitle)
+	notes := strings.TrimSpace(req.SourceNotes)
+	if title == "" && notes == "" {
+		return nil, errors.New("source material is empty; prefer skipping the slot over manufacturing filler")
+	}
+
+	model := strings.TrimSpace(c.Model)
+	if model == "" {
+		model = DefaultGeminiModel
+	}
+
+	if strings.TrimSpace(c.APIKey) == "" {
+		if !c.DeterministicFallback {
+			return nil, errors.New("GEMINI_API_KEY is not configured and deterministic fallback is disabled")
+		}
+		return c.buildDeterministicFallback(req, model, "missing_api_key"), nil
+	}
+
+	resp, err := c.callLiveAPI(ctx, req, model)
+	if err != nil {
+		if c.DeterministicFallback {
+			return c.buildDeterministicFallback(req, model, fmt.Sprintf("live_api_error: %v", err)), nil
+		}
+		return nil, err
+	}
+	return resp, nil
+}
+
+func (c *GeminiClient) callLiveAPI(ctx context.Context, req TextVariantRequest, model string) (*TextVariantResponse, error) {
+	systemPrompt := strings.Join([]string{
+		"You are the text-only Personal Social OS drafter.",
+		"Rules:",
+		"1. Adapt only facts and links provided by the user. Never invent personal experiences.",
+		"2. Never generate or suggest synthetic images for ordinary personal posts.",
+		"3. Return a valid JSON object mapping each requested platform ID to a concise caption within its character limit.",
+	}, "\n")
+
+	userInput, err := json.Marshal(map[string]any{
+		"source_title":        req.SourceTitle,
+		"source_notes":        req.SourceNotes,
+		"platforms":           req.Platforms,
+		"has_authentic_media": req.HasAuthenticMedia,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	payload := map[string]any{
+		"system_instruction": map[string]any{
+			"parts": []map[string]string{{"text": systemPrompt}},
+		},
+		"contents": []map[string]any{{
+			"role":  "user",
+			"parts": []map[string]string{{"text": string(userInput)}},
+		}},
+		"generationConfig": map[string]any{
+			"responseMimeType": "application/json",
+			"temperature":      0.35,
+		},
+	}
+
+	rawBody, err := json.Marshal(payload)
+	if err != nil {
+		return nil, err
+	}
+
+	endpoint := fmt.Sprintf(defaultGeminiEndpointFormat, model, c.APIKey)
+	if strings.TrimSpace(c.BaseURL) != "" {
+		endpoint = strings.TrimRight(c.BaseURL, "/") + fmt.Sprintf("/v1beta/models/%s:generateContent?key=%s", model, c.APIKey)
+	}
+
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(rawBody))
+	if err != nil {
+		return nil, err
+	}
+	httpReq.Header.Set("Content-Type", "application/json")
+
+	client := c.HTTPClient
+	if client == nil {
+		client = &http.Client{Timeout: 20 * time.Second}
+	}
+
+	httpResp, err := client.Do(httpReq)
+	if err != nil {
+		return nil, err
+	}
+	defer httpResp.Body.Close()
+
+	if httpResp.StatusCode < 200 || httpResp.StatusCode >= 300 {
+		return nil, fmt.Errorf("gemini status %d", httpResp.StatusCode)
+	}
+
+	var decoded struct {
+		Candidates []struct {
+			Content struct {
+				Parts []struct {
+					Text string `json:"text"`
+				} `json:"parts"`
+			} `json:"content"`
+		} `json:"candidates"`
+		UsageMetadata struct {
+			PromptTokenCount     int `json:"promptTokenCount"`
+			CandidatesTokenCount int `json:"candidatesTokenCount"`
+		} `json:"usageMetadata"`
+	}
+	if err := json.NewDecoder(httpResp.Body).Decode(&decoded); err != nil {
+		return nil, err
+	}
+	if len(decoded.Candidates) == 0 || len(decoded.Candidates[0].Content.Parts) == 0 {
+		return nil, errors.New("gemini returned empty candidate text")
+	}
+
+	variants := make(map[string]string)
+	if err := json.Unmarshal([]byte(decoded.Candidates[0].Content.Parts[0].Text), &variants); err != nil {
+		return nil, fmt.Errorf("invalid variant json from gemini: %w", err)
+	}
+
+	promptTokens := decoded.UsageMetadata.PromptTokenCount
+	outputTokens := decoded.UsageMetadata.CandidatesTokenCount
+	return &TextVariantResponse{
+		Variants: variants,
+		Usage: UsageRecord{
+			WorkspaceID:      req.WorkspaceID,
+			PublicationID:    req.PublicationID,
+			Provider:         ProviderGemini,
+			Model:            model,
+			ExecutionMode:    ExecutionModeLive,
+			PromptTokens:     promptTokens,
+			OutputTokens:     outputTokens,
+			EstimatedCostUSD: EstimateGeminiCostUSD(model, promptTokens, outputTokens),
+			RecordedAt:       time.Now().UTC(),
+		},
+	}, nil
+}
+
+func (c *GeminiClient) buildDeterministicFallback(req TextVariantRequest, model, reason string) *TextVariantResponse {
+	return buildDeterministicFallback(req, model, reason)
+}
+
+func buildDeterministicFallback(req TextVariantRequest, model, reason string) *TextVariantResponse {
+	title := strings.TrimSpace(req.SourceTitle)
+	notes := strings.TrimSpace(req.SourceNotes)
+	base := notes
+	if base == "" {
+		base = title
+	}
+
+	platforms := req.Platforms
+	if len(platforms) == 0 {
+		platforms = []string{"instagram", "facebook", "threads", "x", "linkedin"}
+	}
+
+	variants := make(map[string]string, len(platforms))
+	for _, p := range platforms {
+		switch p {
+		case "x":
+			variants[p] = truncateRunes(base, 260)
+		case "threads":
+			combined := joinNonEmpty(title, base)
+			variants[p] = truncateRunes(combined, 480)
+		case "instagram":
+			combined := joinNonEmpty(title, base)
+			variants[p] = truncateRunes(combined, 2100)
+		case "linkedin":
+			variants[p] = truncateRunes(joinNonEmpty(title, base), 2900)
+		case "facebook":
+			variants[p] = joinNonEmpty(title, base)
+		}
+	}
+
+	return &TextVariantResponse{
+		Variants: variants,
+		Usage: UsageRecord{
+			WorkspaceID:      req.WorkspaceID,
+			PublicationID:    req.PublicationID,
+			Provider:         ProviderGemini,
+			Model:            model,
+			ExecutionMode:    ExecutionModeFallback,
+			PromptTokens:     0,
+			OutputTokens:     0,
+			EstimatedCostUSD: 0,
+			FallbackReason:   reason,
+			RecordedAt:       time.Now().UTC(),
+		},
+	}
+}
+
+func joinNonEmpty(a, b string) string {
+	if a == "" {
+		return b
+	}
+	if b == "" {
+		return a
+	}
+	return a + "\n\n" + b
+}
+
+func truncateRunes(s string, max int) string {
+	r := []rune(s)
+	if len(r) <= max {
+		return s
+	}
+	if max <= 3 {
+		return string(r[:max])
+	}
+	return string(r[:max-3]) + "..."
+}

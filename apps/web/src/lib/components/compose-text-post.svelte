@@ -93,6 +93,10 @@
 	import SocialSetControl from './social-set-control.svelte';
 	import ComposerRequiredFields from './composer-required-fields.svelte';
 	import ComposerPublishActions from './composer-publish-actions.svelte';
+	import PersonalOSGuardrailPanel from './personal-os-guardrail-panel.svelte';
+	import { createPersonalOSStore } from '#lib/stores/personal-os.svelte.ts';
+	import { normalizePersonalOSPlatform } from '#lib/stores/personal-os.logic.ts';
+	const personalOS = createPersonalOSStore();
 	import ComposerEditActions from './composer-edit-actions.svelte';
 	import ComposerAIActionButton from './composer-ai-action-button.svelte';
 	import ComposerVoiceChip from './compose/composer-voice-chip.svelte';
@@ -6420,6 +6424,7 @@
 				<div class="min-h-0 flex-1 overflow-y-auto p-4">
 					<ComposerPreview model={sidePreviewModel} />
 				</div>
+				<PersonalOSGuardrailPanel store={personalOS} workspaceId={selectedWorkspaceId || 'ws-default'} platform={normalizePersonalOSPlatform(getPlatformKey((sidePreviewAccount ?? selectedAccounts[0])?.platform ?? ''))} publicationId={activePost?.id ?? ''} caption={activePost?.content ?? ''} hasAuthenticMedia={(activePost?.mediaIds?.length ?? 0) > 0} />
 			</aside>
 		{/if}
 	</div>
@@ -6428,6 +6433,7 @@
 			class="shrink-0 border-t bg-background/95 px-3 py-2 backdrop-blur-md"
 			data-testid="mobile-composer-action-bar"
 		>
+			<PersonalOSGuardrailPanel store={personalOS} workspaceId={selectedWorkspaceId || 'ws-default'} platform={normalizePersonalOSPlatform(getPlatformKey((sidePreviewAccount ?? selectedAccounts[0])?.platform ?? ''))} publicationId={activePost?.id ?? ''} caption={activePost?.content ?? ''} hasAuthenticMedia={(activePost?.mediaIds?.length ?? 0) > 0} />
 			<DestinationNoticeList
 				notices={publishNotices}
 				accountLabels={deliveryAccountLabels}

@@ -775,6 +775,9 @@ func (w *BackgroundWorker) recoverStaleJobs(ctx context.Context) {
 		return
 	}
 	cutoff := time.Now().UTC().Add(-jobregistry.StaleProcessingAge)
+	if w.PersonalOSCoordinator() != nil {
+		_ = w.ReconcileStaleJobIDsWithPersonalOS(ctx, publicationJobIDs, cutoff)
+	}
 	if err := publishrecovery.Recover(ctx, w.db, publicationJobIDs, cutoff); err != nil {
 		log.Printf("[Worker %s] failed to recover stale publication jobs: %v\n", w.workerID, err)
 	}

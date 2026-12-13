@@ -1,0 +1,19 @@
+diff --git a/pages-demo/index.html b/pages-demo/index.html
+--- a/pages-demo/index.html
++++ b/pages-demo/index.html
+@@ -28,6 +28,7 @@
+       <nav aria-label="Main navigation">
+         <a href="#tour">Product tour</a>
+         <a href="#controls">Publishing controls</a>
++        <a href="./personal-os.html">Personal OS guardrails</a>
+         <a href="#status">Project status</a>
+       </nav>
+     </header>
+@@ -44,6 +45,7 @@
+           </p>
+           <div class="hero-links">
+             <a class="action-link" href="#tour">Watch the project demo</a>
++            <a class="text-link" href="./personal-os.html">Explore Personal OS guardrails</a>
+             <a class="text-link" href="#controls">See the latest build</a>
+           </div>
+           <p class="quiet-note">

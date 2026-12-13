@@ -1,0 +1,13 @@
+{
+  "personal_os_guardrails_title": "Personal Social OS Guardrails",
+  "personal_os_approval_required": "Human approval required before publishing",
+  "personal_os_approval_human_only": "Only a signed-in human reviewer can approve or reconcile posts",
+  "personal_os_instagram_authentic_only": "Instagram requires an authentic original upload (synthetic images blocked)",
+  "personal_os_gemini_cost_label": "Gemini text adaptation cost",
+  "personal_os_gemini_fallback_badge": "Deterministic fallback active",
+  "personal_os_reconciliation_required": "Manual timeout reconciliation required before any retry",
+  "personal_os_retry_confirmed_only": "Retry confirmed failure only",
+  "personal_os_template_strict_vars": "All template variables must be provided explicitly",
+  "personal_os_recommendations_official_only": "Recommendations use verified official-API metrics and skipped slots only",
+  "personal_os_autopilot_revoke_now": "Revoke autopilot immediately"
+}

@@ -15,6 +15,7 @@
 	import tiktok from '../../../../../assets/logos/tiktok.svg?raw';
 	import pinterest from '../../../../../assets/logos/pinterest.svg?raw';
 	import telegram from '../../../../../assets/logos/telegram.svg?raw';
+	import youtube from '../../../../../assets/logos/youtube.svg?raw';
 	import { getPlatformKey } from '#lib/utils.ts';
 	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 
@@ -41,7 +42,8 @@
 		['facebook', facebook],
 		['tiktok', tiktok],
 		['pinterest', pinterest],
-		['telegram', telegram]
+		['telegram', telegram],
+		['youtube', youtube]
 	]);
 	const platformKey = $derived(getPlatformKey(platform));
 
@@ -53,6 +55,6 @@
 {#if svg}
 	<!-- eslint-disable-next-line svelte/no-at-html-tags -->
 	{@html svg}
-{:else if platformKey !== 'youtube'}
+{:else}
 	<ThemeIcon role="plugin" class={className} aria-hidden="true" />
 {/if}

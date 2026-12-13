@@ -401,6 +401,27 @@
 	{/if}
 </form>
 
+<section
+	id="personal-social-os"
+	class="mt-12 scroll-mt-24 space-y-3 border-t pt-8"
+	aria-labelledby="personal-social-os-heading"
+>
+	<div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+		<div>
+			<h2 id="personal-social-os-heading" class="text-base font-semibold">Personal Social OS</h2>
+			<p class="text-sm text-muted-foreground">
+				Manage human-approval guardrails, Gemini usage, reconciliation, templates, and autopilot revocation.
+			</p>
+		</div>
+		<a
+			href="/personal-os"
+			class="inline-flex items-center justify-center rounded-md border px-3 py-2 text-sm font-medium hover:bg-muted"
+		>
+			Open Personal OS
+		</a>
+	</div>
+</section>
+
 {#if isAdmin}
 	<section
 		id="workspace-danger"

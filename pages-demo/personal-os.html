@@ -1,0 +1,451 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Interactive static preview of Personal Social OS guardrails: 37 OpenAPI operations, migrations 0074-0081, mandatory human approval, Instagram authentic-media preflight, conservative timeout reconciliation, zero-network sandbox dry-runs, and instant autopilot revocation."
+    />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#faf8f5" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#211f1d" />
+    <title>Personal Social OS · Guardrails Preview</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <style>
+      .pos-grid {
+        display: grid;
+        gap: 1.5rem;
+        margin-block: 2rem 3.5rem;
+      }
+      @media (min-width: 56rem) {
+        .pos-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .pos-card-wide {
+          grid-column: 1 / -1;
+        }
+      }
+      .pos-stats {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+        gap: 0.75rem;
+        margin-top: 1.5rem;
+      }
+      .pos-stat {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 0.65rem;
+        padding: 0.9rem 1rem;
+      }
+      .pos-stat strong {
+        display: block;
+        font-size: 1.15rem;
+        letter-spacing: -0.02em;
+      }
+      .pos-stat span {
+        font-size: 0.82rem;
+        color: var(--muted);
+      }
+      .pos-card {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 0.75rem;
+        padding: 1.5rem;
+        box-shadow: var(--shadow);
+      }
+      .pos-card h2 {
+        margin: 0.25rem 0 0.5rem;
+        font-size: 1.25rem;
+        letter-spacing: -0.02em;
+      }
+      .pos-card p {
+        margin: 0 0 1rem;
+        color: var(--muted);
+        font-size: 0.95rem;
+      }
+      .pos-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding: 0.75rem 0;
+        border-top: 1px solid var(--line);
+      }
+      .pos-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        margin-top: 0.75rem;
+      }
+      .pos-btn {
+        font: inherit;
+        font-size: 0.875rem;
+        font-weight: 600;
+        padding: 0.5rem 0.9rem;
+        border-radius: 0.45rem;
+        border: 1px solid var(--line);
+        background: var(--page);
+        color: var(--ink);
+        cursor: pointer;
+      }
+      .pos-btn:hover:not(:disabled) {
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+      .pos-btn-primary {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: #fff;
+      }
+      .pos-btn-primary:hover:not(:disabled) {
+        opacity: 0.92;
+        color: #fff;
+      }
+      .pos-btn:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+      .pos-pill {
+        display: inline-flex;
+        align-items: center;
+        padding: 0.2rem 0.6rem;
+        border-radius: 999px;
+        font-size: 0.8rem;
+        font-weight: 600;
+        background: var(--accent-quiet);
+        color: var(--accent);
+      }
+      .pos-pill-ok {
+        background: #e5f3ea;
+        color: #1c6b3a;
+      }
+      .pos-pill-warn {
+        background: #fdf0d5;
+        color: #8a4b00;
+      }
+      .pos-pill-block {
+        background: #fde8e8;
+        color: #9b1c1c;
+      }
+      @media (prefers-color-scheme: dark) {
+        .pos-pill-ok { background: #193825; color: #86efac; }
+        .pos-pill-warn { background: #3d2c11; color: #fcd34d; }
+        .pos-pill-block { background: #3f1a1a; color: #fca5a5; }
+      }
+      .pos-log {
+        margin: 0.75rem 0 0;
+        padding: 0.75rem 1rem;
+        border-radius: 0.5rem;
+        background: var(--page);
+        border: 1px solid var(--line);
+        font-size: 0.85rem;
+        color: var(--ink);
+      }
+    </style>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="site-header">
+      <a class="brand" href="./index.html" aria-label="Back to Personal Social OS preview">
+        <span class="brand-name">Personal Social OS</span>
+        <span class="brand-label">Guardrails preview</span>
+      </a>
+      <nav aria-label="Guardrails navigation">
+        <a href="./index.html">Project overview</a>
+        <a href="#approval">Approval</a>
+        <a href="#preflight">Preflight</a>
+        <a href="#reconciliation">Reconciliation</a>
+        <a href="#sandbox">Sandbox</a>
+        <a href="#autopilot">Autopilot</a>
+      </nav>
+    </header>
+
+    <main id="main" class="page-width">
+      <section style="padding-block: 3rem 1rem">
+        <p class="eyebrow">Static GitHub Pages showcase · no live posting</p>
+        <h1 style="margin: 0.25rem 0 0.75rem; letter-spacing: -0.03em">
+          Personal-first publishing guardrails, in your hands.
+        </h1>
+        <p style="max-width: 48rem; color: var(--muted)">
+          Explore the complete Personal Social OS guardrail suite on
+          <code>mandeepupadhyaya-social-os-project-foundation</code> (Go server, SvelteKit
+          <code>/personal-os</code> workspace, Go/Cobra CLI, and 10 human-gated MCP tools).
+          Everything on this page runs locally in your browser—zero external APIs or social
+          accounts are touched.
+        </p>
+
+        <div class="pos-stats" aria-label="Architecture parity metrics">
+          <div class="pos-stat">
+            <strong>37 Operations</strong>
+            <span>29 OpenAPI 3.1.0 paths under <code>/api/v1/personal-os/*</code></span>
+          </div>
+          <div class="pos-stat">
+            <strong>Migrations 0074–0081</strong>
+            <span>Approvals, immutable media, deliveries, cadence, autopilot &amp; library</span>
+          </div>
+          <div class="pos-stat">
+            <strong>10 MCP Tools</strong>
+            <span>Read-only &amp; sandbox parity; approve/reject/reconcile/grant blocked</span>
+          </div>
+          <div class="pos-stat">
+            <strong>29 CLI Commands &amp; Web UI</strong>
+            <span><code>openpost personal-os ...</code> + <code>/personal-os</code> SvelteKit UI</span>
+          </div>
+        </div>
+      </section>
+
+      <div class="pos-grid">
+        <!-- 1. Mandatory Human Approval & Rejection -->
+        <section class="pos-card" id="approval" aria-labelledby="approval-title">
+          <p class="eyebrow">0074 · Approval &amp; rejection gate</p>
+          <h2 id="approval-title">Mandatory human approval by default</h2>
+          <p>
+            Every draft—whether created in Web, CLI, or MCP—starts in
+            <code>pending_approval</code>. Agents can draft and inspect, never self-approve or
+            reject (<code>exposure: disabled</code> in OpenAPI).
+          </p>
+          <div class="pos-row">
+            <span>Publication <code>pub-2026-12</code></span>
+            <span id="approval-badge" class="pos-pill pos-pill-warn">pending_approval</span>
+          </div>
+          <div class="pos-actions">
+            <button class="pos-btn pos-btn-primary" type="button" id="btn-approve">Approve as human</button>
+            <button class="pos-btn" type="button" id="btn-reject">Reject with reason</button>
+            <button class="pos-btn" type="button" id="btn-mcp-approve">Attempt MCP approve/reject</button>
+          </div>
+          <div id="approval-log" class="pos-log" role="status">
+            Waiting for explicit human review before any destination can dispatch.
+          </div>
+        </section>
+
+        <!-- 2. Instagram Authentic-Media Preflight & Library -->
+        <section class="pos-card" id="preflight" aria-labelledby="preflight-title">
+          <p class="eyebrow">0075 &amp; 0079 · Authentic media &amp; library</p>
+          <h2 id="preflight-title">Strict Instagram preflight &amp; immutable library</h2>
+          <p>
+            Original uploads are SHA-256 deduplicated and organized by tags, collections, and
+            favorites without mutating originals. Ordinary posts never generate synthetic filler.
+          </p>
+          <div class="pos-row">
+            <span>Instagram preflight status</span>
+            <span id="preflight-badge" class="pos-pill pos-pill-block">blocked · recommend_skip</span>
+          </div>
+          <div class="pos-actions">
+            <button class="pos-btn" type="button" data-media="none">Text only</button>
+            <button class="pos-btn" type="button" data-media="synthetic">Synthetic AI image</button>
+            <button class="pos-btn pos-btn-primary" type="button" data-media="authentic">Authentic photo</button>
+          </div>
+          <div id="preflight-log" class="pos-log" role="status">
+            Blocked: Instagram requires authentic user-uploaded media (no text-only or synthetic filler).
+          </div>
+        </section>
+
+        <!-- 3. Destination Partial Success & Conservative Timeout Reconciliation -->
+        <section class="pos-card pos-card-wide" id="reconciliation" aria-labelledby="reconcile-title">
+          <p class="eyebrow">0076 · Delivery isolation</p>
+          <h2 id="reconcile-title">Partial success &amp; conservative timeout reconciliation</h2>
+          <p>
+            Each destination tracks its own idempotency key and state. Confirmed failures retry
+            safely without duplicating published destinations; <code>uncertain_timeout</code> holds
+            until a human confirms remote status.
+          </p>
+          <div class="pos-row">
+            <span><strong>LinkedIn</strong> · <code>urn:li:share:9001</code></span>
+            <span id="state-li" class="pos-pill pos-pill-ok">published (1 call)</span>
+          </div>
+          <div class="pos-row">
+            <span><strong>X (Twitter)</strong> · transient 503 confirmed failure</span>
+            <div style="display: flex; align-items: center; gap: 0.5rem">
+              <span id="state-x" class="pos-pill pos-pill-block">failed_confirmed</span>
+              <button class="pos-btn" type="button" id="btn-retry-x">Retry X only</button>
+            </div>
+          </div>
+          <div class="pos-row">
+            <span><strong>Threads</strong> · worker timeout after HTTP send</span>
+            <div style="display: flex; align-items: center; gap: 0.5rem">
+              <span id="state-threads" class="pos-pill pos-pill-warn">uncertain_timeout</span>
+              <button class="pos-btn" type="button" id="btn-mcp-retry-th">MCP auto-retry</button>
+              <button class="pos-btn pos-btn-primary" type="button" id="btn-reconcile-th">Human confirm live</button>
+            </div>
+          </div>
+          <div id="reconcile-log" class="pos-log" role="status">
+            LinkedIn is locked by idempotency key; Threads is held from auto-retry until human reconciliation.
+          </div>
+        </section>
+
+        <!-- 4. Zero-Network Sandbox Publish Dry-Run -->
+        <section class="pos-card" id="sandbox" aria-labelledby="sandbox-title">
+          <p class="eyebrow">0077 · Sandbox &amp; secret redaction</p>
+          <h2 id="sandbox-title">Zero-network sandbox publish dry-run</h2>
+          <p>
+            Exercises preflight &rarr; approval &rarr; cadence &rarr;
+            <code>SandboxDispatcher</code> &rarr; <code>SecretRedactingNotifier</code> with
+            <code>external_network_calls: 0</code> across Web, CLI, and MCP.
+          </p>
+          <div class="pos-row">
+            <span>Dry-run outcome</span>
+            <span id="sandbox-badge" class="pos-pill pos-pill-warn">ready · 0 external calls</span>
+          </div>
+          <div class="pos-actions">
+            <button class="pos-btn" type="button" id="btn-sandbox-pending">Run (pending_approval)</button>
+            <button class="pos-btn pos-btn-primary" type="button" id="btn-sandbox-approved">Run (approved)</button>
+          </div>
+          <div id="sandbox-log" class="pos-log" role="status">
+            Try running a dry-run to verify secret redaction and zero external network calls.
+          </div>
+        </section>
+
+        <!-- 5. Gemini Cost & Official-API Analytics -->
+        <section class="pos-card" id="gemini" aria-labelledby="gemini-title">
+          <p class="eyebrow">0074 &amp; 0078 · Gemini AI &amp; official analytics</p>
+          <h2 id="gemini-title">Token/cost ledger &amp; official-API recommendations</h2>
+          <p>
+            Gemini degrades cleanly to deterministic fallback when <code>GEMINI_API_KEY</code> is
+            absent. Analytics strictly ingest <code>official_api</code> snapshots and reject
+            scraped sources.
+          </p>
+          <div class="pos-row">
+            <span>Execution mode</span>
+            <span id="gemini-badge" class="pos-pill pos-pill-ok">live · gemini-2.5-flash</span>
+          </div>
+          <div class="pos-actions">
+            <button class="pos-btn pos-btn-primary" type="button" id="btn-gem-live">Simulate live call</button>
+            <button class="pos-btn" type="button" id="btn-gem-fallback">Simulate missing key</button>
+          </div>
+          <div id="gemini-log" class="pos-log" role="status">
+            Last call: 1,240 prompt / 420 output tokens · estimated cost $0.000438 (438 microUSD).
+          </div>
+        </section>
+
+        <!-- 6. Opt-In Bounded Autopilot & Immutable Audit Trail -->
+        <section class="pos-card pos-card-wide" id="autopilot" aria-labelledby="autopilot-title">
+          <p class="eyebrow">0078 · Bounded autopilot &amp; audit trail</p>
+          <h2 id="autopilot-title">Strictly off by default · human-only grant · instant revocation</h2>
+          <p>
+            Bounded autopilot requires explicit human opt-in with allowed categories and daily/weekly
+            caps (blocked for MCP/CLI agents). Every grant and revocation writes an immutable audit
+            entry in <code>personal_os_autopilot_audit_log</code>.
+          </p>
+          <div class="pos-row">
+            <span>LinkedIn autopilot (max 1/day, 3/week)</span>
+            <span id="autopilot-badge" class="pos-pill">off (default)</span>
+          </div>
+          <div class="pos-actions">
+            <button class="pos-btn" type="button" id="btn-auto-enable">Human opt in (bounded)</button>
+            <button class="pos-btn" type="button" id="btn-auto-mcp">Attempt MCP grant</button>
+            <button class="pos-btn pos-btn-primary" type="button" id="btn-auto-revoke">Revoke immediately</button>
+          </div>
+          <div id="autopilot-log" class="pos-log" role="status">
+            Autopilot is disabled by default. All posts require human approval.
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <footer class="site-footer page-width">
+      <span>Personal Social OS · 37 operations · 29 paths · 10 MCP tools · 29 CLI subcommands · migrations 0074–0081 · 9 patches · static preview (AGPL-3.0)</span>
+      <a href="./index.html">Back to overview</a>
+    </footer>
+
+    <script>
+      (function () {
+        const approvalBadge = document.getElementById('approval-badge');
+        const approvalLog = document.getElementById('approval-log');
+        document.getElementById('btn-approve').addEventListener('click', () => {
+          approvalBadge.textContent = 'approved';
+          approvalBadge.className = 'pos-pill pos-pill-ok';
+          approvalLog.textContent = 'Approved by human reviewer. Eligible destinations may now schedule.';
+        });
+        document.getElementById('btn-reject').addEventListener('click', () => {
+          approvalBadge.textContent = 'rejected';
+          approvalBadge.className = 'pos-pill pos-pill-block';
+          approvalLog.textContent = 'Rejected by human reviewer with reason recorded; zero destinations dispatched.';
+        });
+        document.getElementById('btn-mcp-approve').addEventListener('click', () => {
+          approvalLog.textContent = 'Rejected (-32602): MCP and CLI callers are blocked from approve and post_reject.';
+        });
+
+        const preBadge = document.getElementById('preflight-badge');
+        const preLog = document.getElementById('preflight-log');
+        document.querySelectorAll('[data-media]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const mode = btn.getAttribute('data-media');
+            if (mode === 'authentic') {
+              preBadge.textContent = 'passed · user_original';
+              preBadge.className = 'pos-pill pos-pill-ok';
+              preLog.textContent = 'Passed: immutable SHA-256 verified original photo from Media Library attached.';
+            } else if (mode === 'synthetic') {
+              preBadge.textContent = 'blocked · synthetic_media';
+              preBadge.className = 'pos-pill pos-pill-block';
+              preLog.textContent = 'Blocked: allow_synthetic_media is FALSE by default for personal posts.';
+            } else {
+              preBadge.textContent = 'blocked · recommend_skip';
+              preBadge.className = 'pos-pill pos-pill-block';
+              preLog.textContent = 'Blocked: Instagram requires authentic media; slot recommended to skip.';
+            }
+          });
+        });
+
+        const stateX = document.getElementById('state-x');
+        const stateTh = document.getElementById('state-threads');
+        const recLog = document.getElementById('reconcile-log');
+        document.getElementById('btn-retry-x').addEventListener('click', () => {
+          stateX.textContent = 'published (retried)';
+          stateX.className = 'pos-pill pos-pill-ok';
+          recLog.textContent = 'Retried X only after inspecting failed_confirmed. LinkedIn stayed at 1 call (zero duplicates).';
+        });
+        document.getElementById('btn-mcp-retry-th').addEventListener('click', () => {
+          recLog.textContent = 'Blocked (ErrUncertainTimeoutRequiresHuman): MCP agents cannot retry or bypass uncertain_timeout.';
+        });
+        document.getElementById('btn-reconcile-th').addEventListener('click', () => {
+          stateTh.textContent = 'published (reconciled)';
+          stateTh.className = 'pos-pill pos-pill-ok';
+          recLog.textContent = 'Human confirmed remote Threads post ID; reconciliation_required cleared without duplicate send.';
+        });
+
+        const sbBadge = document.getElementById('sandbox-badge');
+        const sbLog = document.getElementById('sandbox-log');
+        document.getElementById('btn-sandbox-pending').addEventListener('click', () => {
+          sbBadge.textContent = 'blocked · 0 external calls';
+          sbBadge.className = 'pos-pill pos-pill-warn';
+          sbLog.textContent = 'Preflight passed, blocked at approval gate (pending_approval). Notification preview redacted [REDACTED]; external_network_calls=0.';
+        });
+        document.getElementById('btn-sandbox-approved').addEventListener('click', () => {
+          sbBadge.textContent = 'dispatched · sandbox_linkedin_1';
+          sbBadge.className = 'pos-pill pos-pill-ok';
+          sbLog.textContent = 'SandboxDispatcher returned sandbox_linkedin_1 with external_network_calls=0 and secret-redacted notification preview.';
+        });
+
+        const gemBadge = document.getElementById('gemini-badge');
+        const gemLog = document.getElementById('gemini-log');
+        document.getElementById('btn-gem-live').addEventListener('click', () => {
+          gemBadge.textContent = 'live · gemini-2.5-flash';
+          gemBadge.className = 'pos-pill pos-pill-ok';
+          gemLog.textContent = 'Last call: 1,240 prompt / 420 output tokens · estimated cost $0.000438 (438 microUSD).';
+        });
+        document.getElementById('btn-gem-fallback').addEventListener('click', () => {
+          gemBadge.textContent = 'deterministic_fallback';
+          gemBadge.className = 'pos-pill pos-pill-warn';
+          gemLog.textContent = 'Fallback reason: missing_api_key · 0 tokens · $0.000000 · publishing workflow unaffected.';
+        });
+
+        const autoBadge = document.getElementById('autopilot-badge');
+        const autoLog = document.getElementById('autopilot-log');
+        document.getElementById('btn-auto-enable').addEventListener('click', () => {
+          autoBadge.textContent = 'enabled (bounded)';
+          autoBadge.className = 'pos-pill pos-pill-warn';
+          autoLog.textContent = 'Human opt-in active for LinkedIn category "weekly-notes" (cap 1/day, 3/week). Immutable audit log entry recorded.';
+        });
+        document.getElementById('btn-auto-mcp').addEventListener('click', () => {
+          autoLog.textContent = 'Blocked (-32602 / 403): MCP and CLI callers cannot enable or modify bounded autopilot grants.';
+        });
+        document.getElementById('btn-auto-revoke').addEventListener('click', () => {
+          autoBadge.textContent = 'revoked · off';
+          autoBadge.className = 'pos-pill pos-pill-block';
+          autoLog.textContent = 'Revoked immediately at ' + new Date().toISOString() + '. Audit entry written; all future slots require human approval.';
+        });
+      })();
+    </script>
+  </body>
+</html>

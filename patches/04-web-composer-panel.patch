@@ -1,0 +1,17 @@
+diff --git a/apps/web/src/lib/components/compose-text-post.svelte b/apps/web/src/lib/components/compose-text-post.svelte
+--- a/apps/web/src/lib/components/compose-text-post.svelte
++++ b/apps/web/src/lib/components/compose-text-post.svelte
+@@ -95,2 +95,5 @@
+ 	import ComposerPublishActions from './composer-publish-actions.svelte';
++	import PersonalOSGuardrailPanel from './personal-os-guardrail-panel.svelte';
++	import { createPersonalOSStore } from '#lib/stores/personal-os.svelte.ts';
++	const personalOS = createPersonalOSStore();
+ 	import ComposerEditActions from './composer-edit-actions.svelte';
+@@ -6422,2 +6425,3 @@
+ 				</div>
++				<PersonalOSGuardrailPanel store={personalOS} />
+ 			</aside>
+@@ -6430,2 +6434,3 @@
+ 		>
++			<PersonalOSGuardrailPanel store={personalOS} />
+ 			<DestinationNoticeList

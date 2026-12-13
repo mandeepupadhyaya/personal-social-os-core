@@ -1,0 +1,48 @@
+diff --git a/apps/server/cmd/openpost/main.go b/apps/server/cmd/openpost/main.go
+--- a/apps/server/cmd/openpost/main.go
++++ b/apps/server/cmd/openpost/main.go
+@@ -93,2 +93,3 @@
+ 	"github.com/openpost/backend/internal/services/publicurl"
++	"github.com/openpost/backend/internal/services/personalos"
+ 	"github.com/openpost/backend/internal/services/publisher"
+@@ -621,2 +622,10 @@
+ 	publishSvc.SetNotificationService(notificationService)
++	personalOSSandboxMode := !strings.EqualFold(strings.TrimSpace(os.Getenv("PERSONAL_OS_SANDBOX_MODE")), "false")
++	personalOSCoordinator := personalos.NewPipelineCoordinator(personalos.PipelineConfig{
++		SandboxMode: personalOSSandboxMode,
++	}, nil, personalos.NewNotifierFromEnv(personalOSSandboxMode))
++	personalOSCoordinator.Repo = personalos.NewRepository(db.DB)
++	personalOSCoordinator.AI = ai.NewProviderFromEnv(ai.DefaultGeminiModel, true)
++	personalOSGateway := personalos.NewAgentPublishGateway(nil)
++	publishSvc.SetPersonalOSCoordinator(personalOSCoordinator)
+ 	publishSvc.SetRepostScheduler(repostService)
+@@ -1011,2 +1020,4 @@
+ 		WorkflowService:           workflowService,
++		PersonalOSCoordinator:     personalOSCoordinator,
++		PersonalOSGateway:         personalOSGateway,
+ 		Readiness:                 readiness,
+diff --git a/apps/server/internal/api/handlers/mcp_tool_catalog.go b/apps/server/internal/api/handlers/mcp_tool_catalog.go
+--- a/apps/server/internal/api/handlers/mcp_tool_catalog.go
++++ b/apps/server/internal/api/handlers/mcp_tool_catalog.go
+@@ -65,3 +65,3 @@
+ 	case mcpToolModeSearch:
+-		return mcpSearchToolsForScope(scope)
++		return appendPersonalOSMCPTools(mcpSearchToolsForScope(scope))
+ 	case mcpToolModeBoth:
+@@ -74,5 +74,5 @@
+ 		}
+-		return tools
++		return appendPersonalOSMCPTools(tools)
+ 	default:
+-		return mcpDirectToolsForScope(scope)
++		return appendPersonalOSMCPTools(mcpDirectToolsForScope(scope))
+ 	}
+diff --git a/apps/server/internal/api/handlers/mcp.go b/apps/server/internal/api/handlers/mcp.go
+--- a/apps/server/internal/api/handlers/mcp.go
++++ b/apps/server/internal/api/handlers/mcp.go
+@@ -806,2 +806,5 @@
+ 	case "tools/call":
++		if res, handled, err := h.tryCallPersonalOSMCPTool(req.Params); handled {
++			return res, err
++		}
+ 		return h.callTool(ctx, principal, req.Params)
