@@ -78,6 +78,7 @@ async function requestPersonalOS<T>(
 ): Promise<T> {
   const res = await fetchFn(`/api/v1/personal-os${path}`, {
     method,
+    credentials: 'include',
     headers: { 'Content-Type': 'application/json', 'X-OpenPost-Caller': 'human_web' },
     body: body === undefined ? undefined : JSON.stringify(body)
   });
