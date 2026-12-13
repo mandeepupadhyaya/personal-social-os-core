@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/ai"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/services/personalos"
@@ -861,13 +862,25 @@ type ApprovePostOutput struct {
 	Body personalos.PublicationApproval
 }
 
+func resolveApproverUserID(ctx context.Context, requested string) string {
+	trimmed := strings.TrimSpace(requested)
+	if _, err := uuid.Parse(trimmed); err == nil {
+		return trimmed
+	}
+	if ctxUID := strings.TrimSpace(middleware.GetUserID(ctx)); ctxUID != "" {
+		return ctxUID
+	}
+	return trimmed
+}
+
 func (h *PersonalOSHandler) handleApprovePost(ctx context.Context, input *ApprovePostInput) (*ApprovePostOutput, error) {
 	caller := resolveCallerKind(input.CallerHeader, input.Body.Caller)
 	policy := personalos.DefaultWorkspacePolicy(input.Body.WorkspaceID)
 	approval := personalos.NewPublicationApproval(input.Body.WorkspaceID, input.ID, policy)
+	approverUserID := resolveApproverUserID(ctx, input.Body.UserID)
 
 	gw := personalos.NewAgentPublishGateway(nil)
-	if err := gw.ApprovePublication(caller, input.Body.UserID, &approval, input.Body.Reason); err != nil {
+	if err := gw.ApprovePublication(caller, approverUserID, &approval, input.Body.Reason); err != nil {
 		return nil, huma.Error403Forbidden(err.Error())
 	}
 
@@ -907,7 +920,7 @@ func (h *PersonalOSHandler) handleRejectPost(ctx context.Context, input *RejectP
 	if caller != personalos.CallerHumanWeb {
 		return nil, huma.Error403Forbidden("human web caller required to reject publication; MCP and CLI callers cannot approve or reject")
 	}
-	userID := strings.TrimSpace(input.Body.UserID)
+	userID := resolveApproverUserID(ctx, input.Body.UserID)
 	reason := strings.TrimSpace(input.Body.Reason)
 	if userID == "" || reason == "" {
 		return nil, huma.Error422UnprocessableEntity("user_id and reason are required to reject a publication")

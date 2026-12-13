@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 // SQLExecutor is satisfied directly by OpenPost's *sql.DB (db.DB on *bun.DB) and *sql.Tx.
@@ -657,7 +659,11 @@ ON CONFLICT (publication_id) DO UPDATE SET
     approved_at = EXCLUDED.approved_at,
     decision_reason = EXCLUDED.decision_reason,
     updated_at = NOW();`
-	_, err := r.exec.ExecContext(ctx, q, a.PublicationID, a.WorkspaceID, string(a.State), a.ApprovedByUserID, a.ApprovedAt, a.Reason)
+	approvedByUUID := strings.TrimSpace(a.ApprovedByUserID)
+	if _, err := uuid.Parse(approvedByUUID); err != nil {
+		approvedByUUID = ""
+	}
+	_, err := r.exec.ExecContext(ctx, q, a.PublicationID, a.WorkspaceID, string(a.State), approvedByUUID, a.ApprovedAt, a.Reason)
 	return err
 }
 

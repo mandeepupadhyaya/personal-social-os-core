@@ -48,7 +48,7 @@
 	$effect(() => {
 		const pubId = publicationId.trim();
 		const wsId = workspaceId.trim();
-		if (!pubId || !wsId) return;
+		if (!pubId || !wsId || wsId === 'ws-default') return;
 		const key = `${wsId}:${pubId}`;
 		if (key === lastLoadedApprovalKey) return;
 		lastLoadedApprovalKey = key;
@@ -115,6 +115,7 @@
 				: [];
 			const res = await fetch('/api/v1/personal-os/preflight', {
 				method: 'POST',
+				credentials: 'include',
 				headers: { 'Content-Type': 'application/json', 'X-OpenPost-Caller': 'human_web' },
 				body: JSON.stringify({ workspace_id: workspaceId, platform, caption, media })
 			});

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { authenticatePage, createWorkspace, registerUser } from './helpers';
+import { authenticatePage, createPublication, createWorkspace, registerUser } from './helpers';
 
 test.describe('Personal Social OS Workspace & Guardrails E2E', () => {
   test('hydrates /personal-os dashboard and exercises cadence, media library, notifications, autopilot grants, and sandbox dry-run', async ({ page, request }) => {
@@ -333,6 +333,58 @@ test.describe('Personal Social OS Workspace & Guardrails E2E', () => {
     await page.reload();
     await expect(page.getByTestId('personal-os-workspace-badge')).toContainText(workspace.id);
     await expect(page.getByLabel('Pause entire workspace')).toBeChecked();
+
+    expect(failedApiResponses).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('exercises embedded composer guardrail panel preflight, Gemini variants, and human approval persistence across reload', async ({ page, request }) => {
+    const pageErrors: string[] = [];
+    const failedApiResponses: string[] = [];
+    page.on('pageerror', err => pageErrors.push(err.message));
+    page.on('response', res => {
+      if (res.url().includes('/api/v1/personal-os/') && res.status() >= 400) {
+        failedApiResponses.push(`${res.status()} ${res.request().method()} ${res.url()}`);
+      }
+    });
+
+    const user = await registerUser(request, `personal-os-composer-${Date.now()}@example.com`);
+    const workspace = await createWorkspace(request, user.token, 'Personal OS Composer Live');
+    const publication = await createPublication(request, user.token, workspace.id, 'Authentic field note for composer guardrail test');
+    await authenticatePage(page, user.token);
+
+    await page.goto(`/publications/${publication.id}?workspace_id=${workspace.id}`);
+    const panel = page.locator('[data-testid="personal-os-guardrail-panel"]:visible').first();
+    await expect(panel).toBeVisible();
+
+    const preflightPromise = page.waitForResponse(
+      res => res.url().includes('/api/v1/personal-os/preflight') && res.request().method() === 'POST'
+    );
+    await panel.getByRole('button', { name: 'Run preflight' }).click();
+    const preflightRes = await preflightPromise;
+    expect(preflightRes.status()).toBe(200);
+    await expect(panel.getByTestId('composer-preflight-result')).toBeVisible();
+
+    const variantsPromise = page.waitForResponse(
+      res => res.url().includes('/api/v1/personal-os/ai/variants') && res.request().method() === 'POST'
+    );
+    await panel.getByRole('button', { name: 'Draft Gemini variants' }).click();
+    const variantsRes = await variantsPromise;
+    expect(variantsRes.status()).toBe(200);
+    await expect(panel.getByTestId('composer-gemini-result')).toBeVisible();
+
+    const approvePromise = page.waitForResponse(
+      res => res.url().includes(`/api/v1/personal-os/posts/${publication.id}/approve`) && res.request().method() === 'POST'
+    );
+    await panel.getByRole('button', { name: 'Approve', exact: true }).click();
+    const approveRes = await approvePromise;
+    expect(approveRes.status()).toBe(200);
+    await expect(panel.getByTestId('composer-approval-feedback')).toContainText('Persisted human approval');
+
+    await page.reload();
+    const panelAfterReload = page.locator('[data-testid="personal-os-guardrail-panel"]:visible').first();
+    await expect(panelAfterReload).toBeVisible();
+    await expect(panelAfterReload).toContainText('Approval: approved');
 
     expect(failedApiResponses).toEqual([]);
     expect(pageErrors).toEqual([]);

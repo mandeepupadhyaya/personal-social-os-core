@@ -68,6 +68,7 @@
 				paused_platforms: pausedList
 			});
 			const res = await fetch(`/api/v1/personal-os/summary?workspace_id=${encodeURIComponent(workspaceId)}`, {
+				credentials: 'include',
 				headers: { 'X-OpenPost-Caller': 'human_web' }
 			});
 			if (res.ok) {
@@ -106,6 +107,7 @@
 		}
 		try {
 			const res = await fetch(`/api/v1/personal-os/summary?workspace_id=${encodeURIComponent(workspaceId)}`, {
+				credentials: 'include',
 				headers: { 'X-OpenPost-Caller': 'human_web' }
 			});
 			if (res.ok) {
