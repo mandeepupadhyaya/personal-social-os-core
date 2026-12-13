@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Agent Workspace — Social Media Agent</title>
+  <title>Agent Workspace – Social Media Agent</title>
   <script>
     (function () {
       try {
@@ -32,9 +32,11 @@
 
     <nav class="tabs-bar" aria-label="Workspace Views">
       <button class="tab-btn active" data-tab="compose" type="button">Compose &amp; Post</button>
-      <button class="tab-btn" data-tab="queue" type="button">Queue</button>
+      <button class="tab-btn" data-tab="queue" type="button">Queue &amp; Schedule</button>
+      <button class="tab-btn" data-tab="media" type="button">Media</button>
       <button class="tab-btn" data-tab="autocomment" type="button">Auto-Comment</button>
       <button class="tab-btn" data-tab="ideas" type="button">Ideas</button>
+      <button class="tab-btn" data-tab="rules" type="button">Rules &amp; AI</button>
       <button class="tab-btn" data-tab="audit" type="button">Audit</button>
     </nav>
 
@@ -44,379 +46,1193 @@
   <script src="app.js"></script>
   <script>
     (function () {
-      var SA = window.SocialAgent;
-      var activeTab = 'compose';
+      const App = window.App;
+      let currentTab = 'compose';
 
-      var TEMPLATES = {
-        Achievement: 'Shipped a new milestone today: ',
-        Update: 'Quick engineering & product update: ',
-        Milestone: 'Grateful to share we just reached ',
-        'Link Share': 'Worth reading — key takeaways on '
-      };
-
-      var draft = {
-        postType: 'Achievement',
-        baseText: 'Shipped a new milestone today: modularized our editorial publishing workflow with per-platform preflight verification.',
-        hashtags: '#buildinpublic #shipping',
-        authenticMedia: false,
-        mediaLabel: '',
-        targets: { li: true, x: true, ig: false, th: true, fb: false },
+      const draft = {
+        sourcePostId: '',
+        category: 'Update',
+        baseText: '',
+        selectedPlatforms: [],
         variants: {},
-        firstComment: true,
-        firstCommentText: 'Full changelog and architecture notes in the thread.',
-        autoReply: false,
-        humanApproved: false,
-        scheduleAt: 'Today · 17:30'
+        selectedMediaId: '',
+        scheduledAt: '',
+        humanApprovalRequired: true,
+        autoCommentEnabled: true,
+        autoCommentDelay: 10,
+        autoCommentText: ''
       };
 
-      function getTargets() {
-        var state = SA.getState();
-        return SA.PLATFORMS.filter(function (p) {
-          return state.accounts[p.id] && state.accounts[p.id].connected && draft.targets[p.id];
+      const uiState = {
+        mediaCollection: 'All',
+        mediaFavoritesOnly: false,
+        mediaQuery: '',
+        showArchivedIdeas: false,
+        auditFilter: 'All',
+        showTemplateManager: false
+      };
+
+      function initDraftDefaults() {
+        const s = App.loadState();
+        draft.autoCommentEnabled = s.autoCommentDefaults.enabled;
+        draft.autoCommentDelay = s.autoCommentDefaults.delayMinutes;
+        draft.autoCommentText = s.autoCommentDefaults.template;
+        if (!draft.selectedPlatforms.length) {
+          draft.selectedPlatforms = App.PLATFORMS.filter(p => s.accounts[p.id].connected).map(p => p.id);
+        }
+      }
+      initDraftDefaults();
+
+      function renderTabs() {
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+          btn.classList.toggle('active', btn.getAttribute('data-tab') === currentTab);
         });
       }
 
-      function computePreflight() {
-        var state = SA.getState();
-        var targets = getTargets();
-        var checks = [];
-        var blocked = false;
-
-        if (state.globalPaused) {
-          checks.push({ ok: false, text: 'Global Pause is ON — scheduling is blocked until resumed.' });
-          blocked = true;
-        } else {
-          checks.push({ ok: true, text: 'Agent active (Global Pause OFF).' });
-        }
-
-        if (targets.length === 0) {
-          checks.push({ ok: false, text: 'Select at least one connected target account.' });
-          blocked = true;
-        } else {
-          checks.push({ ok: true, text: targets.length + ' connected destination(s) selected.' });
-        }
-
-        var igTargeted = targets.some(function (p) { return p.id === 'ig'; });
-        if (igTargeted && !draft.authenticMedia) {
-          checks.push({ ok: false, text: 'Instagram requires Authentic Original Media attached (blocked).' });
-          blocked = true;
-        } else if (igTargeted) {
-          checks.push({ ok: true, text: 'Instagram authentic media requirement satisfied.' });
-        }
-
-        var textOnlyOk = targets.filter(function (p) { return p.id === 'x' || p.id === 'th'; });
-        if (textOnlyOk.length && !draft.authenticMedia) {
-          checks.push({ ok: true, text: 'Text-only publishing allowed on ' + textOnlyOk.map(function (p) { return p.name; }).join(', ') + '.' });
-        }
-
-        if (!draft.humanApproved) {
-          checks.push({ ok: false, text: 'Mandatory Human Approval required before scheduling.' });
-          blocked = true;
-        } else {
-          checks.push({ ok: true, text: 'Human Approval confirmed.' });
-        }
-
-        return { checks: checks, blocked: blocked, targets: targets };
-      }
-
-      function renderCompose() {
-        var state = SA.getState();
-        var pf = computePreflight();
-
-        var typeChips = ['Achievement', 'Update', 'Milestone', 'Link Share'].map(function (t) {
-          return '<button class="chip ' + (draft.postType === t ? 'selected' : '') + ' cmp-type-btn" data-type="' + t + '" type="button">' + t + '</button>';
-        }).join('');
-
-        var targetChips = SA.PLATFORMS.map(function (p) {
-          var acc = state.accounts[p.id];
-          var conn = acc && acc.connected;
-          if (!conn) {
-            return '<button class="chip cmp-connect-btn" data-pid="' + p.id + '" type="button">+ Connect ' + SA.escapeHtml(p.name) + '</button>';
-          }
-          return '<button class="chip ' + (draft.targets[p.id] ? 'selected' : '') + ' cmp-target-btn" data-pid="' + p.id + '" type="button">' + SA.escapeHtml(p.name) + ' (' + SA.escapeHtml(acc.handle) + ')</button>';
-        }).join('');
-
-        var variantsHtml = pf.targets.map(function (p) {
-          var val = draft.variants[p.id] !== undefined ? draft.variants[p.id] : (draft.baseText + (draft.hashtags ? '\n\n' + draft.hashtags : ''));
-          return (
-            '<div class="field">' +
-              '<label>' + SA.escapeHtml(p.name) + ' Caption Variant</label>' +
-              '<textarea class="textarea cmp-variant-input" data-pid="' + p.id + '" style="min-height:76px;">' + SA.escapeHtml(val) + '</textarea>' +
-            '</div>'
-          );
-        }).join('') || '<div class="muted" style="font-size:13.5px;">Select a connected destination above to customize its caption.</div>';
-
-        var checksHtml = pf.checks.map(function (c) {
-          return '<div class="check-row ' + (c.ok ? 'ok' : 'blocked') + '"><span>' + (c.ok ? '✓' : '✕') + '</span><span>' + SA.escapeHtml(c.text) + '</span></div>';
-        }).join('');
-
-        return (
-          '<div class="workspace-grid">' +
-            '<div class="card">' +
-              '<div class="card-header"><strong>Compose &amp; Post / Achievement</strong><span class="mono-label">' + (state.dryRun ? 'DRY-RUN ON' : 'LIVE QUEUE') + '</span></div>' +
-              '<div class="field"><label>Post Type</label><div class="chip-group">' + typeChips + '</div></div>' +
-              '<div class="field"><label>Core Message</label><textarea class="textarea" id="cmp-base">' + SA.escapeHtml(draft.baseText) + '</textarea></div>' +
-              '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">' +
-                '<div class="field"><label>Hashtags</label><input class="input" id="cmp-tags" value="' + SA.escapeHtml(draft.hashtags) + '"></div>' +
-                '<div class="field"><label>Schedule Slot</label><input class="input" id="cmp-slot" value="' + SA.escapeHtml(draft.scheduleAt) + '"></div>' +
-              '</div>' +
-              '<div class="field"><label>Authentic Original Media</label>' +
-                '<label class="check-row ' + (draft.authenticMedia ? 'ok' : '') + '" style="cursor:pointer;">' +
-                  '<input type="checkbox" id="cmp-media-chk" ' + (draft.authenticMedia ? 'checked' : '') + '>' +
-                  '<span>Attach verified original photo/diagram (required for Instagram)</span>' +
-                '</label>' +
-              '</div>' +
-              '<div class="field"><label>Target Connected Accounts</label><div class="chip-group">' + targetChips + '</div></div>' +
-              '<div class="field"><label>Per-Platform Editable Variants</label>' + variantsHtml + '</div>' +
-            '</div>' +
-            '<div class="list-stack">' +
-              '<div class="card">' +
-                '<div class="card-header"><strong>Live Preflight Checks</strong><span class="status-pill ' + (pf.blocked ? 'err' : 'ok') + '">' + (pf.blocked ? 'Blocked' : 'Ready') + '</span></div>' +
-                '<div class="list-stack" style="gap:8px;">' + checksHtml + '</div>' +
-              '</div>' +
-              '<div class="card">' +
-                '<div class="card-header"><strong>Auto-Comment &amp; Safety</strong></div>' +
-                '<label class="check-row" style="cursor:pointer;margin-bottom:8px;">' +
-                  '<input type="checkbox" id="cmp-fc-chk" ' + (draft.firstComment ? 'checked' : '') + '>' +
-                  '<span>Post first-comment link / context</span>' +
-                '</label>' +
-                (draft.firstComment ? '<div class="field"><label>First Comment</label><input class="input" id="cmp-fc-text" value="' + SA.escapeHtml(draft.firstCommentText) + '"></div>' : '') +
-                '<label class="check-row" style="cursor:pointer;margin-bottom:8px;">' +
-                  '<input type="checkbox" id="cmp-ar-chk" ' + (draft.autoReply ? 'checked' : '') + '>' +
-                  '<span>Enable per-post auto-reply</span>' +
-                '</label>' +
-                '<label class="check-row" style="cursor:pointer;margin-bottom:12px;">' +
-                  '<input type="checkbox" id="cmp-dry-chk" ' + (state.dryRun ? 'checked' : '') + '>' +
-                  '<span>Dry-Run mode (simulate without external publish)</span>' +
-                '</label>' +
-                '<label class="check-row ' + (draft.humanApproved ? 'ok' : '') + '" style="cursor:pointer;margin-bottom:14px;">' +
-                  '<input type="checkbox" id="cmp-approve-chk" ' + (draft.humanApproved ? 'checked' : '') + '>' +
-                  '<span><strong>Human Approval:</strong> I have reviewed all captions and media.</span>' +
-                '</label>' +
-                '<button class="btn btn-primary" id="cmp-schedule-btn" type="button" style="width:100%;" ' + (pf.blocked ? 'disabled' : '') + '>' +
-                  (state.dryRun ? 'Run Dry-Run &amp; Queue →' : 'Approve &amp; Schedule Post →') +
-                '</button>' +
-              '</div>' +
-            '</div>' +
-          '</div>'
-        );
-      }
-
-      function renderQueue() {
-        var state = SA.getState();
-        if (!state.queue.length) {
-          return '<div class="card"><div class="eyebrow">Queue Empty</div><p class="muted" style="margin-bottom:0;">Approve and schedule a post from Compose &amp; Post to see independent per-destination status pills here.</p></div>';
-        }
-        return '<div class="list-stack">' + state.queue.map(function (item) {
-          var dests = item.destinations.map(function (d) {
-            var p = SA.PLATFORMS.find(function (x) { return x.id === d.platformId; });
-            var pillCls = d.status === 'Cancelled' ? 'err' : (d.status === 'Paused' ? 'paused' : 'ok');
-            return (
-              '<div class="check-row" style="justify-content:space-between;align-items:center;">' +
-                '<div><strong>' + SA.escapeHtml(p ? p.name : d.platformId) + '</strong> <span class="status-pill ' + pillCls + '" style="margin-left:6px;">' + SA.escapeHtml(d.status) + '</span></div>' +
-                '<div style="display:flex;gap:6px;">' +
-                  (d.status !== 'Cancelled' ? '<button class="btn btn-secondary btn-sm q-pause-btn" data-qid="' + item.id + '" data-pid="' + d.platformId + '" type="button">' + (d.status === 'Paused' ? 'Resume' : 'Pause') + '</button>' : '') +
-                  (d.status !== 'Cancelled' ? '<button class="btn btn-danger btn-sm q-cancel-btn" data-qid="' + item.id + '" data-pid="' + d.platformId + '" type="button">Cancel</button>' : '') +
-                '</div>' +
-              '</div>'
-            );
-          }).join('');
-          return (
-            '<div class="card">' +
-              '<div class="card-header">' +
-                '<div><span class="mono-label">' + SA.escapeHtml(item.postType) + ' · ' + SA.escapeHtml(item.scheduleAt) + (item.dryRun ? ' · DRY-RUN' : '') + '</span><div style="font-weight:600;margin-top:4px;">' + SA.escapeHtml(item.summary) + '</div></div>' +
-              '</div>' +
-              '<div class="list-stack" style="gap:8px;">' + dests + '</div>' +
-            '</div>'
-          );
-        }).join('') + '</div>';
-      }
-
-      function renderAutoComment() {
-        var state = SA.getState();
-        return '<div class="list-stack">' + SA.PLATFORMS.map(function (p) {
-          var rule = state.autoCommentDefaults[p.id];
-          return (
-            '<div class="card">' +
-              '<div class="card-header"><strong>' + SA.escapeHtml(p.name) + '</strong><span class="mono-label">Per-Platform Rule</span></div>' +
-              '<div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:12px;">' +
-                '<label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" class="ac-fc" data-pid="' + p.id + '" ' + (rule.firstComment ? 'checked' : '') + '> First-comment link</label>' +
-                '<label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" class="ac-ar" data-pid="' + p.id + '" ' + (rule.autoReply ? 'checked' : '') + '> Auto-reply to early comments</label>' +
-              '</div>' +
-              '<div class="field" style="margin-bottom:0;"><label>Default Comment Template</label><input class="input ac-tpl" data-pid="' + p.id + '" value="' + SA.escapeHtml(rule.template) + '"></div>' +
-            '</div>'
-          );
-        }).join('') + '</div>';
-      }
-
-      function renderIdeas() {
-        var state = SA.getState();
-        return (
-          '<div class="card" style="margin-bottom:16px;">' +
-            '<div class="card-header"><strong>Capture New Idea</strong></div>' +
-            '<div style="display:grid;grid-template-columns:1fr 160px auto;gap:10px;align-items:end;">' +
-              '<div class="field" style="margin-bottom:0;"><label>Idea Title</label><input class="input" id="idea-new-title" placeholder="Drafting a release note..."></div>' +
-              '<div class="field" style="margin-bottom:0;"><label>Category</label><select class="select" id="idea-new-cat"><option>Achievement</option><option>Update</option><option>Milestone</option><option>Link Share</option></select></div>' +
-              '<button class="btn btn-primary" id="idea-add-btn" type="button">Add Idea</button>' +
-            '</div>' +
-          '</div>' +
-          '<div class="list-stack">' + state.ideas.map(function (idea) {
-            return (
-              '<div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;">' +
-                '<div><span class="mono-label">' + SA.escapeHtml(idea.category) + '</span><div style="font-weight:600;margin-top:2px;">' + SA.escapeHtml(idea.title) + '</div><div class="muted" style="font-size:13px;">' + SA.escapeHtml(idea.notes) + '</div></div>' +
-                '<button class="btn btn-accent btn-sm idea-promote-btn" data-iid="' + idea.id + '" type="button">Promote to Composer →</button>' +
-              '</div>'
-            );
-          }).join('') + '</div>'
-        );
-      }
-
-      function renderAudit() {
-        var state = SA.getState();
-        return '<div class="card"><div class="card-header"><strong>Transparent Activity Log</strong><span class="mono-label">' + state.audit.length + ' Events</span></div>' +
-          '<div class="list-stack" style="gap:8px;">' + state.audit.map(function (a) {
-            return '<div class="check-row" style="justify-content:space-between;"><span><strong>' + SA.escapeHtml(a.actor) + ':</strong> ' + SA.escapeHtml(a.action) + '</span><span class="mono-label">' + SA.escapeHtml(a.ts) + '</span></div>';
-          }).join('') + '</div></div>';
-      }
-
-      function bindComposeEvents() {
-        var state = SA.getState();
-        document.querySelectorAll('.cmp-type-btn').forEach(function (b) {
-          b.onclick = function () {
-            draft.postType = b.dataset.type;
-            if (!draft.baseText.trim()) draft.baseText = TEMPLATES[draft.postType] || '';
-            render();
-          };
-        });
-        document.getElementById('cmp-base').oninput = function (e) { draft.baseText = e.target.value; };
-        document.getElementById('cmp-tags').oninput = function (e) { draft.hashtags = e.target.value; };
-        document.getElementById('cmp-slot').oninput = function (e) { draft.scheduleAt = e.target.value; };
-        document.getElementById('cmp-media-chk').onchange = function (e) { draft.authenticMedia = e.target.checked; render(); };
-        document.querySelectorAll('.cmp-target-btn').forEach(function (b) {
-          b.onclick = function () { draft.targets[b.dataset.pid] = !draft.targets[b.dataset.pid]; render(); };
-        });
-        document.querySelectorAll('.cmp-connect-btn').forEach(function (b) {
-          b.onclick = function () { SA.openSetupModal(b.dataset.pid); };
-        });
-        document.querySelectorAll('.cmp-variant-input').forEach(function (ta) {
-          ta.oninput = function (e) { draft.variants[ta.dataset.pid] = e.target.value; };
-        });
-        document.getElementById('cmp-fc-chk').onchange = function (e) { draft.firstComment = e.target.checked; render(); };
-        var fcText = document.getElementById('cmp-fc-text');
-        if (fcText) fcText.oninput = function (e) { draft.firstCommentText = e.target.value; };
-        document.getElementById('cmp-ar-chk').onchange = function (e) { draft.autoReply = e.target.checked; };
-        document.getElementById('cmp-dry-chk').onchange = function (e) {
-          state.dryRun = e.target.checked;
-          SA.saveState();
-        };
-        document.getElementById('cmp-approve-chk').onchange = function (e) { draft.humanApproved = e.target.checked; render(); };
-        document.getElementById('cmp-schedule-btn').onclick = function () {
-          var pf = computePreflight();
-          if (pf.blocked) return;
-          state.queue.unshift({
-            id: 'q-' + Date.now(),
-            postType: draft.postType,
-            scheduleAt: draft.scheduleAt,
-            dryRun: state.dryRun,
-            summary: draft.baseText.slice(0, 110),
-            destinations: pf.targets.map(function (p) {
-              return { platformId: p.id, status: state.dryRun ? 'Dry-Run Queued' : 'Scheduled' };
-            })
-          });
-          SA.addAudit((state.dryRun ? 'Dry-run queued ' : 'Scheduled ') + draft.postType + ' to ' + pf.targets.map(function (p) { return p.name; }).join(', ') + '.');
-          draft.humanApproved = false;
-          activeTab = 'queue';
-          SA.saveState();
-        };
-      }
-
-      function render() {
-        var state = SA.getState();
-        if (!state.sessionActive && SA.connectedCount() === 0) {
-          window.location.replace('index.html');
-          return;
-        }
-        SA.renderTopbar('topbar-root', { showStatus: true });
-
-        document.querySelectorAll('.tab-btn').forEach(function (btn) {
-          btn.classList.toggle('active', btn.dataset.tab === activeTab);
-        });
-
-        var view = document.getElementById('workspace-view');
-        if (activeTab === 'compose') {
-          view.innerHTML = renderCompose();
-          bindComposeEvents();
-        } else if (activeTab === 'queue') {
-          view.innerHTML = renderQueue();
-          document.querySelectorAll('.q-pause-btn').forEach(function (b) {
-            b.onclick = function () {
-              var item = state.queue.find(function (q) { return q.id === b.dataset.qid; });
-              var d = item && item.destinations.find(function (x) { return x.platformId === b.dataset.pid; });
-              if (d) {
-                d.status = d.status === 'Paused' ? 'Scheduled' : 'Paused';
-                SA.addAudit((d.status === 'Paused' ? 'Paused ' : 'Resumed ') + d.platformId + ' queue item.');
-                SA.saveState();
-              }
-            };
-          });
-          document.querySelectorAll('.q-cancel-btn').forEach(function (b) {
-            b.onclick = function () {
-              var item = state.queue.find(function (q) { return q.id === b.dataset.qid; });
-              var d = item && item.destinations.find(function (x) { return x.platformId === b.dataset.pid; });
-              if (d) {
-                d.status = 'Cancelled';
-                SA.addAudit('Cancelled ' + d.platformId + ' queue item.');
-                SA.saveState();
-              }
-            };
-          });
-        } else if (activeTab === 'autocomment') {
-          view.innerHTML = renderAutoComment();
-          document.querySelectorAll('.ac-fc').forEach(function (c) {
-            c.onchange = function () { state.autoCommentDefaults[c.dataset.pid].firstComment = c.checked; SA.saveState(); };
-          });
-          document.querySelectorAll('.ac-ar').forEach(function (c) {
-            c.onchange = function () { state.autoCommentDefaults[c.dataset.pid].autoReply = c.checked; SA.saveState(); };
-          });
-          document.querySelectorAll('.ac-tpl').forEach(function (i) {
-            i.onchange = function () { state.autoCommentDefaults[i.dataset.pid].template = i.value; SA.saveState(); };
-          });
-        } else if (activeTab === 'ideas') {
-          view.innerHTML = renderIdeas();
-          document.getElementById('idea-add-btn').onclick = function () {
-            var title = document.getElementById('idea-new-title').value.trim();
-            if (!title) return;
-            var cat = document.getElementById('idea-new-cat').value;
-            state.ideas.unshift({ id: 'idea-' + Date.now(), title: title, category: cat, notes: 'Captured in workspace.' });
-            SA.addAudit('Added idea: ' + title);
-            SA.saveState();
-          };
-          document.querySelectorAll('.idea-promote-btn').forEach(function (b) {
-            b.onclick = function () {
-              var idea = state.ideas.find(function (x) { return x.id === b.dataset.iid; });
-              if (!idea) return;
-              draft.postType = idea.category;
-              draft.baseText = idea.title + (idea.notes ? ' — ' + idea.notes : '');
-              draft.humanApproved = false;
-              activeTab = 'compose';
-              SA.addAudit('Promoted idea "' + idea.title + '" to composer.');
-              SA.saveState();
-            };
-          });
-        } else {
-          view.innerHTML = renderAudit();
-        }
-      }
-
-      document.querySelectorAll('.tab-btn').forEach(function (btn) {
-        btn.onclick = function () {
-          activeTab = btn.dataset.tab;
-          render();
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.onclick = () => {
+          currentTab = btn.getAttribute('data-tab');
+          renderTabs();
+          renderCurrentView();
         };
       });
 
-      SA.subscribe(render);
-      render();
+      function getSelectedMedia(state) {
+        if (!draft.selectedMediaId) return null;
+        return (state.mediaLibrary || []).find(m => m.id === draft.selectedMediaId) || null;
+      }
+
+      function runPreflight(state) {
+        const media = getSelectedMedia(state);
+        const results = [];
+        const isScheduling = Boolean(draft.scheduledAt);
+
+        if (!draft.selectedPlatforms.length) {
+          return { ok: false, results: [{ platformId: 'none', name: 'Destinations', ok: false, reasons: ['Select at least one destination platform.'] }] };
+        }
+
+        draft.selectedPlatforms.forEach(pid => {
+          const p = App.PLATFORMS.find(item => item.id === pid);
+          const acc = state.accounts[pid];
+          const reasons = [];
+          const text = (draft.variants[pid] !== undefined ? draft.variants[pid] : draft.baseText).trim();
+          const limit = App.PLATFORM_LIMITS[pid] || 3000;
+
+          if (!acc || !acc.connected) reasons.push('Account not connected');
+          if (acc && acc.paused) reasons.push('Platform paused');
+          if (state.globalPaused) reasons.push('Global Pause active');
+          if (!acc || !acc.permissions.create) reasons.push('Missing create scope');
+          if (isScheduling && (!acc || !acc.permissions.schedule)) reasons.push('Missing schedule scope');
+          if (!text) reasons.push('Empty caption/post text');
+          if (text.length > limit) reasons.push('Exceeds ' + limit + ' char limit (' + text.length + ')');
+
+          if (pid === 'ig') {
+            if (!media || !media.authenticOriginal) {
+              reasons.push('Instagram requires an Authentic Original Photo/Video from Media Library');
+            }
+          } else if (!media) {
+            if (!acc || !acc.textOnlyCapable) {
+              reasons.push(p.name + ' text-only capability is disabled — attach Authentic Original media or enable text-only in Rules & AI');
+            }
+          }
+
+          results.push({
+            platformId: pid,
+            name: p.name,
+            ok: reasons.length === 0,
+            reasons: reasons,
+            charCount: text.length,
+            limit: limit
+          });
+        });
+
+        return {
+          ok: results.every(r => r.ok),
+          results: results
+        };
+      }
+
+      function computeDraftIdempotencyKey() {
+        const combinedText = draft.selectedPlatforms.map(pid => pid + ':' + (draft.variants[pid] !== undefined ? draft.variants[pid] : draft.baseText)).join('|');
+        return App.computeIdempotencyKey(combinedText + '|' + (draft.selectedMediaId || ''), draft.selectedPlatforms, draft.scheduledAt || 'immediate');
+      }
+
+      function renderCompose(root, state) {
+        const media = getSelectedMedia(state);
+        const preflight = runPreflight(state);
+        const idempKey = computeDraftIdempotencyKey();
+        const prov = state.aiConfig.lastProvenance;
+
+        const platformChecks = App.PLATFORMS.map(p => {
+          const acc = state.accounts[p.id];
+          const checked = draft.selectedPlatforms.includes(p.id);
+          return `
+            <label class="pill-btn ${checked ? 'active' : ''}" style="display:inline-flex;align-items:center;gap:6px;">
+              <input type="checkbox" data-compose-plat="${p.id}" ${checked ? 'checked' : ''} />
+              <span>${App.escapeHtml(p.name)}${!acc.connected ? ' (Disconnected)' : acc.paused ? ' (Paused)' : ''}</span>
+            </label>
+          `;
+        }).join('');
+
+        const mediaStrip = (state.mediaLibrary || []).map(m => `
+          <button type="button" class="media-pick-chip ${draft.selectedMediaId === m.id ? 'active' : ''}" data-pick-media="${m.id}">
+            <div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${App.escapeHtml(m.filename)}</div>
+            <div class="muted" style="font-size:11px;">${App.escapeHtml(m.type)} · ${App.escapeHtml(m.collection)}</div>
+            <span class="authentic-badge" style="margin-top:4px;">Authentic Original</span>
+          </button>
+        `).join('');
+
+        const templateOptions = (state.templates || []).map(t => `<option value="${t.id}">${App.escapeHtml(t.name)} (${App.escapeHtml(t.category)})</option>`).join('');
+        const hashtagOptions = (state.hashtagGroups || []).map(h => `<option value="${h.id}">${App.escapeHtml(h.name)}</option>`).join('');
+
+        const variantEditors = draft.selectedPlatforms.map(pid => {
+          const p = App.PLATFORMS.find(x => x.id === pid);
+          const val = draft.variants[pid] !== undefined ? draft.variants[pid] : draft.baseText;
+          const limit = App.PLATFORM_LIMITS[pid] || 3000;
+          return `
+            <div class="field-group" style="margin-top:10px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <label>${App.escapeHtml(p.name)} Variant</label>
+                <span class="mono" style="font-size:11px;color:${val.length > limit ? 'var(--danger)' : 'var(--text-secondary)'};">${val.length} / ${limit}</span>
+              </div>
+              <textarea rows="3" data-variant-pid="${pid}" placeholder="Tailor copy for ${App.escapeHtml(p.name)}...">${App.escapeHtml(val)}</textarea>
+            </div>
+          `;
+        }).join('');
+
+        const preflightRows = preflight.results.map(r => `
+          <div class="preflight-row ${r.ok ? 'ok' : 'fail'}">
+            <div>
+              <strong>${App.escapeHtml(r.name)}</strong>
+              <div class="muted" style="font-size:12px;">${r.ok ? 'Ready (' + r.charCount + '/' + r.limit + ' chars)' : App.escapeHtml(r.reasons.join(' · '))}</div>
+            </div>
+            <span class="status-badge ${r.ok ? 'status-published' : 'status-failed'}">${r.ok ? 'PASS' : 'BLOCKED'}</span>
+          </div>
+        `).join('');
+
+        root.innerHTML = `
+          <div class="policy-banner" style="margin-bottom:16px;">
+            <span><strong>Media Policy:</strong> No synthetic images — AI writes text only. Instagram requires Authentic Original media.</span>
+            ${draft.sourcePostId ? `<span class="authentic-badge">Cross-posting from ${App.escapeHtml(draft.sourcePostId)}</span>` : ''}
+          </div>
+
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+              <div>
+                <h2 style="margin:0;">Compose &amp; Preflight</h2>
+                <p class="muted" style="margin:4px 0 0;">Human approval is mandatory by default. Deterministic idempotency prevents duplicate posts.</p>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button type="button" class="btn-secondary btn-sm" id="btn-toggle-tpl-mgr">${uiState.showTemplateManager ? 'Hide Templates &amp; Hashtags' : 'Manage Templates &amp; Hashtags'}</button>
+                <button type="button" class="btn-primary btn-sm" id="btn-ai-draft">Draft variants with Gemini (text-only)</button>
+              </div>
+            </div>
+
+            ${uiState.showTemplateManager ? `
+              <div class="card" style="background:var(--surface-subtle);margin-bottom:14px;">
+                <h3 style="margin-top:0;">Templates &amp; Hashtag Groups</h3>
+                <div class="grid-2" style="gap:14px;">
+                  <div class="form-stack">
+                    <strong>New Template</strong>
+                    <input type="text" id="new-tpl-name" placeholder="Template name" />
+                    <select id="new-tpl-cat">${App.AUTONOMY_CATEGORIES.map(c => `<option value="${c}">${c}</option>`).join('')}</select>
+                    <textarea id="new-tpl-body" rows="2" placeholder="Template copy..."></textarea>
+                    <button type="button" class="btn-secondary btn-sm" id="btn-add-tpl">Save Template</button>
+                  </div>
+                  <div class="form-stack">
+                    <strong>New Hashtag Group</strong>
+                    <input type="text" id="new-hg-name" placeholder="Group name" />
+                    <input type="text" id="new-hg-tags" placeholder="#BuildInPublic #SocialOS" />
+                    <button type="button" class="btn-secondary btn-sm" id="btn-add-hg">Save Hashtag Group</button>
+                  </div>
+                </div>
+              </div>
+            ` : ''}
+
+            <div class="filter-bar">
+              <select id="sel-template" style="max-width:230px;"><option value="">Select Template...</option>${templateOptions}</select>
+              <button type="button" class="btn-secondary btn-sm" id="btn-insert-tpl">Insert Template</button>
+              <select id="sel-hashtag" style="max-width:210px;"><option value="">Select Hashtag Group...</option>${hashtagOptions}</select>
+              <button type="button" class="btn-secondary btn-sm" id="btn-insert-hg">Append Hashtags</button>
+              <select id="sel-category" style="max-width:160px;">
+                ${App.AUTONOMY_CATEGORIES.map(c => `<option value="${c}" ${draft.category === c ? 'selected' : ''}>Category: ${c}</option>`).join('')}
+              </select>
+            </div>
+
+            <div class="field-group">
+              <label>Base Draft (Text-Only AI &amp; Human Copy)</label>
+              <textarea id="compose-base" rows="4" placeholder="Write your core message here...">${App.escapeHtml(draft.baseText)}</textarea>
+            </div>
+
+            ${prov ? `
+              <div class="provenance-bar">
+                Last AI Provenance: <strong>${App.escapeHtml(prov.provider)}</strong> (${App.escapeHtml(prov.model)}) · ${prov.fallbackReason ? 'Fallback: ' + App.escapeHtml(prov.fallbackReason) : 'Primary OK'} · ${new Date(prov.timestamp).toLocaleTimeString()}
+              </div>
+            ` : ''}
+
+            <div class="field-group" style="margin-top:14px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <label>Attach Authentic Original Media (Optional except Instagram)</label>
+                ${media ? `<button type="button" class="btn-secondary btn-sm" id="btn-clear-media">Clear Media</button>` : ''}
+              </div>
+              <div class="media-picker-strip">${mediaStrip || '<span class="muted">No media in library. Add in Media tab.</span>'}</div>
+            </div>
+
+            <div class="field-group" style="margin-top:14px;">
+              <label>Destinations</label>
+              <div class="filter-bar" style="margin-top:6px;">${platformChecks}</div>
+            </div>
+
+            ${variantEditors}
+
+            <div class="grid-2" style="gap:14px;margin-top:14px;">
+              <div class="field-group">
+                <label>Schedule Slot (Leave empty for immediate queue)</label>
+                <input type="datetime-local" id="compose-schedule" value="${App.escapeHtml(draft.scheduledAt)}" />
+              </div>
+              <div class="field-group">
+                <label>Controls</label>
+                <div class="form-stack">
+                  <label class="check-row"><input type="checkbox" id="chk-human-approval" ${draft.humanApprovalRequired ? 'checked' : ''} /><span>Require Human Approval (Mandatory Default)</span></label>
+                  <label class="check-row"><input type="checkbox" id="chk-dry-run" ${state.dryRun ? 'checked' : ''} /><span>Sandbox / Dry-Run Mode</span></label>
+                  <label class="check-row"><input type="checkbox" id="chk-autocomment" ${draft.autoCommentEnabled ? 'checked' : ''} /><span>Auto-Comment after ${draft.autoCommentDelay}m</span></label>
+                </div>
+              </div>
+            </div>
+
+            ${draft.autoCommentEnabled ? `
+              <div class="field-group" style="margin-top:10px;">
+                <label>Auto-Comment Text</label>
+                <input type="text" id="compose-autocomment-text" value="${App.escapeHtml(draft.autoCommentText)}" />
+              </div>
+            ` : ''}
+
+            <div style="margin-top:16px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+                <strong>Provider Preflight</strong>
+                <span class="mono" style="font-size:11px;color:var(--text-secondary);">Idempotency Key: ${App.escapeHtml(idempKey)}</span>
+              </div>
+              <div class="preflight-list">${preflightRows}</div>
+            </div>
+
+            <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:16px;">
+              <button type="button" class="btn-secondary" id="btn-reset-draft">Reset Draft</button>
+              <button type="button" class="btn-primary" id="btn-submit-queue" ${preflight.ok ? '' : 'disabled'}>${draft.scheduledAt ? 'Schedule Post' : 'Queue for Publishing'}</button>
+            </div>
+          </div>
+        `;
+
+        document.getElementById('btn-toggle-tpl-mgr').onclick = () => {
+          uiState.showTemplateManager = !uiState.showTemplateManager;
+          renderCurrentView();
+        };
+
+        if (uiState.showTemplateManager) {
+          document.getElementById('btn-add-tpl').onclick = () => {
+            const name = document.getElementById('new-tpl-name').value.trim();
+            const cat = document.getElementById('new-tpl-cat').value;
+            const body = document.getElementById('new-tpl-body').value.trim();
+            if (!name || !body) return;
+            const s = App.loadState();
+            s.templates.unshift({ id: App.uid('tpl'), name, category: cat, body });
+            App.saveState(s);
+            App.addAudit('Template Saved', 'Added template: ' + name, 'Draft');
+            renderCurrentView();
+          };
+          document.getElementById('btn-add-hg').onclick = () => {
+            const name = document.getElementById('new-hg-name').value.trim();
+            const tags = document.getElementById('new-hg-tags').value.trim();
+            if (!name || !tags) return;
+            const s = App.loadState();
+            s.hashtagGroups.unshift({ id: App.uid('hg'), name, tags });
+            App.saveState(s);
+            App.addAudit('Hashtag Group Saved', 'Added group: ' + name, 'Draft');
+            renderCurrentView();
+          };
+        }
+
+        document.getElementById('btn-insert-tpl').onclick = () => {
+          const tid = document.getElementById('sel-template').value;
+          const t = (state.templates || []).find(x => x.id === tid);
+          if (!t) return;
+          draft.baseText = (draft.baseText ? draft.baseText + '\n\n' : '') + t.body;
+          draft.category = t.category || draft.category;
+          App.addAudit('Template Inserted', 'Inserted template "' + t.name + '" into Compose', 'Draft');
+          renderCurrentView();
+        };
+
+        document.getElementById('btn-insert-hg').onclick = () => {
+          const hid = document.getElementById('sel-hashtag').value;
+          const h = (state.hashtagGroups || []).find(x => x.id === hid);
+          if (!h) return;
+          draft.baseText = (draft.baseText ? draft.baseText + '\n' : '') + h.tags;
+          draft.selectedPlatforms.forEach(pid => {
+            if (draft.variants[pid] !== undefined) {
+              draft.variants[pid] = (draft.variants[pid] ? draft.variants[pid] + '\n' : '') + h.tags;
+            }
+          });
+          App.addAudit('Hashtags Inserted', 'Appended "' + h.name + '" hashtags', 'Draft');
+          renderCurrentView();
+        };
+
+        document.getElementById('sel-category').onchange = (e) => { draft.category = e.target.value; };
+        document.getElementById('compose-base').oninput = (e) => { draft.baseText = e.target.value; };
+
+        document.getElementById('btn-ai-draft').onclick = () => {
+          const s = App.loadState();
+          const topic = draft.baseText.trim() || 'Sharing an update from Personal Social OS';
+          const useFallback = Boolean(s.aiConfig.simulateFallback);
+          const provider = useFallback ? s.aiConfig.fallbackProvider : s.aiConfig.primaryProvider;
+          const model = useFallback ? s.aiConfig.fallbackModel : s.aiConfig.primaryModel;
+          const fallbackReason = useFallback ? 'Primary Gemini rate-limited — routed to ' + provider : null;
+
+          draft.selectedPlatforms.forEach(pid => {
+            if (pid === 'x') draft.variants[pid] = topic.slice(0, 240) + ' — shipped with human approval.';
+            else if (pid === 'th') draft.variants[pid] = topic.slice(0, 420) + '\n\nBuilt with calm defaults.';
+            else if (pid === 'ig') draft.variants[pid] = topic + '\n\n(Paired with Authentic Original media from our studio.)';
+            else draft.variants[pid] = topic + '\n\nKey focus: human-in-the-loop review, authentic visuals, and zero-duplicate delivery.';
+          });
+
+          const estTokens = 140 + draft.selectedPlatforms.length * 65;
+          s.aiConfig.requests += 1;
+          s.aiConfig.tokens += estTokens;
+          s.aiConfig.lastProvenance = {
+            provider,
+            model,
+            fallbackReason,
+            textOnly: true,
+            tokens: estTokens,
+            timestamp: new Date().toISOString()
+          };
+          App.saveState(s);
+          App.addAudit(
+            'AI Draft Generated',
+            'Text-only variants drafted via ' + provider + ' (' + model + ')' + (fallbackReason ? ' [' + fallbackReason + ']' : ''),
+            'AI'
+          );
+          renderCurrentView();
+        };
+
+        document.querySelectorAll('[data-pick-media]').forEach(btn => {
+          btn.onclick = () => {
+            const mid = btn.getAttribute('data-pick-media');
+            draft.selectedMediaId = draft.selectedMediaId === mid ? '' : mid;
+            renderCurrentView();
+          };
+        });
+        const clearMedBtn = document.getElementById('btn-clear-media');
+        if (clearMedBtn) clearMedBtn.onclick = () => { draft.selectedMediaId = ''; renderCurrentView(); };
+
+        document.querySelectorAll('[data-compose-plat]').forEach(cb => {
+          cb.onchange = () => {
+            const pid = cb.getAttribute('data-compose-plat');
+            if (cb.checked && !draft.selectedPlatforms.includes(pid)) draft.selectedPlatforms.push(pid);
+            if (!cb.checked) draft.selectedPlatforms = draft.selectedPlatforms.filter(x => x !== pid);
+            renderCurrentView();
+          };
+        });
+
+        document.querySelectorAll('[data-variant-pid]').forEach(ta => {
+          ta.oninput = () => {
+            draft.variants[ta.getAttribute('data-variant-pid')] = ta.value;
+          };
+        });
+
+        document.getElementById('compose-schedule').onchange = (e) => { draft.scheduledAt = e.target.value; renderCurrentView(); };
+        document.getElementById('chk-human-approval').onchange = (e) => { draft.humanApprovalRequired = e.target.checked; };
+        document.getElementById('chk-dry-run').onchange = (e) => {
+          const s = App.loadState();
+          s.dryRun = e.target.checked;
+          App.saveState(s);
+          App.renderTopbar();
+          renderCurrentView();
+        };
+        document.getElementById('chk-autocomment').onchange = (e) => { draft.autoCommentEnabled = e.target.checked; renderCurrentView(); };
+        const acText = document.getElementById('compose-autocomment-text');
+        if (acText) acText.oninput = (e) => { draft.autoCommentText = e.target.value; };
+
+        document.getElementById('btn-reset-draft').onclick = () => {
+          draft.sourcePostId = '';
+          draft.baseText = '';
+          draft.variants = {};
+          draft.selectedMediaId = '';
+          draft.scheduledAt = '';
+          renderCurrentView();
+        };
+
+        document.getElementById('btn-submit-queue').onclick = () => {
+          const s = App.loadState();
+          const check = runPreflight(s);
+          if (!check.ok) return;
+
+          const key = computeDraftIdempotencyKey();
+          const dup = (s.queue || []).find(q => q.idempotencyKey === key);
+          if (dup) {
+            App.addAudit('Duplicate Blocked', 'Blocked duplicate submission for ' + key, 'Duplicate');
+            App.addNotification('Duplicate Post Blocked', 'Idempotency key ' + key + ' already exists in queue.', 'warn');
+            App.renderTopbar();
+            alert('Duplicate prevented: Idempotency key ' + key + ' is already queued.');
+            return;
+          }
+
+          const srcId = draft.sourcePostId || ('SRC-' + Date.now().toString(36).toUpperCase());
+          const destinations = {};
+          draft.selectedPlatforms.forEach(pid => {
+            destinations[pid] = {
+              status: s.dryRun ? 'Dry-Run OK' : 'Scheduled',
+              text: (draft.variants[pid] !== undefined ? draft.variants[pid] : draft.baseText).trim(),
+              statusChecked: false,
+              attempts: 0,
+              lastError: ''
+            };
+          });
+
+          const item = {
+            id: App.uid('q'),
+            sourcePostId: srcId,
+            idempotencyKey: key,
+            category: draft.category,
+            mediaId: draft.selectedMediaId || null,
+            scheduledAt: draft.scheduledAt || new Date().toISOString(),
+            approved: !draft.humanApprovalRequired,
+            dryRun: Boolean(s.dryRun),
+            autoComment: draft.autoCommentEnabled ? { delay: draft.autoCommentDelay, text: draft.autoCommentText } : null,
+            destinations,
+            createdAt: new Date().toISOString()
+          };
+
+          s.queue.unshift(item);
+          App.saveState(s);
+          App.addAudit(
+            draft.scheduledAt ? 'Post Scheduled' : 'Post Queued',
+            'Queued ' + srcId + ' (' + key + ') for ' + draft.selectedPlatforms.join(', '),
+            'Schedule'
+          );
+          if (!item.approved) {
+            App.addNotification('Approval Required', srcId + ' is awaiting human approval in Queue.', 'info');
+          }
+          App.renderTopbar();
+          draft.sourcePostId = '';
+          currentTab = 'queue';
+          renderTabs();
+          renderCurrentView();
+        };
+      }
+
+      function statusClass(st) {
+        if (st === 'Published') return 'status-published';
+        if (st === 'Failed') return 'status-failed';
+        if (st === 'Timeout (Unconfirmed)') return 'status-timeout';
+        if (st === 'Skipped') return 'status-skipped';
+        if (st === 'Dry-Run OK') return 'status-dryrun';
+        return 'status-scheduled';
+      }
+
+      function renderQueue(root, state) {
+        const queue = state.queue || [];
+        const connectedIds = App.PLATFORMS.filter(p => state.accounts[p.id].connected).map(p => p.id);
+
+        const cards = queue.map(item => {
+          const servedIds = Object.keys(item.destinations || {});
+          const unservedIds = connectedIds.filter(pid => !servedIds.includes(pid));
+          const media = item.mediaId ? (state.mediaLibrary || []).find(m => m.id === item.mediaId) : null;
+
+          const destRows = servedIds.map(pid => {
+            const p = App.PLATFORMS.find(x => x.id === pid);
+            const d = item.destinations[pid];
+            const needsCheck = (d.status === 'Failed' || d.status === 'Timeout (Unconfirmed)') && !d.statusChecked;
+            const canRetry = d.status === 'Failed' && d.statusChecked;
+
+            return `
+              <div class="dest-row">
+                <div>
+                  <strong>${App.escapeHtml(p ? p.name : pid)}</strong>
+                  <span class="status-badge ${statusClass(d.status)}" style="margin-left:8px;">${App.escapeHtml(d.status)}</span>
+                  <div class="muted" style="font-size:12px;margin-top:3px;">${App.escapeHtml(d.text.slice(0, 90))}${d.text.length > 90 ? '...' : ''}</div>
+                  ${d.lastError ? `<div style="font-size:11.5px;color:var(--danger);margin-top:2px;">${App.escapeHtml(d.lastError)}</div>` : ''}
+                </div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  ${needsCheck ? `<button type="button" class="btn-secondary btn-sm" data-check-status="${item.id}:${pid}">Check delivery status first</button>` : ''}
+                  ${canRetry ? `<button type="button" class="btn-primary btn-sm" data-safe-retry="${item.id}:${pid}">Retry Safely</button>` : ''}
+                </div>
+              </div>
+            `;
+          }).join('');
+
+          return `
+            <div class="card" style="margin-bottom:14px;">
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px;">
+                <div>
+                  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                    <strong>${App.escapeHtml(item.sourcePostId)}</strong>
+                    <span class="mono" style="font-size:11px;color:var(--text-secondary);">${App.escapeHtml(item.idempotencyKey)}</span>
+                    ${item.approved ? '<span class="status-badge status-published">Approved</span>' : '<span class="status-badge status-timeout">Awaiting Approval</span>'}
+                    ${media ? `<span class="authentic-badge">${App.escapeHtml(media.filename)}</span>` : ''}
+                  </div>
+                  <div class="muted" style="font-size:12px;margin-top:4px;">
+                    Slot: ${new Date(item.scheduledAt).toLocaleString()} · Served: ${servedIds.join(', ') || 'none'} · Unserved: ${unservedIds.join(', ') || 'none'}
+                  </div>
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  ${!item.approved ? `<button type="button" class="btn-primary btn-sm" data-approve-q="${item.id}">Approve</button>` : ''}
+                  <button type="button" class="btn-secondary btn-sm" data-sim-ok="${item.id}">Simulate Delivery</button>
+                  <button type="button" class="btn-secondary btn-sm" data-sim-partial="${item.id}">Simulate Partial Failure / Timeout</button>
+                  ${unservedIds.length ? `<button type="button" class="btn-secondary btn-sm" data-crosspost="${item.id}">Cross-post to unserved</button>` : ''}
+                </div>
+              </div>
+              <div class="dest-grid">${destRows}</div>
+            </div>
+          `;
+        }).join('');
+
+        root.innerHTML = `
+          <div class="card" style="margin-bottom:16px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+              <div>
+                <h2 style="margin:0;">Queue Resilience &amp; Cross-Posting</h2>
+                <p class="muted" style="margin:4px 0 0;">Independent per-destination status, conservative retries, and no-filler slot skipping.</p>
+              </div>
+              <button type="button" class="btn-secondary" id="btn-skip-next-slot">Skip next slot (No filler)</button>
+            </div>
+          </div>
+          ${cards || '<div class="card"><p class="muted">No posts in queue yet. Compose a post first.</p></div>'}
+        `;
+
+        document.getElementById('btn-skip-next-slot').onclick = () => {
+          const s = App.loadState();
+          const target = s.queue.find(q => Object.values(q.destinations).some(d => d.status === 'Scheduled'));
+          if (!target) {
+            alert('No scheduled slot available to skip.');
+            return;
+          }
+          Object.keys(target.destinations).forEach(pid => {
+            if (target.destinations[pid].status === 'Scheduled') {
+              target.destinations[pid].status = 'Skipped';
+            }
+          });
+          App.saveState(s);
+          App.addAudit('Slot Skipped', 'Skipped next slot for ' + target.sourcePostId + ' (No filler inserted)', 'Skip');
+          App.addNotification('Slot Skipped', target.sourcePostId + ' was skipped without pulling filler content.', 'info');
+          App.renderTopbar();
+          renderCurrentView();
+        };
+
+        document.querySelectorAll('[data-approve-q]').forEach(btn => {
+          btn.onclick = () => {
+            const s = App.loadState();
+            const item = s.queue.find(q => q.id === btn.getAttribute('data-approve-q'));
+            if (!item) return;
+            item.approved = true;
+            App.saveState(s);
+            App.addAudit('Post Approved', 'Human approved ' + item.sourcePostId, 'Approval');
+            renderCurrentView();
+          };
+        });
+
+        document.querySelectorAll('[data-sim-ok]').forEach(btn => {
+          btn.onclick = () => {
+            const s = App.loadState();
+            const item = s.queue.find(q => q.id === btn.getAttribute('data-sim-ok'));
+            if (!item) return;
+            if (!item.approved) { alert('Approve this post first.'); return; }
+            Object.keys(item.destinations).forEach(pid => {
+              if (item.destinations[pid].status === 'Scheduled') {
+                item.destinations[pid].status = item.dryRun ? 'Dry-Run OK' : 'Published';
+              }
+            });
+            App.saveState(s);
+            App.addAudit('Delivery Completed', 'Delivered ' + item.sourcePostId + ' to all scheduled destinations', 'Delivery');
+            renderCurrentView();
+          };
+        });
+
+        document.querySelectorAll('[data-sim-partial]').forEach(btn => {
+          btn.onclick = () => {
+            const s = App.loadState();
+            const item = s.queue.find(q => q.id === btn.getAttribute('data-sim-partial'));
+            if (!item) return;
+            const pids = Object.keys(item.destinations);
+            pids.forEach((pid, idx) => {
+              if (idx === 0) {
+                item.destinations[pid].status = 'Published';
+                item.destinations[pid].lastError = '';
+              } else if (idx === 1) {
+                item.destinations[pid].status = 'Timeout (Unconfirmed)';
+                item.destinations[pid].statusChecked = false;
+                item.destinations[pid].lastError = 'Gateway timeout — delivery unconfirmed; check status before retrying.';
+              } else {
+                item.destinations[pid].status = 'Failed';
+                item.destinations[pid].statusChecked = false;
+                item.destinations[pid].lastError = 'Transient 503 from provider.';
+              }
+            });
+            App.saveState(s);
+            App.addAudit('Partial Failure / Timeout', 'Partial failure/timeout recorded on ' + item.sourcePostId, 'Failure');
+            App.addNotification('Partial Failure / Timeout', item.sourcePostId + ' has unconfirmed or failed destinations.', 'danger');
+            App.renderTopbar();
+            renderCurrentView();
+          };
+        });
+
+        document.querySelectorAll('[data-check-status]').forEach(btn => {
+          btn.onclick = () => {
+            const [qid, pid] = btn.getAttribute('data-check-status').split(':');
+            const s = App.loadState();
+            const item = s.queue.find(q => q.id === qid);
+            if (!item || !item.destinations[pid]) return;
+            const d = item.destinations[pid];
+            d.statusChecked = true;
+            if (d.status === 'Timeout (Unconfirmed)') {
+              d.status = 'Published';
+              d.lastError = '';
+              App.addAudit('Status Check Recovered', pid + ' on ' + item.sourcePostId + ' confirmed Published (duplicate avoided)', 'Status Check');
+              App.addNotification('Delivery Recovered', pid + ' on ' + item.sourcePostId + ' was confirmed Published.', 'info');
+            } else {
+              d.lastError = 'Confirmed not delivered on remote provider. Safe to retry.';
+              App.addAudit('Status Check Verified', pid + ' on ' + item.sourcePostId + ' confirmed not delivered; safe retry unlocked', 'Status Check');
+            }
+            App.saveState(s);
+            App.renderTopbar();
+            renderCurrentView();
+          };
+        });
+
+        document.querySelectorAll('[data-safe-retry]').forEach(btn => {
+          btn.onclick = () => {
+            const [qid, pid] = btn.getAttribute('data-safe-retry').split(':');
+            const s = App.loadState();
+            const item = s.queue.find(q => q.id === qid);
+            if (!item || !item.destinations[pid]) return;
+            const d = item.destinations[pid];
+            if (!d.statusChecked) return;
+            d.attempts = (d.attempts || 0) + 1;
+            d.status = item.dryRun ? 'Dry-Run OK' : 'Published';
+            d.lastError = '';
+            App.saveState(s);
+            App.addAudit('Conservative Retry Succeeded', 'Safely retried ' + pid + ' on ' + item.sourcePostId + ' using ' + item.idempotencyKey, 'Delivery');
+            renderCurrentView();
+          };
+        });
+
+        document.querySelectorAll('[data-crosspost]').forEach(btn => {
+          btn.onclick = () => {
+            const item = queue.find(q => q.id === btn.getAttribute('data-crosspost'));
+            if (!item) return;
+            const served = Object.keys(item.destinations || {});
+            const unserved = connectedIds.filter(pid => !served.includes(pid));
+            const firstText = served.length ? item.destinations[served[0]].text : '';
+            draft.sourcePostId = item.sourcePostId;
+            draft.baseText = firstText;
+            draft.selectedPlatforms = unserved;
+            draft.variants = {};
+            draft.selectedMediaId = item.mediaId || '';
+            draft.scheduledAt = '';
+            currentTab = 'compose';
+            renderTabs();
+            renderCurrentView();
+          };
+        });
+      }
+
+      function renderMedia(root, state) {
+        const collections = ['All'].concat(Array.from(new Set((state.mediaLibrary || []).map(m => m.collection).filter(Boolean))));
+        const items = (state.mediaLibrary || []).filter(m => {
+          if (uiState.mediaCollection !== 'All' && m.collection !== uiState.mediaCollection) return false;
+          if (uiState.mediaFavoritesOnly && !m.favorite) return false;
+          if (uiState.mediaQuery) {
+            const q = uiState.mediaQuery.toLowerCase();
+            const hay = (m.filename + ' ' + m.collection + ' ' + (m.tags || []).join(' ')).toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        });
+
+        const cards = items.map(m => `
+          <div class="media-card">
+            <div class="media-thumb" style="background:${App.escapeHtml(m.previewBg || 'var(--surface-subtle)')};">
+              ${m.previewDataUrl
+                ? `<img src="${m.previewDataUrl}" alt="${App.escapeHtml(m.filename)}" />`
+                : `<span class="mono" style="font-size:11.5px;padding:0 12px;text-align:center;">${App.escapeHtml(m.previewLabel || m.filename)}</span>`}
+              <button type="button" class="star-btn ${m.favorite ? 'active' : ''}" data-star-media="${m.id}" title="Toggle Favorite">${m.favorite ? '★' : '☆'}</button>
+            </div>
+            <div class="media-meta">
+              <strong style="word-break:break-word;">${App.escapeHtml(m.filename)}</strong>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                <span class="muted">${App.escapeHtml(m.type)} · ${App.escapeHtml(m.collection)}</span>
+                <span class="authentic-badge">Authentic Original</span>
+              </div>
+              <div class="muted" style="font-size:11.5px;">Tags: ${App.escapeHtml((m.tags || []).join(', ') || 'none')}</div>
+              <div style="display:flex;gap:8px;margin-top:6px;">
+                <button type="button" class="btn-primary btn-sm" data-use-media="${m.id}">Use in Compose</button>
+                <button type="button" class="btn-secondary btn-sm" data-del-media="${m.id}">Remove</button>
+              </div>
+            </div>
+          </div>
+        `).join('');
+
+        root.innerHTML = `
+          <div class="policy-banner" style="margin-bottom:16px;">
+            <span><strong>No Synthetic Images Policy:</strong> Only Authentic Original user photos and videos may be stored and published. AI writes text only.</span>
+          </div>
+
+          <div class="card" style="margin-bottom:16px;">
+            <h2 style="margin-top:0;">Add Original Media</h2>
+            <div class="grid-2" style="gap:12px;">
+              <div class="field-group">
+                <label>Upload Local Photo / Video (Optional)</label>
+                <input type="file" id="med-file" accept="image/*,video/*" />
+              </div>
+              <div class="field-group">
+                <label>Filename</label>
+                <input type="text" id="med-filename" placeholder="e.g. product-launch-photo.jpg" />
+              </div>
+              <div class="field-group">
+                <label>Type</label>
+                <select id="med-type"><option value="Photo">Photo</option><option value="Video">Video</option></select>
+              </div>
+              <div class="field-group">
+                <label>Collection</label>
+                <input type="text" id="med-collection" value="Product Launches" />
+              </div>
+              <div class="field-group">
+                <label>Tags (comma-separated)</label>
+                <input type="text" id="med-tags" placeholder="launch, demo, behind-the-scenes" />
+              </div>
+            </div>
+            <div style="margin-top:12px;display:flex;justify-content:flex-end;">
+              <button type="button" class="btn-primary" id="btn-add-media">Save Authentic Original</button>
+            </div>
+          </div>
+
+          <div class="filter-bar">
+            <select id="med-filter-col" style="max-width:200px;">
+              ${collections.map(c => `<option value="${App.escapeHtml(c)}" ${uiState.mediaCollection === c ? 'selected' : ''}>Collection: ${App.escapeHtml(c)}</option>`).join('')}
+            </select>
+            <button type="button" class="pill-btn ${uiState.mediaFavoritesOnly ? 'active' : ''}" id="med-filter-fav">★ Favorites Only</button>
+            <input type="text" id="med-filter-q" value="${App.escapeHtml(uiState.mediaQuery)}" placeholder="Filter by tag or filename..." style="max-width:240px;" />
+          </div>
+
+          <div class="media-grid">${cards || '<p class="muted">No matching media items.</p>'}</div>
+        `;
+
+        let uploadedDataUrl = '';
+        const fileInput = document.getElementById('med-file');
+        fileInput.onchange = (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          document.getElementById('med-filename').value = file.name;
+          document.getElementById('med-type').value = file.type.startsWith('video') ? 'Video' : 'Photo';
+          if (file.type.startsWith('image')) {
+            const reader = new FileReader();
+            reader.onload = () => { uploadedDataUrl = reader.result; };
+            reader.readAsDataURL(file);
+          }
+        };
+
+        document.getElementById('btn-add-media').onclick = () => {
+          const filename = document.getElementById('med-filename').value.trim();
+          if (!filename) return;
+          const type = document.getElementById('med-type').value;
+          const collection = document.getElementById('med-collection').value.trim() || 'General';
+          const tags = document.getElementById('med-tags').value.split(',').map(t => t.trim()).filter(Boolean);
+          const s = App.loadState();
+          s.mediaLibrary.unshift({
+            id: App.uid('med'),
+            filename,
+            type,
+            collection,
+            tags,
+            favorite: false,
+            authenticOriginal: true,
+            previewBg: '#e8ece8',
+            previewLabel: 'Original ' + type + ' · ' + filename,
+            previewDataUrl: uploadedDataUrl,
+            createdAt: new Date().toISOString()
+          });
+          App.saveState(s);
+          App.addAudit('Media Added', 'Stored Authentic Original ' + type + ': ' + filename, 'Draft');
+          renderCurrentView();
+        };
+
+        document.getElementById('med-filter-col').onchange = (e) => { uiState.mediaCollection = e.target.value; renderCurrentView(); };
+        document.getElementById('med-filter-fav').onclick = () => { uiState.mediaFavoritesOnly = !uiState.mediaFavoritesOnly; renderCurrentView(); };
+        document.getElementById('med-filter-q').oninput = (e) => { uiState.mediaQuery = e.target.value; renderCurrentView(); };
+
+        document.querySelectorAll('[data-star-media]').forEach(btn => {
+          btn.onclick = () => {
+            const s = App.loadState();
+            const m = s.mediaLibrary.find(x => x.id === btn.getAttribute('data-star-media'));
+            if (m) m.favorite = !m.favorite;
+            App.saveState(s);
+            renderCurrentView();
+          };
+        });
+
+        document.querySelectorAll('[data-use-media]').forEach(btn => {
+          btn.onclick = () => {
+            draft.selectedMediaId = btn.getAttribute('data-use-media');
+            currentTab = 'compose';
+            renderTabs();
+            renderCurrentView();
+          };
+        });
+
+        document.querySelectorAll('[data-del-media]').forEach(btn => {
+          btn.onclick = () => {
+            const s = App.loadState();
+            s.mediaLibrary = s.mediaLibrary.filter(x => x.id !== btn.getAttribute('data-del-media'));
+            App.saveState(s);
+            renderCurrentView();
+          };
+        });
+      }
+
+      function renderAutoComment(root, state) {
+        root.innerHTML = `
+          <div class="card">
+            <h2 style="margin-top:0;">Auto-Comment Defaults</h2>
+            <p class="muted">Configure follow-up comment behavior applied by default in Compose.</p>
+            <div class="form-stack" style="max-width:520px;">
+              <label class="check-row"><input type="checkbox" id="ac-enabled" ${state.autoCommentDefaults.enabled ? 'checked' : ''} /><span>Enable Auto-Comment by default</span></label>
+              <div class="field-group">
+                <label>Delay (minutes)</label>
+                <input type="number" id="ac-delay" min="1" max="120" value="${state.autoCommentDefaults.delayMinutes}" />
+              </div>
+              <div class="field-group">
+                <label>Default Comment Template</label>
+                <textarea id="ac-tpl" rows="3">${App.escapeHtml(state.autoCommentDefaults.template)}</textarea>
+              </div>
+              <div><button type="button" class="btn-primary" id="ac-save">Save Auto-Comment Defaults</button></div>
+            </div>
+          </div>
+        `;
+        document.getElementById('ac-save').onclick = () => {
+          const s = App.loadState();
+          s.autoCommentDefaults.enabled = document.getElementById('ac-enabled').checked;
+          s.autoCommentDefaults.delayMinutes = parseInt(document.getElementById('ac-delay').value, 10) || 10;
+          s.autoCommentDefaults.template = document.getElementById('ac-tpl').value.trim();
+          App.saveState(s);
+          App.addAudit('Auto-Comment Updated', 'Updated default auto-comment settings', 'Pause/Rule');
+          renderCurrentView();
+        };
+      }
+
+      function renderIdeas(root, state) {
+        const list = (state.ideas || []).filter(i => uiState.showArchivedIdeas ? true : i.status !== 'Skipped');
+        const rows = list.map(idea => `
+          <div class="card" style="margin-bottom:12px;">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
+              <div>
+                <strong>${App.escapeHtml(idea.title)}</strong>
+                ${idea.status === 'Skipped' ? '<span class="status-badge status-skipped" style="margin-left:8px;">Skipped / Archived</span>' : ''}
+                <p class="muted" style="margin:6px 0 0;">${App.escapeHtml(idea.notes)}</p>
+              </div>
+              <div style="display:flex;gap:8px;">
+                <button type="button" class="btn-primary btn-sm" data-idea-compose="${idea.id}">Send to Compose</button>
+                ${idea.status !== 'Skipped' ? `<button type="button" class="btn-secondary btn-sm" data-idea-skip="${idea.id}">Skip / Archive</button>` : ''}
+              </div>
+            </div>
+          </div>
+        `).join('');
+
+        root.innerHTML = `
+          <div class="card" style="margin-bottom:16px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+              <h2 style="margin:0;">Editorial Ideas</h2>
+              <button type="button" class="pill-btn ${uiState.showArchivedIdeas ? 'active' : ''}" id="btn-toggle-archived">Show Skipped / Archived</button>
+            </div>
+            <div class="form-stack" style="margin-top:12px;">
+              <input type="text" id="idea-title" placeholder="Idea headline..." />
+              <textarea id="idea-notes" rows="2" placeholder="Angle or notes..."></textarea>
+              <div><button type="button" class="btn-secondary" id="btn-add-idea">Save Idea</button></div>
+            </div>
+          </div>
+          ${rows || '<p class="muted">No active ideas.</p>'}
+        `;
+
+        document.getElementById('btn-toggle-archived').onclick = () => { uiState.showArchivedIdeas = !uiState.showArchivedIdeas; renderCurrentView(); };
+        document.getElementById('btn-add-idea').onclick = () => {
+          const title = document.getElementById('idea-title').value.trim();
+          const notes = document.getElementById('idea-notes').value.trim();
+          if (!title) return;
+          const s = App.loadState();
+          s.ideas.unshift({ id: App.uid('idea'), title, notes, tags: [], status: 'Active', createdAt: new Date().toISOString() });
+          App.saveState(s);
+          App.addAudit('Idea Added', title, 'Draft');
+          renderCurrentView();
+        };
+
+        document.querySelectorAll('[data-idea-compose]').forEach(btn => {
+          btn.onclick = () => {
+            const idea = (state.ideas || []).find(i => i.id === btn.getAttribute('data-idea-compose'));
+            if (!idea) return;
+            draft.baseText = idea.title + (idea.notes ? '\n\n' + idea.notes : '');
+            currentTab = 'compose';
+            renderTabs();
+            renderCurrentView();
+          };
+        });
+
+        document.querySelectorAll('[data-idea-skip]').forEach(btn => {
+          btn.onclick = () => {
+            const s = App.loadState();
+            const idea = s.ideas.find(i => i.id === btn.getAttribute('data-idea-skip'));
+            if (idea) idea.status = 'Skipped';
+            App.saveState(s);
+            App.addAudit('Idea Skipped / Archived', idea ? idea.title : '', 'Skip');
+            renderCurrentView();
+          };
+        });
+      }
+
+      function renderRulesAndAi(root, state) {
+        const ai = state.aiConfig;
+        const prov = ai.lastProvenance;
+
+        const platformCards = App.PLATFORMS.map(p => {
+          const acc = state.accounts[p.id];
+          const rules = acc.rules;
+          const isIg = p.id === 'ig';
+          const catButtons = App.AUTONOMY_CATEGORIES.map(cat => {
+            const active = Boolean(rules.autonomyCategories && rules.autonomyCategories[cat]);
+            return `<button type="button" class="pill-btn ${active ? 'active' : ''}" data-autonomy-cat="${p.id}:${cat}" ${!rules.autonomyEnabled ? 'disabled' : ''}>${cat}</button>`;
+          }).join('');
+
+          return `
+            <div class="rule-card">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <strong>${App.escapeHtml(p.name)}</strong>
+                <span class="status-badge ${acc.connected ? (acc.paused ? 'status-timeout' : 'status-published') : 'status-skipped'}">
+                  ${acc.connected ? (acc.paused ? 'Paused' : 'Active') : 'Disconnected'}
+                </span>
+              </div>
+
+              <div class="grid-2" style="gap:8px;">
+                <div class="field-group">
+                  <label>Cadence</label>
+                  <select data-rule-cadence="${p.id}">
+                    ${['Daily', '2x / day', '3x / week', 'Weekdays'].map(c => `<option value="${c}" ${rules.cadence === c ? 'selected' : ''}>${c}</option>`).join('')}
+                  </select>
+                </div>
+                <div class="field-group">
+                  <label>Posting Window</label>
+                  <div style="display:flex;gap:4px;">
+                    <input type="time" data-rule-start="${p.id}" value="${App.escapeHtml(rules.windowStart)}" />
+                    <input type="time" data-rule-end="${p.id}" value="${App.escapeHtml(rules.windowEnd)}" />
+                  </div>
+                </div>
+              </div>
+
+              <label class="check-row">
+                <input type="checkbox" data-rule-pause="${p.id}" ${acc.paused ? 'checked' : ''} />
+                <span>Pause platform without disconnecting</span>
+              </label>
+
+              <label class="check-row">
+                <input type="checkbox" data-rule-textonly="${p.id}" ${acc.textOnlyCapable ? 'checked' : ''} ${isIg ? 'disabled' : ''} />
+                <span>Text-only capable ${isIg ? '(Blocked: original media required)' : ''}</span>
+              </label>
+
+              <div style="border-top:1px solid var(--border);padding-top:10px;">
+                <label class="check-row">
+                  <input type="checkbox" data-rule-autonomy="${p.id}" ${rules.autonomyEnabled ? 'checked' : ''} />
+                  <span><strong>Later Limited Autonomy (Opt-In)</strong></span>
+                </label>
+                ${isIg ? '<div class="muted" style="font-size:11.5px;margin-top:4px;">Instagram autonomous posting is blocked unless Authentic Original media is attached.</div>' : ''}
+                <div class="category-toggles" style="margin-top:8px;">${catButtons}</div>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        root.innerHTML = `
+          <div class="card" style="margin-bottom:16px;">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;">
+              <div>
+                <h2 style="margin:0;">AI Provider &amp; Usage (Low-Cost Text-Only)</h2>
+                <p class="muted" style="margin:4px 0 0;">Gemini is primary. Text-only mode is locked ON (no synthetic images).</p>
+              </div>
+              <span class="authentic-badge">Text-Only Mode: Locked ON</span>
+            </div>
+
+            <div class="grid-2" style="gap:12px;margin-top:14px;">
+              <div class="field-group">
+                <label>Primary Provider</label>
+                <input type="text" value="${App.escapeHtml(ai.primaryProvider + ' (' + ai.primaryModel + ')')}" disabled />
+              </div>
+              <div class="field-group">
+                <label>Configurable Fallback Provider</label>
+                <select id="ai-fallback-select">
+                  <option value="OpenAI|gpt-4o-mini" ${ai.fallbackProvider === 'OpenAI' ? 'selected' : ''}>OpenAI (gpt-4o-mini)</option>
+                  <option value="Anthropic|claude-3-5-haiku" ${ai.fallbackProvider === 'Anthropic' ? 'selected' : ''}>Anthropic (claude-3-5-haiku)</option>
+                  <option value="Deterministic Local|local-template-v1" ${ai.fallbackProvider === 'Deterministic Local' ? 'selected' : ''}>Deterministic Local (Zero-cost)</option>
+                </select>
+              </div>
+            </div>
+
+            <label class="check-row" style="margin-top:10px;">
+              <input type="checkbox" id="ai-sim-fallback" ${ai.simulateFallback ? 'checked' : ''} />
+              <span>Simulate primary Gemini rate-limit to test fallback provenance</span>
+            </label>
+
+            <div class="usage-stats">
+              <div class="usage-stat"><div class="muted" style="font-size:11.5px;">AI Requests</div><strong style="font-size:1.25rem;">${ai.requests}</strong></div>
+              <div class="usage-stat"><div class="muted" style="font-size:11.5px;">Estimated Tokens</div><strong style="font-size:1.25rem;">${ai.tokens}</strong></div>
+              <div class="usage-stat"><div class="muted" style="font-size:11.5px;">Last Provider</div><strong>${prov ? App.escapeHtml(prov.provider + ' / ' + prov.model) : 'None yet'}</strong></div>
+              <div class="usage-stat"><div class="muted" style="font-size:11.5px;">Fallback Reason</div><strong>${prov && prov.fallbackReason ? App.escapeHtml(prov.fallbackReason) : 'None'}</strong></div>
+            </div>
+          </div>
+
+          <h2 style="margin:0 0 12px;">Per-Platform Rules &amp; Limited Autonomy</h2>
+          <div class="rules-grid">${platformCards}</div>
+        `;
+
+        document.getElementById('ai-fallback-select').onchange = (e) => {
+          const [fp, fm] = e.target.value.split('|');
+          const s = App.loadState();
+          s.aiConfig.fallbackProvider = fp;
+          s.aiConfig.fallbackModel = fm;
+          App.saveState(s);
+          App.addAudit('AI Fallback Configured', 'Fallback set to ' + fp + ' (' + fm + ')', 'AI');
+          renderCurrentView();
+        };
+
+        document.getElementById('ai-sim-fallback').onchange = (e) => {
+          const s = App.loadState();
+          s.aiConfig.simulateFallback = e.target.checked;
+          App.saveState(s);
+          renderCurrentView();
+        };
+
+        document.querySelectorAll('[data-rule-cadence]').forEach(el => {
+          el.onchange = () => {
+            const pid = el.getAttribute('data-rule-cadence');
+            const s = App.loadState();
+            s.accounts[pid].rules.cadence = el.value;
+            App.saveState(s);
+            App.addAudit('Rule Updated', pid + ' cadence set to ' + el.value, 'Pause/Rule');
+          };
+        });
+
+        document.querySelectorAll('[data-rule-start]').forEach(el => {
+          el.onchange = () => {
+            const pid = el.getAttribute('data-rule-start');
+            const s = App.loadState();
+            s.accounts[pid].rules.windowStart = el.value;
+            App.saveState(s);
+          };
+        });
+
+        document.querySelectorAll('[data-rule-end]').forEach(el => {
+          el.onchange = () => {
+            const pid = el.getAttribute('data-rule-end');
+            const s = App.loadState();
+            s.accounts[pid].rules.windowEnd = el.value;
+            App.saveState(s);
+          };
+        });
+
+        document.querySelectorAll('[data-rule-pause]').forEach(el => {
+          el.onchange = () => {
+            const pid = el.getAttribute('data-rule-pause');
+            const s = App.loadState();
+            s.accounts[pid].paused = el.checked;
+            App.saveState(s);
+            App.addAudit('Platform Pause Toggled', pid + (el.checked ? ' paused' : ' resumed'), 'Pause/Rule');
+            App.addNotification(pid.toUpperCase() + (el.checked ? ' Paused' : ' Resumed'), pid.toUpperCase() + ' was ' + (el.checked ? 'paused without disconnecting.' : 'resumed.'), el.checked ? 'warn' : 'info');
+            App.renderTopbar();
+            renderCurrentView();
+          };
+        });
+
+        document.querySelectorAll('[data-rule-textonly]').forEach(el => {
+          el.onchange = () => {
+            const pid = el.getAttribute('data-rule-textonly');
+            if (pid === 'ig') return;
+            const s = App.loadState();
+            s.accounts[pid].textOnlyCapable = el.checked;
+            App.saveState(s);
+            App.addAudit('Capability Updated', pid + ' text-only capability: ' + el.checked, 'Pause/Rule');
+            renderCurrentView();
+          };
+        });
+
+        document.querySelectorAll('[data-rule-autonomy]').forEach(el => {
+          el.onchange = () => {
+            const pid = el.getAttribute('data-rule-autonomy');
+            const s = App.loadState();
+            s.accounts[pid].rules.autonomyEnabled = el.checked;
+            App.saveState(s);
+            App.addAudit('Autonomy Opt-In Changed', pid + ' limited autonomy: ' + (el.checked ? 'ON' : 'OFF'), 'Pause/Rule');
+            renderCurrentView();
+          };
+        });
+
+        document.querySelectorAll('[data-autonomy-cat]').forEach(btn => {
+          btn.onclick = () => {
+            const [pid, cat] = btn.getAttribute('data-autonomy-cat').split(':');
+            const s = App.loadState();
+            const cur = Boolean(s.accounts[pid].rules.autonomyCategories[cat]);
+            s.accounts[pid].rules.autonomyCategories[cat] = !cur;
+            App.saveState(s);
+            App.addAudit('Autonomy Category Updated', pid + ' ' + cat + ': ' + (!cur ? 'enabled' : 'disabled'), 'Pause/Rule');
+            renderCurrentView();
+          };
+        });
+      }
+
+      function renderAudit(root, state) {
+        const categories = ['All', 'Draft', 'AI', 'Approval', 'Schedule', 'Duplicate', 'Delivery', 'Failure', 'Status Check', 'Skip', 'Pause/Rule'];
+        const logs = (state.audit || []).filter(a => uiState.auditFilter === 'All' || a.category === uiState.auditFilter);
+
+        const filterPills = categories.map(c => `
+          <button type="button" class="pill-btn ${uiState.auditFilter === c ? 'active' : ''}" data-audit-cat="${c}">${c}</button>
+        `).join('');
+
+        const rows = logs.map(a => `
+          <div class="preflight-row">
+            <div>
+              <strong>${App.escapeHtml(a.action)}</strong>
+              <span class="status-badge status-scheduled" style="margin-left:6px;">${App.escapeHtml(a.category || 'General')}</span>
+              <div class="muted" style="font-size:12px;margin-top:2px;">${App.escapeHtml(a.detail)}</div>
+            </div>
+            <span class="mono" style="font-size:11px;color:var(--text-secondary);white-space:nowrap;">${new Date(a.timestamp).toLocaleString()}</span>
+          </div>
+        `).join('');
+
+        root.innerHTML = `
+          <div class="card">
+            <h2 style="margin-top:0;">Complete Audit History</h2>
+            <p class="muted">Immutable-style trail of drafting, AI provenance, approvals, duplicate blocks, deliveries, status checks, skips, and pauses.</p>
+            <div class="filter-bar">${filterPills}</div>
+            <div class="preflight-list">${rows || '<p class="muted">No audit events for this filter.</p>'}</div>
+          </div>
+        `;
+
+        document.querySelectorAll('[data-audit-cat]').forEach(btn => {
+          btn.onclick = () => {
+            uiState.auditFilter = btn.getAttribute('data-audit-cat');
+            renderCurrentView();
+          };
+        });
+      }
+
+      function renderCurrentView() {
+        const root = document.getElementById('workspace-view');
+        const state = App.loadState();
+        if (currentTab === 'compose') renderCompose(root, state);
+        else if (currentTab === 'queue') renderQueue(root, state);
+        else if (currentTab === 'media') renderMedia(root, state);
+        else if (currentTab === 'autocomment') renderAutoComment(root, state);
+        else if (currentTab === 'ideas') renderIdeas(root, state);
+        else if (currentTab === 'rules') renderRulesAndAi(root, state);
+        else if (currentTab === 'audit') renderAudit(root, state);
+      }
+
+      window.addEventListener('app:state-updated', renderCurrentView);
+      App.renderTopbar('workspace');
+      renderTabs();
+      renderCurrentView();
     })();
   </script>
 </body>
