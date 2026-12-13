@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const TARGET_BRANCH = 'mandeepupadhyaya-social-os-project-foundation';
+const DEPLOY_BRANCH_GUARD =
+  "if: github.ref == 'refs/heads/docs/reader-feedback-and-agent-prompts' || github.ref == 'refs/heads/main'";
 const REPO_ROOT = process.cwd();
 
 function wireInvestorPagesWorkflow() {
@@ -96,6 +98,43 @@ function wireInvestorPagesWorkflow() {
         );
         content = lines.join(eol);
         changes.push('pages-demo/personal-os.html copy');
+      }
+    }
+  }
+
+  // 3. Guard deploy: job so github-pages environment policy only deploys permitted branches
+  {
+    const lines = content.split(/\r?\n/);
+    const eol = content.includes('\r\n') ? '\r\n' : '\n';
+    const deployIdx = lines.findIndex((l) => /^([ \t]+)deploy:[ \t]*(?:#.*)?$/.test(l));
+    if (deployIdx !== -1) {
+      const deployIndent = (lines[deployIdx].match(/^([ \t]+)/) || ['', '  '])[1];
+      let childIndent = null;
+      let hasIfGuard = false;
+
+      for (let i = deployIdx + 1; i < lines.length; i++) {
+        const line = lines[i];
+        if (line.trim() === '' || line.trim().startsWith('#')) {
+          continue;
+        }
+        const curIndent = (line.match(/^([ \t]*)/) || ['', ''])[1];
+        if (curIndent.length <= deployIndent.length) {
+          break;
+        }
+        if (childIndent === null) {
+          childIndent = curIndent;
+        }
+        if (curIndent.length === childIndent.length && /^[ \t]+if:[ \t]*/.test(line)) {
+          hasIfGuard = true;
+          break;
+        }
+      }
+
+      if (!hasIfGuard) {
+        const indent = childIndent ?? `${deployIndent}  `;
+        lines.splice(deployIdx + 1, 0, `${indent}${DEPLOY_BRANCH_GUARD}`);
+        content = lines.join(eol);
+        changes.push('deploy branch guard');
       }
     }
   }

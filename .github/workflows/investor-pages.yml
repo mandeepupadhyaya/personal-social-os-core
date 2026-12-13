@@ -33,6 +33,7 @@ jobs:
           path: dist/investor-pages
 
   deploy:
+    if: github.ref == 'refs/heads/docs/reader-feedback-and-agent-prompts' || github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 10

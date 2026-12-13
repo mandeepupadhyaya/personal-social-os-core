@@ -1,4 +1,6 @@
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
@@ -290,6 +292,66 @@ describe('Personal Social OS OpenAPI 3.1.0 contract validation', () => {
     const html = fs.readFileSync(demoHtmlPath, 'utf8');
     expect(html).toContain('37 Operations');
     expect(html).toContain('29 OpenAPI 3.1.0 paths');
+  });
+
+  it('validates apply_ci_and_pages_wiring.mjs syntax and idempotent deploy branch guard on investor-pages.yml', () => {
+    const wiringScript = path.join(repoRoot, 'patches', 'apply_ci_and_pages_wiring.mjs');
+    expect(fs.existsSync(wiringScript)).toBe(true);
+
+    const scriptSource = fs.readFileSync(wiringScript, 'utf8');
+    const expectedGuard =
+      "if: github.ref == 'refs/heads/docs/reader-feedback-and-agent-prompts' || github.ref == 'refs/heads/main'";
+    expect(scriptSource).toContain(expectedGuard);
+
+    const bunRuntime = (globalThis as Record<string, unknown>).Bun as
+      | { Transpiler?: new (opts: { loader: string }) => { transformSync(code: string): string } }
+      | undefined;
+    if (bunRuntime?.Transpiler) {
+      const transpiler = new bunRuntime.Transpiler({ loader: 'js' });
+      expect(() => transpiler.transformSync(scriptSource)).not.toThrow();
+    }
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'personal-os-pages-wiring-'));
+    try {
+      const wfDir = path.join(tmpDir, '.github', 'workflows');
+      fs.mkdirSync(wfDir, { recursive: true });
+      const wfPath = path.join(wfDir, 'investor-pages.yml');
+      fs.writeFileSync(
+        wfPath,
+        [
+          'name: Investor Pages',
+          'on:',
+          '  push:',
+          '    branches:',
+          '      - docs/reader-feedback-and-agent-prompts',
+          'jobs:',
+          '  build:',
+          '    runs-on: ubuntu-latest',
+          '    steps:',
+          '      - run: cp pages-demo/index.html pages-demo/styles.css dist/investor-pages/',
+          '  deploy:',
+          '    needs: build',
+          '    runs-on: ubuntu-latest',
+          '    environment:',
+          '      name: github-pages',
+          ''
+        ].join('\n'),
+        'utf8'
+      );
+
+      execFileSync(process.execPath, [wiringScript], { cwd: tmpDir, encoding: 'utf8' });
+      const firstPass = fs.readFileSync(wfPath, 'utf8');
+      expect(firstPass).toContain('mandeepupadhyaya-social-os-project-foundation');
+      expect(firstPass).toContain('pages-demo/personal-os.html');
+      expect(firstPass).toContain(`  deploy:\n    ${expectedGuard}\n    needs: build`);
+
+      const secondOut = execFileSync(process.execPath, [wiringScript], { cwd: tmpDir, encoding: 'utf8' });
+      const secondPass = fs.readFileSync(wfPath, 'utf8');
+      expect(secondPass).toBe(firstPass);
+      expect(secondOut).toContain('[already applied]');
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 
   it('transpiles api-contract TypeScript schema declarations cleanly and enforces 1:1 PersonalOSPaths parity with OpenAPI 3.1.0 (37 ops / 29 paths)', () => {
