@@ -3,868 +3,325 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Workspace — Social Media Agent</title>
+  <title>Workspace – Social Media Agent</title>
   <script>
     (function () {
       try {
         var raw = localStorage.getItem('social_media_agent_v2');
         var s = raw ? JSON.parse(raw) : null;
         if (s && s.theme === 'dark') document.documentElement.dataset.theme = 'dark';
-        var hasConn = s && s.accounts && Object.keys(s.accounts).some(function (k) { return s.accounts[k] && s.accounts[k].connected; });
-        if (!s || s.sessionActive !== true) window.location.replace('index.html');
+        if (!s || s.sessionActive !== true) { window.location.replace('index.html'); return; }
       } catch (e) { window.location.replace('index.html'); }
     })();
+  </s<script>
+  (function () {
+    const A = window.App;
+    let currentView = 'write', scheduleTab = 'upcoming', libraryTab = 'media', libraryFilter = 'All';
+    let expandedPostId = null, preflightOpen = false, activePopover = null, previewTab = 'li', threadOpen = false;
+    const esc = (s) => A.escapeHtml(String(s == null ? '' : s));
+    const initials = (n) => (n || 'U').trim().split(/\s+/).slice(0, 2).map(w => w[0].toUpperCase()).join('') || 'U';
+    const words = (t) => (t || '').trim() ? (t || '').trim().split(/\s+/).length : 0;
+    const fmtDate = (iso) => { if (!iso) return 'Unscheduled'; const d = new Date(iso); return isNaN(d) ? iso : d.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); };
+    const presetTime = (kind) => {
+      const d = new Date();
+      if (kind === 'today') { d.setHours(19, 0, 0, 0); if (d < new Date()) d.setDate(d.getDate() + 1); }
+      else { d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); }
+      return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    };
+    function ensureDraft(st) {
+      if (!st.draft) st.draft = {};
+      const d = st.draft;
+      if (!d.category) d.category = 'Update';
+      if (d.title == null) d.title = '';
+      if (d.body == null) d.body = '';
+      if (!d.destinations) d.destinations = {};
+      A.PLATFORMS.forEach(p => { if (!d.destinations[p.id]) d.destinations[p.id] = { text: '', comment: '', skipped: false }; });
+      if (!d.scheduledAt) { d.scheduledAt = presetTime('today'); d.schedulePreset = 'today'; }
+      return d;
+    }
+    function renderTop() {
+      const sw = (v) => { currentView = v; activePopover = null; render(); };
+      A.renderTopbar('topbar-root', { activeView: currentView, onSwitchView: sw, onViewChange: sw, onRefresh: render });
+    }
+    function adaptForPlatform(pl, title, body, cat) {
+      const base = [title, body].filter(Boolean).join('\n\n').trim();
+      if (!base) return '';
+      if (pl === 'x') return (title ? title + ' — ' : '') + body.slice(0, 220) + (body.length > 220 ? '…' : '');
+      if (pl === 'th') return (title ? title + '\n' : '') + body.slice(0, 460);
+      if (pl === 'ig') return base + '\n\n#' + cat.toLowerCase() + ' #buildinpublic';
+      return base;
+    }
+    function getPreflight(st, d) {
+      const active = A.PLATFORMS.filter(p => !d.destinations[p.id].skipped && st.accounts[p.id] && st.accounts[p.id].connected);
+      const hasBody = (d.title + d.body).trim().length > 0;
+      const withinLim = active.every(p => (d.destinations[p.id].text || d.body || '').length <= A.PLATFORM_LIMITS[p.id]);
+      return [
+        { label: 'Connected destination', ok: active.length > 0 },
+        { label: 'Post content ready', ok: hasBody },
+        { label: 'Within character limits', ok: withinLim },
+        { label: 'Schedule time set', ok: !!d.scheduledAt },
+        { label: 'Approval checked', ok: !!d.approved }
+      ];
+    }
+    function render() {
+      const root = document.getElementById('workspace-root');
+      try {
+        const st = A.loadState();
+        ensureDraft(st);
+        renderTop();
+        if (currentView === 'write') renderWrite(root, st);
+        else if (currentView === 'schedule') renderSchedule(root, st);
+        else renderLibrary(root, st);
+      } catch (err) {
+        root.innerHTML = '<div class="view-container"><div class="card" style="padding:24px"><h3>Workspace render error</h3><p class="muted">' + esc(err && err.message ? err.message : err) + '</p><button class="btn btn-sm" onclick="location.reload()">Reload</button></div></div>';
+        console.error(err);
+      }
+    }
+        function renderWrite(root, st) {
+      const d = st.draft, conn = A.connectedCount(st), pl = previewTab, meta = A.PLATFORM_META[pl] || A.PLATFORMS[0];
+      const acc = (st.accounts && st.accounts[pl]) || {}, dest = d.destinations[pl] || {};
+      const cap = dest.text || adaptForPlatform(pl, d.title, d.body, d.category);
+      const lim = A.PLATFORM_LIMITS[pl] || 3000, pct = Math.min(100, Math.round((cap.length / lim) * 100));
+      const barCls = cap.length > lim ? 'over' : (pct >= 85 ? 'near' : '');
+      const checks = getPreflight(st, d), passCount = checks.filter(c => c.ok).length;
+      const media = (st.library && st.library.media || []).find(m => m.id === d.mediaId);
+      const spark = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg>';
+      const mediaPop = activePopover === 'media' ? '<div class="popover-menu">' + ((st.library && st.library.media || []).map(m => '<button class="popover-item" data-pick-media="' + esc(m.id) + '">' + esc(m.title) + '</button>').join('') || '<div class="muted" style="padding:8px">No media yet</div>') + '</div>' : '';
+      const tplPop = activePopover === 'tpl' ? '<div class="popover-menu">' + ((st.library && st.library.templates || []).map(t => '<button class="popover-item" data-pick-tpl="' + esc(t.id) + '">' + esc(t.name) + '</button>').join('') || '<div class="muted" style="padding:8px">No templates yet</div>') + '</div>' : '';
+      root.innerHTML = '<div class="view-container write-studio-wrap">'
+        + '<div class="workspace-status-line"><span class="status-pill-inline"><span class="status-dot-live' + (conn ? '' : ' off') + '"></span>' + conn + ' of ' + A.PLATFORMS.length + ' channels connected</span><button class="status-link" id="open-accts-btn">Manage channels →</button></div>'
+        + '<div class="write-grid">'
+        + '<section class="card composer-card">'
+        + '<div class="pill-row">' + A.AUTONOMY_CATEGORIES.map(c => '<button class="pill-tab' + (d.category === c ? ' active' : '') + '" data-cat="' + esc(c) + '">' + esc(c) + '</button>').join('') + '</div>'
+        + '<input id="post-title" class="composer-title" placeholder="Headline or core idea…" value="' + esc(d.title) + '">'
+        + '<textarea id="post-body" class="composer-body" style="resize:none" placeholder="Write your raw update, story, or link notes…">' + esc(d.body) + '</textarea>'
+        + (media ? '<div class="attached-chip">Attached: ' + esc(media.title) + ' <button class="btn-xs" id="clear-media-btn">×</button></div>' : '')
+        + '<div class="composer-toolbar">'
+        + '<div class="toolbar-left" style="position:relative">'
+        + '<button class="btn btn-ghost-icon" id="pop-media-btn">Media</button>' + mediaPop
+        + '<button class="btn btn-ghost-icon" id="pop-tpl-btn">Template</button>' + tplPop
+        + '<span class="muted" style="font-size:12px">' + words(d.body) + ' words</span></div>'
+        + '<div class="toolbar-right"><button class="btn btn-ai-adapt" id="ai-adapt-btn">' + spark + ' Adapt with AI</button><button class="btn btn-sm" id="save-idea-btn">Save to Ideas</button></div>'
+        + '</div></section>'
+        + '<section class="card preview-card"><div class="preview-social-card">'
+        + '<div class="platform-tabs">' + A.PLATFORMS.map(p => '<button class="platform-tab' + (p.id === pl ? ' active' : '') + (d.destinations[p.id].skipped ? ' skipped' : '') + '" data-pl="' + p.id + '">' + p.code + '</button>').join('')
+        + '<label class="toggle-row-pill" style="margin-left:auto"><span style="font-size:12px">Skip for this post</span><span class="switch switch-sm"><input type="checkbox" id="skip-pl-chk"' + (dest.skipped ? ' checked' : '') + '><span class="switch-slider"></span></span></label></div>'
+        + '<div class="preview-social-header"><div class="preview-author"><div class="preview-avatar">' + esc(initials(acc.displayName || meta.name)) + '</div><div class="preview-author-meta"><div class="preview-author-name">' + esc(acc.displayName || meta.name) + '</div>'
+        + (acc.connected ? '<div class="preview-author-handle">' + esc(acc.handle || '@' + pl) + '</div>' : '<button class="preview-connect-cta" id="connect-pl-btn">Not connected · Connect →</button>')
+        + '</div></div></div>'
+        + '<textarea id="dest-caption" class="dest-textarea-seamless" style="resize:none"' + (dest.skipped ? ' disabled' : '') + ' placeholder="Platform-adapted caption…">' + esc(cap) + '</textarea>'
+        + '<div class="char-progress-wrap"><div class="char-progress-track"><div class="char-progress-fill ' + barCls + '" style="width:' + pct + '%"></div></div><span class="muted" style="font-size:11px">' + cap.length + ' / ' + lim + '</span></div>'
+        + '<div class="thread-section"><button class="btn-xs" id="toggle-thread-btn">' + (threadOpen || dest.comment ? '− Auto-comment' : '+ Auto-comment') + '</button>'
+        + (threadOpen || dest.comment ? '<div class="thread-connector"><textarea id="dest-comment" class="thread-comment-box" style="resize:none" placeholder="Optional follow-up reply or link comment…">' + esc(dest.comment || '') + '</textarea></div>' : '') + '</div>'
+        + '<div class="preflight-wrap"><button class="preflight-pill" id="preflight-btn">Preflight ' + passCount + '/5</button>'
+        + (preflightOpen ? '<ul class="preflight-list">' + checks.map(c => '<li class="' + (c.ok ? 'ok' : 'warn') + '">' + (c.ok ? '✓ ' : '• ') + esc(c.label) + '</li>').join('') + '</ul>' : '') + '</div>'
+        + '<div class="quick-schedule-pills">'
+        + '<button class="quick-pill' + (d.schedulePreset === 'today' ? ' active' : '') + '" data-preset="today">Today 7 PM</button>'
+        + '<button class="quick-pill' + (d.schedulePreset === 'tomorrow' ? ' active' : '') + '" data-preset="tomorrow">Tomorrow 9 AM</button>'
+        + '<button class="quick-pill' + (d.schedulePreset === 'custom' ? ' active' : '') + '" data-preset="custom">Custom</button>'
+        + '<input type="datetime-local" id="sched-dt" class="input-sm" value="' + esc(d.scheduledAt) + '"></div>'
+        + '<div class="schedule-footer">'
+        + '<label class="toggle-row-pill"><span>Dry-Run</span><span class="switch switch-sm"><input type="checkbox" id="dry-run-chk"' + (d.dryRun ? ' checked' : '') + '><span class="switch-slider"></span></span></label>'
+        + '<label class="toggle-row-pill"><span>Approve</span><span class="switch switch-sm"><input type="checkbox" id="approve-chk"' + (d.approved ? ' checked' : '') + '><span class="switch-slider"></span></span></label>'
+        + '<button class="btn btn-primary" id="approve-sched-btn">Approve &amp; Schedule →</button>'
+        + '</div></div></section></div></div>';
+      const saveDraft = () => A.saveState(st);
+      root.querySelector('#open-accts-btn').onclick = () => A.openAccountsModal();
+      root.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { d.category = b.dataset.cat; saveDraft(); render(); });
+      root.querySelector('#post-title').oninput = (e) => { d.title = e.target.value; saveDraft(); };
+      root.querySelector('#post-body').oninput = (e) => { d.body = e.target.value; saveDraft(); };
+      root.querySelector('#pop-media-btn').onclick = () => { activePopover = activePopover === 'media' ? null : 'media'; render(); };
+      root.querySelector('#pop-tpl-btn').onclick = () => { activePopover = activePopover === 'tpl' ? null : 'tpl'; render(); };
+      root.querySelectorAll('[data-pick-media]').forEach(b => b.onclick = () => { d.mediaId = b.dataset.pickMedia; activePopover = null; saveDraft(); render(); });
+      root.querySelectorAll('[data-pick-tpl]').forEach(b => b.onclick = () => {
+        const t = (st.library && st.library.templates || []).find(x => x.id === b.dataset.pickTpl);
+        if (t) d.body = (d.body ? d.body + '\n\n' : '') + (t.body || t.content || '') + (t.hashtags ? '\n' + t.hashtags : '');
+        activePopover = null; saveDraft(); render();
+      });
+      const clr = root.querySelector('#clear-media-btn'); if (clr) clr.onclick = () => { d.mediaId = null; saveDraft(); render(); };
+      root.querySelector('#ai-adapt-btn').onclick = () => {
+        A.PLATFORMS.forEach(p => { d.destinations[p.id].text = adaptForPlatform(p.id, d.title, d.body, d.category); });
+        saveDraft(); A.showToast('Adapted captions for all platforms'); render();
+      };
+      root.querySelector('#save-idea-btn').onclick = () => {
+        if (!(d.title + d.body).trim()) return A.showToast('Write a title or note first');
+        st.ideas = st.ideas || [];
+        st.ideas.unshift({ id: A.uid('idea'), title: d.title || 'Untitled idea', body: d.body, category: d.category, createdAt: new Date().toISOString() });
+        saveDraft(); A.showToast('Saved to Ideas');
+      };
+      root.querySelectorAll('[data-pl]').forEach(b => b.onclick = () => { previewTab = b.dataset.pl; render(); });
+      root.querySelector('#skip-pl-chk').onchange = (e) => { dest.skipped = e.target.checked; saveDraft(); render(); };
+      const cbtn = root.querySelector('#connect-pl-btn'); if (cbtn) cbtn.onclick = () => A.openSetupModal(pl, render);
+      root.querySelector('#dest-caption').oninput = (e) => { dest.text = e.target.value; saveDraft(); };
+      root.querySelector('#toggle-thread-btn').onclick = () => { threadOpen = !threadOpen; render(); };
+      const cmt = root.querySelector('#dest-comment'); if (cmt) cmt.oninput = (e) => { dest.comment = e.target.value; saveDraft(); };
+      root.querySelector('#preflight-btn').onclick = () => { preflightOpen = !preflightOpen; render(); };
+      root.querySelectorAll('[data-preset]').forEach(b => b.onclick = () => {
+        d.schedulePreset = b.dataset.preset;
+        if (d.schedulePreset !== 'custom') d.scheduledAt = presetTime(d.schedulePreset);
+        saveDraft(); render();
+      });
+      root.querySelector('#sched-dt').onchange = (e) => { d.scheduledAt = e.target.value; d.schedulePreset = 'custom'; saveDraft(); render(); };
+      root.querySelector('#dry-run-chk').onchange = (e) => { d.dryRun = e.target.checked; saveDraft(); };
+      root.querySelector('#approve-chk').onchange = (e) => { d.approved = e.target.checked; saveDraft(); };
+      root.querySelector('#approve-sched-btn').onclick = () => {
+        if (!d.approved) return A.showToast('Please toggle Approve before scheduling');
+        if (!(d.title + d.body).trim()) return A.showToast('Add post content first');
+        const targets = A.PLATFORMS.filter(p => !d.destinations[p.id].skipped).map(p => p.id);
+        const key = A.computeIdempotencyKey(d.title + '|' + d.body + '|' + d.scheduledAt + '|' + targets.join(','));
+        st.scheduled = st.scheduled || [];
+        if (st.scheduled.some(x => x.idempotencyKey === key)) return A.showToast('Duplicate post blocked (idempotency key match)');
+        const destStatuses = {};
+        targets.forEach(id => { destStatuses[id] = { status: d.dryRun ? 'dry-run' : 'scheduled', caption: d.destinations[id].text || adaptForPlatform(id, d.title, d.body, d.category), checked: false }; });
+        const post = { id: A.uid('post'), idempotencyKey: key, title: d.title || 'Untitled post', body: d.body, category: d.category, scheduledAt: d.scheduledAt, dryRun: !!d.dryRun, destinations: destStatuses, createdAt: new Date().toISOString() };
+        st.scheduled.unshift(post);
+        A.addAudit(st, 'Scheduled "' + post.title + '" for ' + targets.join(', '));
+        d.title = ''; d.body = ''; d.approved = false; d.mediaId = null;
+        A.PLATFORMS.forEach(p => { d.destinations[p.id].text = ''; d.destinations[p.id].comment = ''; });
+        saveDraft(); A.showToast(post.dryRun ? 'Dry-run scheduled' : 'Approved & scheduled'); currentView = 'schedule'; render();
+      };
+        }
+        function renderSchedule(root, st) {
+      const sched = st.scheduled || [], ideas = st.ideas || [];
+      let listHtml = '';
+      if (scheduleTab === 'upcoming') {
+        listHtml = sched.length ? sched.map(p => {
+          const open = expandedPostId === p.id, dests = p.destinations || {}, keys = Object.keys(dests);
+          const unserved = A.PLATFORMS.filter(pl => !dests[pl.id]);
+          const rows = keys.map(pid => {
+            const ds = dests[pid], meta = A.PLATFORM_META[pid] || { code: pid.toUpperCase() };
+            const act = (ds.status === 'failed' || ds.status === 'timeout')
+              ? (ds.checked ? '<button class="btn btn-xs" data-retry="' + esc(p.id) + ':' + pid + '">Safe retry</button>' : '<button class="btn btn-xs" data-check="' + esc(p.id) + ':' + pid + '">Check status first</button>')
+              : '';
+            return '<div class="dest-status-row"><span>' + esc(meta.code) + '</span><span class="status-pill status-' + esc(ds.status) + '">' + esc(ds.status) + '</span>' + act + '</div>';
+          }).join('');
+          const details = open ? '<div class="schedule-details"><div class="muted" style="font-size:12px;margin-bottom:8px">Source Post ID: <code>' + esc(p.id) + '</code></div>' + rows
+            + '<div class="row-actions" style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">'
+            + '<button class="btn btn-xs" data-sim-fail="' + esc(p.id) + '">Simulate Partial Failure</button>'
+            + (unserved.length ? '<button class="btn btn-xs" data-cross="' + esc(p.id) + '">Cross-post to unserved (' + unserved.length + ')</button>' : '')
+            + '</div></div>' : '';
+          return '<div class="card schedule-card"><div class="schedule-summary" data-toggle-post="' + esc(p.id) + '"><div><div class="schedule-title">' + esc(p.title) + '</div><div class="muted" style="font-size:12px">' + esc(fmtDate(p.scheduledAt)) + ' · ' + keys.length + ' destinations' + (p.dryRun ? ' · Dry-Run' : '') + '</div></div><span class="muted">' + (open ? '▲' : '▼') + '</span></div>' + details + '</div>';
+        }).join('') : '<div class="card empty-state"><p class="muted">No upcoming scheduled posts yet.</p></div>';
+      } else {
+        listHtml = ideas.length ? ideas.map(it => '<div class="card schedule-card"><div class="schedule-summary"><div><div class="schedule-title">' + esc(it.title) + '</div><div class="muted" style="font-size:12px">' + esc(it.category || 'Update') + '</div></div><div style="display:flex;gap:6px"><button class="btn btn-xs" data-use-idea="' + esc(it.id) + '">Load in Write →</button><button class="btn btn-xs" data-del-idea="' + esc(it.id) + '">Delete</button></div></div></div>').join('') : '<div class="card empty-state"><p class="muted">No saved ideas yet.</p></div>';
+      }
+      root.innerHTML = '<div class="view-container"><div class="view-header"><div><h2>Schedule</h2><p class="muted">Review upcoming slots, inspect per-destination status, and recover safely.</p></div>'
+        + '<div style="display:flex;gap:8px;align-items:center"><div class="segmented"><button class="seg-btn' + (scheduleTab === 'upcoming' ? ' active' : '') + '" data-stab="upcoming">Upcoming (' + sched.length + ')</button><button class="seg-btn' + (scheduleTab === 'ideas' ? ' active' : '') + '" data-stab="ideas">Ideas (' + ideas.length + ')</button></div>'
+        + '<button class="btn btn-sm" id="skip-slot-btn">Skip next slot</button></div></div><div class="schedule-list">' + listHtml + '</div></div>';
+      root.querySelectorAll('[data-stab]').forEach(b => b.onclick = () => { scheduleTab = b.dataset.stab; render(); });
+      root.querySelector('#skip-slot-btn').onclick = () => {
+        if (!sched.length) return A.showToast('No scheduled slot to skip');
+        const next = sched[0];
+        const d = new Date(next.scheduledAt || Date.now()); d.setDate(d.getDate() + 1);
+        next.scheduledAt = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+        A.addAudit(st, 'Skipped next slot for "' + next.title + '"'); A.saveState(st); A.showToast('Moved next post to ' + fmtDate(next.scheduledAt)); render();
+      };
+      root.querySelectorAll('[data-toggle-post]').forEach(el => el.onclick = () => { expandedPostId = expandedPostId === el.dataset.togglePost ? null : el.dataset.togglePost; render(); });
+      root.querySelectorAll('[data-sim-fail]').forEach(b => b.onclick = () => {
+        const p = sched.find(x => x.id === b.dataset.simFail); if (!p) return;
+        const keys = Object.keys(p.destinations || {}); if (!keys.length) return;
+        const target = keys[keys.length - 1];
+        p.destinations[target].status = 'timeout'; p.destinations[target].checked = false;
+        A.saveState(st); A.showToast('Simulated timeout on ' + target.toUpperCase()); render();
+      });
+      root.querySelectorAll('[data-check]').forEach(b => b.onclick = () => {
+        const [pid, pl] = b.dataset.check.split(':'), p = sched.find(x => x.id === pid);
+        if (p && p.destinations[pl]) { p.destinations[pl].checked = true; A.saveState(st); A.showToast('Status verified: not published on ' + pl.toUpperCase() + '. Safe to retry.'); render(); }
+      });
+      root.querySelectorAll('[data-retry]').forEach(b => b.onclick = () => {
+        const [pid, pl] = b.dataset.retry.split(':'), p = sched.find(x => x.id === pid);
+        if (p && p.destinations[pl]) { p.destinations[pl].status = p.dryRun ? 'dry-run' : 'scheduled'; p.destinations[pl].checked = false; A.saveState(st); A.showToast('Retried ' + pl.toUpperCase() + ' safely'); render(); }
+      });
+      root.querySelectorAll('[data-cross]').forEach(b => b.onclick = () => {
+        const p = sched.find(x => x.id === b.dataset.cross); if (!p) return;
+        A.PLATFORMS.forEach(pl => { if (!p.destinations[pl.id]) p.destinations[pl.id] = { status: p.dryRun ? 'dry-run' : 'scheduled', caption: adaptForPlatform(pl.id, p.title, p.body, p.category), checked: false }; });
+        A.saveState(st); A.showToast('Cross-posted to unserved channels'); render();
+      });
+      root.querySelectorAll('[data-use-idea]').forEach(b => b.onclick = () => {
+        const it = ideas.find(x => x.id === b.dataset.useIdea); if (!it) return;
+        st.draft.title = it.title; st.draft.body = it.body || ''; st.draft.category = it.category || 'Update';
+        A.saveState(st); currentView = 'write'; render();
+      });
+      root.querySelectorAll('[data-del-idea]').forEach(b => b.onclick = () => {
+        st.ideas = ideas.filter(x => x.id !== b.dataset.delIdea); A.saveState(st); render();
+      });
+        }
+        function renderLibrary(root, st) {
+      const lib = st.library || { media: [], templates: [] }, media = lib.media || [], tpls = lib.templates || [];
+      const hasSamples = media.some(A.isSampleItem) || tpls.some(A.isSampleItem);
+      const filters = ['All', 'Favorites'].concat(A.AUTONOMY_CATEGORIES);
+      const matchFilter = (item) => libraryFilter === 'All' ? true : (libraryFilter === 'Favorites' ? !!item.favorite : (item.category === libraryFilter || item.tag === libraryFilter));
+      let gridHtml = '';
+      if (libraryTab === 'media') {
+        const items = media.filter(matchFilter);
+        gridHtml = items.length ? items.map(m => '<div class="card lib-card"><div class="lib-card-head"><span class="lib-title">' + esc(m.title) + '</span>'
+          + (A.isSampleItem(m) ? '<span class="sample-badge">SAMPLE</span>' : '')
+          + '<button class="btn-xs" data-fav-m="' + esc(m.id) + '">' + (m.favorite ? '★' : '☆') + '</button></div>'
+          + '<div class="muted" style="font-size:12px">' + esc(m.category || m.type || 'Image') + (m.notes ? ' · ' + esc(m.notes) : '') + '</div>'
+          + '<div class="lib-card-actions"><button class="btn btn-xs" data-use-m="' + esc(m.id) + '">Use in Write →</button></div></div>').join('')
+          : '<div class="card empty-state"><p class="muted">No media items match this filter.</p></div>';
+      } else {
+        const items = tpls.filter(matchFilter);
+        gridHtml = items.length ? items.map(t => '<div class="card lib-card"><div class="lib-card-head"><span class="lib-title">' + esc(t.name) + '</span>'
+          + (A.isSampleItem(t) ? '<span class="sample-badge">SAMPLE</span>' : '')
+          + '<button class="btn-xs" data-fav-t="' + esc(t.id) + '">' + (t.favorite ? '★' : '☆') + '</button></div>'
+          + '<p class="muted" style="font-size:12px;margin:6px 0">' + esc((t.body || t.content || '').slice(0, 120)) + '</p>'
+          + (t.hashtags ? '<div class="muted" style="font-size:11px">' + esc(t.hashtags) + '</div>' : '')
+          + '<div class="lib-card-actions"><button class="btn btn-xs" data-use-t="' + esc(t.id) + '">Use in Write →</button></div></div>').join('')
+          : '<div class="card empty-state"><p class="muted">No templates match this filter.</p></div>';
+      }
+      root.innerHTML = '<div class="view-container"><div class="view-header"><div><h2>Library</h2><p class="muted">Save your real photos, screenshots, and reusable caption templates once—attach them in Write without re-uploading.</p></div>'
+        + '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">'
+        + '<div class="segmented"><button class="seg-btn' + (libraryTab === 'media' ? ' active' : '') + '" data-ltab="media">Original Media (' + media.length + ')</button><button class="seg-btn' + (libraryTab === 'templates' ? ' active' : '') + '" data-ltab="templates">Templates &amp; Hashtags (' + tpls.length + ')</button></div>'
+        + (hasSamples ? '<button class="btn btn-sm" id="clear-samples-btn">Clear samples</button>' : '')
+        + '<button class="btn btn-primary btn-sm" id="add-lib-btn">' + (libraryTab === 'media' ? '+ Add original media' : '+ New template') + '</button>'
+        + '</div></div>'
+        + '<div class="pill-row" style="margin-bottom:14px">' + filters.map(f => '<button class="pill-tab' + (libraryFilter === f ? ' active' : '') + '" data-lfilt="' + esc(f) + '">' + esc(f) + '</button>').join('') + '</div>'
+        + '<div class="library-grid">' + gridHtml + '</div></div>';
+      root.querySelectorAll('[data-ltab]').forEach(b => b.onclick = () => { libraryTab = b.dataset.ltab; render(); });
+      root.querySelectorAll('[data-lfilt]').forEach(b => b.onclick = () => { libraryFilter = b.dataset.lfilt; render(); });
+      const cs = root.querySelector('#clear-samples-btn');
+      if (cs) cs.onclick = () => { A.clearSampleItems(st); A.saveState(st); A.showToast('Sample items cleared'); render(); };
+      root.querySelector('#add-lib-btn').onclick = () => {
+        if (libraryTab === 'media') {
+          A.openModal('Add Original Media', '<div class="form-stack"><label>Title<input id="m-title" class="input" placeholder="e.g. Launch screenshot"></label><label>Category<select id="m-cat" class="input">' + A.AUTONOMY_CATEGORIES.map(c => '<option>' + esc(c) + '</option>').join('') + '</select></label><label>Notes<input id="m-notes" class="input" placeholder="Alt text or context"></label><button class="btn btn-primary" id="m-save">Save Media</button></div>', () => {
+            document.getElementById('m-save').onclick = () => {
+              const title = document.getElementById('m-title').value.trim(); if (!title) return;
+              st.library = st.library || { media: [], templates: [] };
+              st.library.media.unshift({ id: A.uid('med'), title, category: document.getElementById('m-cat').value, notes: document.getElementById('m-notes').value.trim(), favorite: false });
+              A.saveState(st); A.closeModal(); render();
+            };
+          });
+        } else {
+          A.openModal('New Template', '<div class="form-stack"><label>Template Name<input id="t-name" class="input" placeholder="e.g. Weekly Build Log"></label><label>Category<select id="t-cat" class="input">' + A.AUTONOMY_CATEGORIES.map(c => '<option>' + esc(c) + '</option>').join('') + '</select></label><label>Caption Body<textarea id="t-body" class="input" rows="4" placeholder="Reusable structure…"></textarea></label><label>Hashtags<input id="t-tags" class="input" placeholder="#buildinpublic"></label><button class="btn btn-primary" id="t-save">Save Template</button></div>', () => {
+            document.getElementById('t-save').onclick = () => {
+              const name = document.getElementById('t-name').value.trim(); if (!name) return;
+              st.library = st.library || { media: [], templates: [] };
+              st.library.templates.unshift({ id: A.uid('tpl'), name, category: document.getElementById('t-cat').value, body: document.getElementById('t-body').value.trim(), hashtags: document.getElementById('t-tags').value.trim(), favorite: false });
+              A.saveState(st); A.closeModal(); render();
+            };
+          });
+        }
+      };
+      root.querySelectorAll('[data-fav-m]').forEach(b => b.onclick = () => { const m = media.find(x => x.id === b.dataset.favM); if (m) { m.favorite = !m.favorite; A.saveState(st); render(); } });
+      root.querySelectorAll('[data-fav-t]').forEach(b => b.onclick = () => { const t = tpls.find(x => x.id === b.dataset.favT); if (t) { t.favorite = !t.favorite; A.saveState(st); render(); } });
+      root.querySelectorAll('[data-use-m]').forEach(b => b.onclick = () => { st.draft.mediaId = b.dataset.useM; A.saveState(st); currentView = 'write'; render(); });
+      root.querySelectorAll('[data-use-t]').forEach(b => b.onclick = () => {
+        const t = tpls.find(x => x.id === b.dataset.useT);
+        if (t) st.draft.body = (st.draft.body ? st.draft.body + '\n\n' : '') + (t.body || t.content || '') + (t.hashtags ? '\n' + t.hashtags : '');
+        A.saveState(st); currentView = 'write'; render();
+      });
+    }
+    A.subscribe(render);
+    render();
+  })();
   </script>
+</body>
+</html>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <div id="topbar-root"></div>
   <main id="workspace-root"></main>
-
   <script src="app.js"></script>
-  <script>
-    (function () {
-      const A = window.App;
-      let currentView = 'write';
-      let scheduleTab = 'upcoming';
-      let libraryTab = 'media';
-      let libraryFilter = 'All';
-      let expandedPostId = null;
-      let preflightOpen = false;
-      let activePopover = null;
-
-      let draft = {
-        id: null,
-        sourcePostId: A.uid('src'),
-        category: 'Update',
-        title: '',
-        body: '',
-        mediaId: null,
-        aiAdapted: false,
-        aiModel: '',
-        activePlat: 'li',
-        scheduledAt: new Date(Date.now() + 3600000).toISOString().slice(0, 16),
-        dryRun: false,
-        approved: false,
-        destinations: {
-          li: { skipped: false, text: '', autoComment: '' },
-          x: { skipped: false, text: '', autoComment: '' },
-          ig: { skipped: true, text: '', autoComment: '' },
-          th: { skipped: true, text: '', autoComment: '' },
-          fb: { skipped: true, text: '', autoComment: '' }
-        }
-      };
-
-      function getDestText(pid) {
-        const d = draft.destinations[pid];
-        if (d && d.text.trim()) return d.text;
-        return [draft.title, draft.body].filter(Boolean).join('\n\n');
-      }
-
-      function computePreflight() {
-        const st = A.loadState();
-        const activePlats = A.PLATFORMS.filter(p => !draft.destinations[p.id].skipped);
-        const hasContent = !!(draft.title.trim() || draft.body.trim() || activePlats.some(p => getDestText(p.id).trim()));
-        const mediaItem = draft.mediaId ? st.mediaLibrary.find(m => m.id === draft.mediaId) : null;
-        const igActive = !draft.destinations.ig.skipped;
-        const authenticMediaOk = !igActive || (mediaItem && mediaItem.authentic);
-        const charOk = activePlats.every(p => getDestText(p.id).length <= A.PLATFORM_LIMITS[p.id]);
-        const scopesOk = activePlats.length > 0 && activePlats.every(p => {
-          const acc = st.accounts[p.id];
-          return acc && acc.connected && acc.permissions && acc.permissions.create && acc.permissions.schedule;
-        });
-        const textOnlyOk = activePlats.every(p => {
-          const rule = st.rules[p.id];
-          return mediaItem || (rule && rule.textOnlySupported);
-        });
-        const checks = [
-          { label: 'Format & content', ok: hasContent, detail: hasContent ? 'Draft ready' : 'Add title or body' },
-          { label: 'Authentic media', ok: authenticMediaOk, detail: authenticMediaOk ? (mediaItem ? mediaItem.title : 'Text-only OK') : 'IG requires original media' },
-          { label: 'Character limits', ok: charOk, detail: charOk ? 'Within limits' : 'Caption exceeds limit' },
-          { label: 'Account scopes', ok: scopesOk, detail: scopesOk ? 'Connected & scoped' : 'Check account scopes' },
-          { label: 'X / Threads text-only', ok: textOnlyOk, detail: textOnlyOk ? 'Supported' : 'Media required for platform' }
-        ];
-        return { ready: checks.every(c => c.ok), checks };
-      }
-
-      function renderTop() {
-        A.renderTopbar('topbar-root', {
-          activeView: currentView,
-          onViewChange: (v) => { currentView = v; activePopover = null; render(); },
-          onRefresh: render
-        });
-      }
-
-      function renderWrite(root) {
-        const st = A.loadState();
-        const plat = A.PLATFORMS.find(p => p.id === draft.activePlat);
-        const dest = draft.destinations[draft.activePlat];
-        const effectiveText = dest.text || '';
-        const displayLen = getDestText(draft.activePlat).length;
-        const limit = A.PLATFORM_LIMITS[draft.activePlat];
-        const pf = computePreflight();
-        const mediaItem = draft.mediaId ? st.mediaLibrary.find(m => m.id === draft.mediaId) : null;
-
-        let popoverHtml = '';
-        if (activePopover === 'media') {
-          popoverHtml = `<div class="toolbar-popover">
-            <div style="display:flex;justify-content:space-between;align-items:center;"><strong style="font-size:12px;">Original Media Library</strong><button class="btn btn-xs" id="close-pop">✕</button></div>
-            ${st.mediaLibrary.map(m => `<button class="popover-row" data-pick-media="${m.id}"><span>${A.escapeHtml(m.title)}</span><span class="muted" style="font-size:11px;">${A.escapeHtml(m.collection)}</span></button>`).join('')}
-          </div>`;
-        } else if (activePopover === 'template') {
-          popoverHtml = `<div class="toolbar-popover">
-            <div style="display:flex;justify-content:space-between;align-items:center;"><strong style="font-size:12px;">Templates & Hashtags</strong><button class="btn btn-xs" id="close-pop">✕</button></div>
-            ${st.templates.map(t => `<button class="popover-row" data-pick-tpl="${t.id}"><span>${A.escapeHtml(t.title)}</span><span class="muted" style="font-size:11px;">Template</span></button>`).join('')}
-            ${st.hashtagGroups.map(h => `<button class="popover-row" data-pick-hg="${h.id}"><span>${A.escapeHtml(h.title)}</span><span class="muted" style="font-size:11px;">Hashtags</span></button>`).join('')}
-          </div>`;
-        }
-
-        root.innerHTML = `
-          <section class="write-canvas">
-            <div class="write-editor-pane">
-              <div class="category-pills">
-                ${A.AUTONOMY_CATEGORIES.map(c => `<button class="pill-btn ${draft.category === c ? 'active' : ''}" data-cat="${c}">${c}</button>`).join('')}
-              </div>
-              <input class="title-input" id="draft-title" placeholder="Untitled post..." value="${A.escapeHtml(draft.title)}">
-              <textarea class="body-input" id="draft-body" placeholder="Write calmly. Adapt per destination on the right...">${A.escapeHtml(draft.body)}</textarea>
-              ${mediaItem ? `<div class="attached-media-chip"><span>📎 ${A.escapeHtml(mediaItem.title)} (Original)</span><button id="remove-media-btn" aria-label="Remove media">×</button></div>` : ''}
-              <div class="editor-toolbar">
-                ${popoverHtml}
-                <button class="btn btn-sm" id="btn-pop-media">+ Media</button>
-                <button class="btn btn-sm" id="btn-pop-tpl">+ Template</button>
-                <button class="btn btn-sm" id="btn-adapt-ai"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z"/></svg>Adapt with AI</button>
-                <button class="btn btn-ghost btn-sm" id="btn-save-idea">Save to Ideas</button>
-                ${draft.aiAdapted ? `<span class="ai-provenance">AI-assisted · text-only</span>` : ''}
-              </div>
-            </div>
-
-            <aside class="write-dest-pane">
-              <div class="platform-pills">
-                ${A.PLATFORMS.map(p => {
-                  const acc = st.accounts[p.id];
-                  const d = draft.destinations[p.id];
-                  return `<button class="plat-pill ${draft.activePlat === p.id ? 'active' : ''} ${d.skipped ? 'skipped' : ''}" data-plat="${p.id}">
-                    <span class="plat-dot ${acc && acc.connected ? 'connected' : ''}"></span>${p.code}
-                  </button>`;
-                }).join('')}
-              </div>
-
-              <div class="dest-header">
-                <strong style="font-size:13px;">${A.escapeHtml(plat.name)}</strong>
-                <div class="dest-meta">
-                  <span class="char-counter ${displayLen > limit ? 'over' : ''}">${displayLen} / ${limit}</span>
-                  <label class="toggle-label"><input type="checkbox" id="dest-skip-cb" ${dest.skipped ? 'checked' : ''}> Skip for this post</label>
-                </div>
-              </div>
-
-              <textarea class="dest-textarea" id="dest-text" ${dest.skipped ? 'disabled' : ''} placeholder="Custom ${A.escapeHtml(plat.name)} caption (leave blank to use main draft)...">${A.escapeHtml(effectiveText)}</textarea>
-
-              <details class="disclosure">
-                <summary><span>+ Auto-comment</span><span class="muted">${dest.autoComment ? 'Set' : 'Optional'}</span></summary>
-                <div class="disclosure-body">
-                  <input class="field-input" style="width:100%;" id="dest-autocomment" placeholder="First follow-up comment or link..." value="${A.escapeHtml(dest.autoComment)}">
-                </div>
-              </details>
-
-              <button class="preflight-pill ${pf.ready ? 'ok' : 'warn'}" id="preflight-toggle">
-                <span>${pf.ready ? '✓ Ready' : '⚠ Needs attention'}</span>
-                <span style="font-size:11px;">${preflightOpen ? 'Hide 5-point check' : '5-point check'}</span>
-              </button>
-              ${preflightOpen ? `<div class="preflight-panel">${pf.checks.map(c => `<div class="preflight-row"><span>${c.ok ? '✓' : '⚠'} ${A.escapeHtml(c.label)}</span><span class="muted">${A.escapeHtml(c.detail)}</span></div>`).join('')}</div>` : ''}
-
-              <div class="publish-bar">
-                <div class="publish-controls">
-                  <input type="datetime-local" class="input-compact" id="sched-dt" value="${A.escapeHtml(draft.scheduledAt)}">
-                  <div style="display:flex;gap:12px;">
-                    <label class="toggle-label"><input type="checkbox" id="dryrun-cb" ${draft.dryRun ? 'checked' : ''}> Dry-Run</label>
-                    <label class="toggle-label"><input type="checkbox" id="approve-cb" ${draft.approved ? 'checked' : ''}> Approve</label>
-                  </div>
-                </div>
-                <button class="btn btn-primary" id="publish-btn" style="width:100%;">Approve & Schedule →</button>
-              </div>
-            </aside>
-          </section>
-        `;
-
-        root.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { draft.category = b.dataset.cat; render(); });
-        root.querySelector('#draft-title').oninput = e => { draft.title = e.target.value; };
-        root.querySelector('#draft-body').oninput = e => { draft.body = e.target.value; };
-        const rm = root.querySelector('#remove-media-btn');
-        if (rm) rm.onclick = () => { draft.mediaId = null; render(); };
-
-        root.querySelector('#btn-pop-media').onclick = () => { activePopover = activePopover === 'media' ? null : 'media'; render(); };
-        root.querySelector('#btn-pop-tpl').onclick = () => { activePopover = activePopover === 'template' ? null : 'template'; render(); };
-        const cp = root.querySelector('#close-pop');
-        if (cp) cp.onclick = () => { activePopover = null; render(); };
-
-        root.querySelectorAll('[data-pick-media]').forEach(b => b.onclick = () => { draft.mediaId = b.dataset.pickMedia; activePopover = null; A.showToast('Original media attached'); render(); });
-        root.querySelectorAll('[data-pick-tpl]').forEach(b => b.onclick = () => {
-          const tpl = st.templates.find(t => t.id === b.dataset.pickTpl);
-          if (tpl) draft.body = (draft.body ? draft.body + '\n\n' : '') + tpl.body;
-          activePopover = null; render();
-        });
-        root.querySelectorAll('[data-pick-hg]').forEach(b => b.onclick = () => {
-          const hg = st.hashtagGroups.find(h => h.id === b.dataset.pickHg);
-          if (hg) draft.body = (draft.body ? draft.body + '\n\n' : '') + hg.tags;
-          activePopover = null; render();
-        });
-
-        root.querySelector('#btn-adapt-ai').onclick = () => {
-          const base = [draft.title, draft.body].filter(Boolean).join(' — ');
-          if (!base.trim()) { A.showToast('Write a title or body first', 'warn'); return; }
-          const s = A.loadState();
-          draft.destinations.li.text = `${draft.title ? draft.title + '\n\n' : ''}${draft.body}\n\nWhat has worked best for your team?`;
-          draft.destinations.x.text = base.slice(0, 240) + (base.length > 240 ? '…' : '');
-          draft.destinations.th.text = base.slice(0, 420);
-          draft.destinations.ig.text = `${draft.title || 'Update'}\n\n${draft.body}`;
-          draft.destinations.fb.text = base;
-          draft.aiAdapted = true;
-          draft.aiModel = s.aiConfig.provider;
-          s.aiConfig.requestsToday += 1;
-          s.aiConfig.tokensUsed += 320;
-          A.saveState(s);
-          A.addAudit('AI Assistant', 'Adapted text-only variants');
-          A.showToast('Adapted text-only variants');
-          render();
-        };
-
-        root.querySelector('#btn-save-idea').onclick = () => {
-          const s = A.loadState();
-          s.posts.unshift({
-            id: A.uid('post'), sourcePostId: draft.sourcePostId, status: 'idea',
-            category: draft.category, title: draft.title || 'Untitled Idea', body: draft.body,
-            scheduledAt: '', dryRun: false, approved: false, mediaId: draft.mediaId,
-            idempotencyKey: '', destinations: JSON.parse(JSON.stringify(draft.destinations))
-          });
-          A.saveState(s);
-          A.addAudit('User', `Saved idea "${draft.title || 'Untitled'}"`);
-          A.showToast('Saved to Ideas');
-        };
-
-        root.querySelectorAll('[data-plat]').forEach(b => b.onclick = () => { draft.activePlat = b.dataset.plat; render(); });
-        root.querySelector('#dest-skip-cb').onchange = e => { draft.destinations[draft.activePlat].skipped = e.target.checked; render(); };
-        root.querySelector('#dest-text').oninput = e => {
-          draft.destinations[draft.activePlat].text = e.target.value;
-          const cnt = root.querySelector('.char-counter');
-          const len = getDestText(draft.activePlat).length;
-          cnt.textContent = `${len} / ${limit}`;
-          cnt.classList.toggle('over', len > limit);
-        };
-        root.querySelector('#dest-autocomment').oninput = e => { draft.destinations[draft.activePlat].autoComment = e.target.value; };
-        root.querySelector('#preflight-toggle').onclick = () => { preflightOpen = !preflightOpen; render(); };
-        root.querySelector('#sched-dt').onchange = e => { draft.scheduledAt = e.target.value; };
-        root.querySelector('#dryrun-cb').onchange = e => { draft.dryRun = e.target.checked; };
-        root.querySelector('#approve-cb').onchange = e => { draft.approved = e.target.checked; };
-
-        root.querySelector('#publish-btn').onclick = () => {
-          const s = A.loadState();
-          if (s.globalPaused && !draft.dryRun) { A.showToast('Global Pause is active', 'warn'); return; }
-          if (!draft.approved) { A.showToast('Toggle Approve before scheduling', 'warn'); return; }
-          if (!pf.ready && !draft.dryRun) { preflightOpen = true; A.showToast('Preflight checks need attention', 'warn'); render(); return; }
-
-          const activeDests = {};
-          A.PLATFORMS.forEach(p => {
-            const d = draft.destinations[p.id];
-            if (!d.skipped) {
-              activeDests[p.id] = {
-                active: true, skipped: false, text: getDestText(p.id),
-                autoComment: d.autoComment || '', status: draft.dryRun ? 'dry-run' : 'scheduled',
-                checkedStatus: false, error: ''
-              };
-            }
-          });
-          const idemKey = A.computeIdempotencyKey({ title: draft.title, body: draft.body, scheduledAt: draft.scheduledAt, dests: Object.keys(activeDests) });
-          if (s.posts.some(p => p.idempotencyKey === idemKey && p.status === 'scheduled')) {
-            A.showToast('Duplicate schedule blocked (idempotency guard)', 'warn');
-            return;
-          }
-          s.posts.unshift({
-            id: A.uid('post'), sourcePostId: draft.sourcePostId, status: 'scheduled',
-            category: draft.category, title: draft.title || 'Scheduled Post', body: draft.body,
-            scheduledAt: draft.scheduledAt, dryRun: draft.dryRun, approved: true,
-            mediaId: draft.mediaId, idempotencyKey: idemKey, destinations: activeDests
-          });
-          A.saveState(s);
-          A.addAudit('User', `${draft.dryRun ? 'Dry-Run' : 'Scheduled'} "${draft.title || 'Post'}" (${Object.keys(activeDests).join(', ')})`);
-          A.showToast(draft.dryRun ? 'Dry-Run simulated cleanly' : 'Approved & Scheduled');
-          draft.sourcePostId = A.uid('src');
-          currentView = 'schedule';
-          scheduleTab = 'upcoming';
-          render();
-        };
-      }
-
-      function renderSchedule(root) {
-        const st = A.loadState();
-        const items = st.posts.filter(p => scheduleTab === 'upcoming' ? p.status !== 'idea' : p.status === 'idea');
-
-        root.innerHTML = `
-          <section class="view-container">
-            <div class="view-header">
-              <div class="segmented">
-                <button class="${scheduleTab === 'upcoming' ? 'active' : ''}" id="tab-upcoming">Upcoming</button>
-                <button class="${scheduleTab === 'ideas' ? 'active' : ''}" id="tab-ideas">Ideas</button>
-              </div>
-              <button class="btn btn-sm" id="skip-slot-btn">Skip next slot</button>
-            </div>
-            <div class="schedule-list">
-              ${items.length ? items.map(post => {
-                const isExp = expandedPostId === post.id;
-                const destKeys = Object.keys(post.destinations || {});
-                const unserved = A.PLATFORMS.filter(p => !destKeys.includes(p.id));
-                return `<article class="schedule-card">
-                  <div class="schedule-summary" data-toggle-post="${post.id}">
-                    <div>
-                      <h3 class="schedule-title">${A.escapeHtml(post.title)}</h3>
-                      <div class="muted" style="font-size:12px;">${post.scheduledAt ? A.escapeHtml(post.scheduledAt.replace('T', ' · ')) : 'Unscheduled idea'} ${post.dryRun ? '· Dry-Run' : ''}</div>
-                    </div>
-                    <div style="display:flex;align-items:center;gap:6px;">
-                      ${destKeys.map(k => `<span class="status-pill status-${post.destinations[k].status}">${k.toUpperCase()}</span>`).join('')}
-                    </div>
-                  </div>
-                  ${isExp ? `<div class="schedule-details">
-                    <div class="muted mono" style="font-size:11.5px;">Source ID: ${A.escapeHtml(post.sourcePostId)} · Idempotency: ${A.escapeHtml(post.idempotencyKey || 'n/a')}</div>
-                    ${scheduleTab === 'ideas' ? `
-                      <div style="display:flex;gap:8px;">
-                        <button class="btn btn-sm btn-primary" data-edit-idea="${post.id}">Edit in Write →</button>
-                        <button class="btn btn-sm btn-danger" data-del-post="${post.id}">Delete</button>
-                      </div>
-                    ` : `
-                      ${destKeys.map(k => {
-                        const d = post.destinations[k];
-                        return `<div class="dest-status-row">
-                          <div><strong>${k.toUpperCase()}</strong> <span class="status-pill status-${d.status}">${A.escapeHtml(d.status)}</span> ${d.error ? `<span class="muted">${A.escapeHtml(d.error)}</span>` : ''}</div>
-                          <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                            <button class="btn btn-xs" data-sim-fail="${post.id}:${k}">Sim failure</button>
-                            <button class="btn btn-xs" data-sim-timeout="${post.id}:${k}">Sim timeout</button>
-                            ${(d.status === 'failed' || d.status === 'timeout') ? (
-                              d.checkedStatus
-                                ? `<button class="btn btn-xs btn-primary" data-safe-retry="${post.id}:${k}">Safe retry</button>`
-                                : `<button class="btn btn-xs btn-accent" data-check-status="${post.id}:${k}">Check status first</button>`
-                            ) : ''}
-                          </div>
-                        </div>`;
-                      }).join('')}
-                      ${unserved.length ? `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-top:4px;">
-                        <span class="muted" style="font-size:12px;">Cross-post to:</span>
-                        ${unserved.map(u => `<button class="btn btn-xs" data-crosspost="${post.id}:${u.id}">+ ${u.code}</button>`).join('')}
-                      </div>` : ''}
-                    `}
-                  </div>` : ''}
-                </article>`;
-              }).join('') : '<p class="muted">Nothing here yet.</p>'}
-            </div>
-          </section>
-        `;
-
-        root.querySelector('#tab-upcoming').onclick = () => { scheduleTab = 'upcoming'; render(); };
-        root.querySelector('#tab-ideas').onclick = () => { scheduleTab = 'ideas'; render(); };
-        root.querySelector('#skip-slot-btn').onclick = () => {
-          const s = A.loadState();
-          const next = s.posts.find(p => p.status === 'scheduled' && p.scheduledAt);
-          if (!next) { A.showToast('No upcoming slot to skip', 'warn'); return; }
-          const dt = new Date(next.scheduledAt);
-          dt.setHours(dt.getHours() + 24);
-          next.scheduledAt = dt.toISOString().slice(0, 16);
-          A.saveState(s);
-          A.addAudit('User', `Skipped next slot for "${next.title}" (+24h)`);
-          A.showToast('Shifted next slot by 24h');
-          render();
-        };
-        root.querySelectorAll('[data-toggle-post]').forEach(el => el.onclick = () => {
-          expandedPostId = expandedPostId === el.dataset.togglePost ? null : el.dataset.togglePost;
-          render();
-        });
-        root.querySelectorAll('[data-edit-idea]').forEach(b => b.onclick = () => {
-          const post = st.posts.find(p => p.id === b.dataset.editIdea);
-          if (post) { draft.title = post.title; draft.body = post.body; draft.category = post.category; currentView = 'write'; render(); }
-        });
-        root.querySelectorAll('[data-del-post]').forEach(b => b.onclick = () => {
-          const s = A.loadState();
-          s.posts = s.posts.filter(p => p.id !== b.dataset.delPost);
-          A.saveState(s);
-          render();
-        });
-        root.querySelectorAll('[data-sim-fail]').forEach(b => b.onclick = () => {
-          const [pid, k] = b.dataset.simFail.split(':');
-          const s = A.loadState();
-          const d = s.posts.find(p => p.id === pid).destinations[k];
-          d.status = 'failed'; d.checkedStatus = false; d.error = '429 Rate limit';
-          A.saveState(s); A.showToast(`Simulated failure on ${k.toUpperCase()}`, 'danger'); render();
-        });
-        root.querySelectorAll('[data-sim-timeout]').forEach(b => b.onclick = () => {
-          const [pid, k] = b.dataset.simTimeout.split(':');
-          const s = A.loadState();
-          const d = s.posts.find(p => p.id === pid).destinations[k];
-          d.status = 'timeout'; d.checkedStatus = false; d.error = 'Gateway timeout (unknown state)';
-          A.saveState(s); A.showToast(`Simulated timeout on ${k.toUpperCase()}`, 'warn'); render();
-        });
-        root.querySelectorAll('[data-check-status]').forEach(b => b.onclick = () => {
-          const [pid, k] = b.dataset.checkStatus.split(':');
-          const s = A.loadState();
-          const d = s.posts.find(p => p.id === pid).destinations[k];
-          d.checkedStatus = true; d.error = 'Verified: not published upstream';
-          A.saveState(s); A.addAudit('System', `Checked remote status for ${k.toUpperCase()} before retry`);
-          A.showToast('Remote status checked: safe to retry'); render();
-        });
-        root.querySelectorAll('[data-safe-retry]').forEach(b => b.onclick = () => {
-          const [pid, k] = b.dataset.safeRetry.split(':');
-          const s = A.loadState();
-          const d = s.posts.find(p => p.id === pid).destinations[k];
-          d.status = 'scheduled'; d.checkedStatus = false; d.error = '';
-          A.saveState(s); A.addAudit('User', `Safe retry queued for ${k.toUpperCase()}`);
-          A.showToast(`Safe retry queued for ${k.toUpperCase()}`); render();
-        });
-        root.querySelectorAll('[data-crosspost]').forEach(b => b.onclick = () => {
-          const [pid, k] = b.dataset.crosspost.split(':');
-          const s = A.loadState();
-          const post = s.posts.find(p => p.id === pid);
-          post.destinations[k] = { active: true, skipped: false, text: post.body, autoComment: '', status: 'scheduled', checkedStatus: false, error: '' };
-          A.saveState(s); A.showToast(`Cross-posted to ${k.toUpperCase()}`); render();
-        });
-      }
-
-      function renderLibrary(root) {
-        const st = A.loadState();
-        const collections = ['All', 'Favorites ★', 'Product', 'Team', 'Events'];
-        const items = libraryTab === 'media'
-          ? st.mediaLibrary.filter(m => libraryFilter === 'All' || (libraryFilter === 'Favorites ★' ? m.favorite : m.collection === libraryFilter))
-          : [...st.templates.map(t => ({ ...t, kind: 'template' })), ...st.hashtagGroups.map(h => ({ ...h, kind: 'hashtags' }))]
-              .filter(x => libraryFilter === 'All' || (libraryFilter === 'Favorites ★' ? x.favorite : x.collection === libraryFilter));
-
-        root.innerHTML = `
-          <section class="view-container">
-            <div class="view-header">
-              <div>
-                <div class="segmented">
-                  <button class="${libraryTab === 'media' ? 'active' : ''}" id="lib-media-tab">Original Media</button>
-                  <button class="${libraryTab === 'templates' ? 'active' : ''}" id="lib-tpl-tab">Templates & Hashtags</button>
-                </div>
-                <div class="muted" style="font-size:12px;margin-top:8px;">Original user media only · AI writes text only</div>
-              </div>
-              <button class="btn btn-primary btn-sm" id="lib-add-btn">${libraryTab === 'media' ? '+ Add original media' : '+ New template'}</button>
-            </div>
-            <div class="category-pills">
-              ${collections.map(c => `<button class="pill-btn ${libraryFilter === c ? 'active' : ''}" data-lib-filter="${c}">${c}</button>`).join('')}
-            </div>
-            <div class="library-grid">
-              ${items.map(item => `
-                <article class="library-card">
-                  ${libraryTab === 'media' ? `<div class="media-thumb">${A.escapeHtml(item.mime)} · Original</div>` : ''}
-                  <div style="display:flex;justify-content:space-between;align-items:start;gap:8px;">
-                    <div>
-                      <strong style="font-size:14px;">${A.escapeHtml(item.title)}</strong>
-                      <div class="muted" style="font-size:11.5px;">${A.escapeHtml(item.collection)}</div>
-                    </div>
-                    <button class="star-btn ${item.favorite ? 'fav' : ''}" data-fav-id="${item.id}:${item.kind || 'media'}">${item.favorite ? '★' : '☆'}</button>
-                  </div>
-                  <div class="muted" style="font-size:12.5px;flex:1;">${A.escapeHtml(item.captionHint || item.body || item.tags || '')}</div>
-                  <button class="btn btn-sm" data-use-id="${item.id}:${item.kind || 'media'}">Use in Write →</button>
-                </article>
-              `).join('')}
-            </div>
-          </section>
-        `;
-
-        root.querySelector('#lib-media-tab').onclick = () => { libraryTab = 'media'; render(); };
-        root.querySelector('#lib-tpl-tab').onclick = () => { libraryTab = 'templates'; render(); };
-        root.querySelectorAll('[data-lib-filter]').forEach(b => b.onclick = () => { libraryFilter = b.dataset.libFilter; render(); });
-        root.querySelectorAll('[data-fav-id]').forEach(b => b.onclick = () => {
-          const [id, kind] = b.dataset.favId.split(':');
-          const s = A.loadState();
-          const list = kind === 'media' ? s.mediaLibrary : (kind === 'template' ? s.templates : s.hashtagGroups);
-          const found = list.find(x => x.id === id);
-          if (found) found.favorite = !found.favorite;
-          A.saveState(s); render();
-        });
-        root.querySelectorAll('[data-use-id]').forEach(b => b.onclick = () => {
-          const [id, kind] = b.dataset.useId.split(':');
-          if (kind === 'media') { draft.mediaId = id; }
-          else if (kind === 'template') {
-            const tpl = st.templates.find(t => t.id === id);
-            if (tpl) draft.body = (draft.body ? draft.body + '\n\n' : '') + tpl.body;
-          } else {
-            const hg = st.hashtagGroups.find(h => h.id === id);
-            if (hg) draft.body = (draft.body ? draft.body + '\n\n' : '') + hg.tags;
-          }
-          currentView = 'write'; A.showToast('Added to Write'); render();
-        });
-        root.querySelector('#lib-add-btn').onclick = () => {
-          if (libraryTab === 'media') {
-            A.openModal('Add Original Media', `
-              <label class="field-label">Title<input class="field-input" id="m-title" placeholder="Product Launch Photo"></label>
-              <label class="field-label">Collection<select class="field-input" id="m-col"><option>Product</option><option>Team</option><option>Events</option></select></label>
-              <label class="field-label">Caption Hint<input class="field-input" id="m-hint" placeholder="Short context..."></label>
-              <button class="btn btn-primary" id="m-save">Save Original Media</button>
-            `, (bd) => {
-              bd.querySelector('#m-save').onclick = () => {
-                const s = A.loadState();
-                s.mediaLibrary.unshift({ id: A.uid('med'), title: bd.querySelector('#m-title').value.trim() || 'Original Photo', collection: bd.querySelector('#m-col').value, mime: 'image/jpeg', authentic: true, favorite: false, captionHint: bd.querySelector('#m-hint').value.trim(), createdAt: '2026-12-13' });
-                A.saveState(s); A.closeModal(); A.showToast('Original media added'); render();
-              };
-            });
-          } else {
-            A.openModal('New Template', `
-              <label class="field-label">Title<input class="field-input" id="t-title" placeholder="Weekly Changelog"></label>
-              <label class="field-label">Collection<select class="field-input" id="t-col"><option>Product</option><option>Team</option><option>Events</option></select></label>
-              <label class="field-label">Body<textarea class="field-input" id="t-body" rows="4" placeholder="Template text..."></textarea></label>
-              <button class="btn btn-primary" id="t-save">Save Template</button>
-            `, (bd) => {
-              bd.querySelector('#t-save').onclick = () => {
-                const s = A.loadState();
-                s.templates.unshift({ id: A.uid('tpl'), title: bd.querySelector('#t-title').value.trim() || 'Untitled Template', collection: bd.querySelector('#t-col').value, favorite: false, body: bd.querySelector('#t-body').value });
-                A.saveState(s); A.closeModal(); A.showToast('Template saved'); render();
-              };
-            });
-          }
-        };
-      }
-
-      function render() {
-        renderTop();
-        const root = document.getElementById('workspace-root');
-        if (currentView === 'write') renderWrite(root);
-        else if (currentView === 'schedule') renderSchedule(root);
-        else renderLibrary(root);
-      }
-
-      
-  let studioAutoCommentOpen = false;
-  let studioQuickSched = 'custom';
-
-  function formatLocalDT(d) {
-    const pad = n => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  }
-
-  function getInitials(name) {
-    const parts = String(name || 'You').trim().split(/\s+/).filter(Boolean);
-    if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
-    return (parts[0] || 'Y').slice(0, 2).toUpperCase();
-  }
-
-  function renderWrite(root) {
-    const s = A.loadState();
-    const plats = Object.keys(A.PLATFORM_META || { li: 1, x: 1, ig: 1, th: 1, fb: 1 });
-    const connectedPlats = plats.filter(p => s.accounts && s.accounts[p] && s.accounts[p].connected);
-    const p = draft.activePlat && plats.includes(draft.activePlat) ? draft.activePlat : plats[0];
-    const meta = (A.PLATFORM_META && A.PLATFORM_META[p]) || { code: p.toUpperCase(), name: p.toUpperCase(), limit: 3000 };
-    const acc = (s.accounts && s.accounts[p]) || {};
-    const dest = (draft.destinations && draft.destinations[p]) || { skipped: false, text: '', autoComment: '' };
-    const mediaItem = (s.mediaLibrary || []).find(m => m.id === draft.mediaId);
-    const limit = meta.limit || 3000;
-    const textVal = dest.text || '';
-    const charCount = textVal.length;
-    const pct = Math.min(100, Math.round((charCount / limit) * 100));
-    const barClass = charCount > limit ? 'over' : (pct >= 85 ? 'near' : '');
-    const displayName = acc.displayName || (s.profile && s.profile.name) || 'Your Studio';
-    const handle = acc.handle || `@${(displayName || 'studio').toLowerCase().replace(/[^a-z0-9]/g, '')}`;
-    const initials = getInitials(displayName);
-    const showComment = studioAutoCommentOpen || !!(dest.autoComment && dest.autoComment.trim());
-
-    const statusHtml = connectedPlats.length > 0
-      ? `<span class="status-pill-inline"><span class="status-dot-live"></span>${connectedPlats.length} platform${connectedPlats.length > 1 ? 's' : ''} connected &middot; Human approval ${draft.approved ? 'ON' : 'OFF'}</span>
-         <a class="status-link" id="w-manage-accounts">My Accounts &rarr;</a>`
-      : `<span class="status-pill-inline"><span class="status-dot-live off"></span>No platforms connected</span>
-         <a class="status-link" id="w-manage-accounts">Connect in My Accounts &rarr;</a>`;
-
-    root.innerHTML = `
-      <div class="write-studio-wrap">
-        <div class="workspace-status-line">${statusHtml}</div>
-        <div class="write-grid">
-          <section class="composer-card">
-            <div class="pill-row">
-              ${['Achievement', 'Update', 'Milestone', 'Link'].map(cat => `
-                <button type="button" class="pill ${draft.category === cat ? 'active' : ''}" data-cat="${cat}">${cat}</button>
-              `).join('')}
-            </div>
-            <input class="title-input" id="w-title" type="text" placeholder="Headline or core thesis..." value="${A.escapeHtml(draft.title || '')}" />
-            <textarea class="body-input" id="w-body" rows="9" placeholder="Write the raw story, numbers, or insight once. Adapt per platform on the right...">${A.escapeHtml(draft.body || '')}</textarea>
-            ${mediaItem ? `<div class="attached-chip"><span>Attached: ${A.escapeHtml(mediaItem.title)}</span><button type="button" class="btn-quiet" id="w-clear-media">&times;</button></div>` : ''}
-            <div class="composer-toolbar" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:10px;border-top:1px solid var(--border);">
-              <div style="display:flex;align-items:center;gap:4px;">
-                <button type="button" class="btn-ghost-icon" id="w-media-btn">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
-                  Media
-                </button>
-                <button type="button" class="btn-ghost-icon" id="w-tpl-btn">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>
-                  Template
-                </button>
-              </div>
-              <button type="button" class="btn-ai-adapt" id="w-ai-adapt">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3z"/></svg>
-                Adapt with AI
-              </button>
-            </div>
-          </section>
-
-          <section class="dest-card card" style="padding:20px;display:flex;flex-direction:column;gap:14px;">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-              <div class="pill-row">
-                ${plats.map(pl => {
-                  const pm = (A.PLATFORM_META && A.PLATFORM_META[pl)] || { code: pl.toUpperCase() };
-                  const isConn = s.accounts && s.accounts[pl] && s.accounts[pl].connected;
-                  return `<button type="button" class="pill ${p === pl ? 'active' : ''}" data-plat="${pl}" style="display:inline-flex;align-items:center;gap:6px;">
-                    <span class="status-dot-live ${isConn ? '' : 'off'}" style="width:6px;height:6px;"></span>${pm.code}
-                  </button>`;
-                }).join('')}
-              </div>
-              <label class="toggle-row-pill">
-                <span class="switch switch-sm">
-                  <input type="checkbox" id="w-skip" ${dest.skipped ? 'checked' : ''} />
-                  <span class="switch-slider"></span>
-                </span>
-                <span>Skip for this post</span>
-              </label>
-            </div>
-
-            <div class="preview-social-card" style="${dest.skipped ? 'opacity:0.45;pointer-events:none;' : ''}">
-              <div class="preview-social-header">
-                <div class="preview-author">
-                  <div class="preview-avatar">${A.escapeHtml(initials)}</div>
-                  <div class="preview-author-meta">
-                    <span class="preview-author-name">${A.escapeHtml(displayName)}</span>
-                    <span class="preview-author-handle">${A.escapeHtml(handle)}</span>
-                  </div>
-                </div>
-                ${acc.connected
-                  ? `<span style="font-size:11px;color:var(--text-muted);font-family:var(--font-mono);">${A.escapeHtml(meta.code)}</span>`
-                  : `<a href="#" class="preview-connect-cta" id="w-plat-connect">Not connected &middot; Connect &rarr;</a>`}
-              </div>
-              <textarea class="dest-textarea-seamless" id="w-dest-text" placeholder="Write or adapt your ${A.escapeHtml(meta.name)} caption directly here...">${A.escapeHtml(textVal)}</textarea>
-              <div class="char-progress-wrap">
-                <div class="char-progress-track"><div class="char-progress-fill ${barClass}" id="w-char-bar" style="width:${pct}%"></div></div>
-                <span id="w-char-count" style="font-family:var(--font-mono);font-size:11px;color:${charCount > limit ? 'var(--danger)' : 'var(--text-muted)'};">${charCount} / ${limit}</span>
-              </div>
-            </div>
-
-            ${showComment ? `
-              <div class="thread-connector">
-                <div class="thread-comment-box">
-                  <div style="display:flex;align-items:center;justify-content:space-between;">
-                    <span style="font-size:11.5px;font-weight:600;color:var(--text-secondary);">First comment</span>
-                    <button type="button" class="btn-quiet" id="w-hide-comment">Remove</button>
-                  </div>
-                  <textarea class="dest-textarea-seamless" id="w-auto-comment" style="min-height:54px;font-size:13px;" placeholder="Add links, context, or hashtags as a threaded first comment...">${A.escapeHtml(dest.autoComment || '')}</textarea>
-                </div>
-              </div>
-            ` : `
-              <div><button type="button" class="btn-quiet" id="w-add-comment">+ Auto-comment</button></div>
-            `}
-
-            <div style="display:flex;flex-direction:column;gap:12px;padding-top:10px;border-top:1px solid var(--border);">
-              <div class="quick-schedule-pills">
-                <button type="button" class="quick-pill ${studioQuickSched === 'today7' ? 'active' : ''}" data-qsched="today7">Today 7 PM</button>
-                <button type="button" class="quick-pill ${studioQuickSched === 'tom9' ? 'active' : ''}" data-qsched="tom9">Tomorrow 9 AM</button>
-                <button type="button" class="quick-pill ${studioQuickSched === 'custom' ? 'active' : ''}" data-qsched="custom">Custom</button>
-                <input type="datetime-local" class="field-input" id="w-sched-at" value="${A.escapeHtml(draft.scheduledAt || '')}" style="flex:1;min-width:170px;padding:5px 10px;font-size:12px;" />
-              </div>
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
-                <label class="toggle-row-pill">
-                  <span class="switch switch-sm">
-                    <input type="checkbox" id="w-dryrun" ${draft.dryRun ? 'checked' : ''} />
-                    <span class="switch-slider"></span>
-                  </span>
-                  <span>Dry-Run</span>
-                </label>
-                <label class="toggle-row-pill">
-                  <span class="switch switch-sm">
-                    <input type="checkbox" id="w-approve" ${draft.approved ? 'checked' : ''} />
-                    <span class="switch-slider"></span>
-                  </span>
-                  <span>Approve</span>
-                </label>
-              </div>
-              <button type="button" class="btn-schedule-cta" id="w-schedule-btn">Approve &amp; Schedule &rarr;</button>
-            </div>
-          </section>
-        </div>
-      </div>
-    `;
-
-    root.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { draft.category = b.dataset.cat; render(); });
-    root.querySelectorAll('[data-plat]').forEach(b => b.onclick = () => { draft.activePlat = b.dataset.plat; render(); });
-    const titleEl = root.querySelector('#w-title');
-    if (titleEl) titleEl.oninput = e => { draft.title = e.target.value; };
-    const bodyEl = root.querySelector('#w-body');
-    if (bodyEl) bodyEl.oninput = e => { draft.body = e.target.value; };
-    const destEl = root.querySelector('#w-dest-text');
-    if (destEl) destEl.oninput = e => {
-      draft.destinations[p].text = e.target.value;
-      const len = e.target.value.length;
-      const np = Math.min(100, Math.round((len / limit) * 100));
-      const bar = root.querySelector('#w-char-bar');
-      const cnt = root.querySelector('#w-char-count');
-      if (bar) {
-        bar.style.width = np + '%';
-        bar.className = 'char-progress-fill ' + (len > limit ? 'over' : (np >= 85 ? 'near' : ''));
-      }
-      if (cnt) {
-        cnt.textContent = `${len} / ${limit}`;
-        cnt.style.color = len > limit ? 'var(--danger)' : 'var(--text-muted)';
-      }
-    };
-    const skipEl = root.querySelector('#w-skip');
-    if (skipEl) skipEl.onchange = e => { draft.destinations[p].skipped = e.target.checked; render(); };
-    const dryEl = root.querySelector('#w-dryrun');
-    if (dryEl) dryEl.onchange = e => { draft.dryRun = e.target.checked; };
-    const appEl = root.querySelector('#w-approve');
-    if (appEl) appEl.onchange = e => { draft.approved = e.target.checked; render(); };
-    const addC = root.querySelector('#w-add-comment');
-    if (addC) addC.onclick = () => { studioAutoCommentOpen = true; render(); };
-    const hideC = root.querySelector('#w-hide-comment');
-    if (hideC) hideC.onclick = () => { studioAutoCommentOpen = false; draft.destinations[p].autoComment = ''; render(); };
-    const acEl = root.querySelector('#w-auto-comment');
-    if (acEl) acEl.oninput = e => { draft.destinations[p].autoComment = e.target.value; };
-    const clrM = root.querySelector('#w-clear-media');
-    if (clrM) clrM.onclick = () => { draft.mediaId = null; render(); };
-    const mBtn = root.querySelector('#w-media-btn');
-    if (mBtn) mBtn.onclick = () => { currentView = 'library'; libraryTab = 'media'; render(); };
-    const tBtn = root.querySelector('#w-tpl-btn');
-    if (tBtn) tBtn.onclick = () => { currentView = 'library'; libraryTab = 'templates'; render(); };
-    const aiBtn = root.querySelector('#w-ai-adapt');
-    if (aiBtn) aiBtn.onclick = () => {
-      if (typeof A.adaptText === 'function') {
-        plats.forEach(pl => { draft.destinations[pl].text = A.adaptText(pl, draft.title, draft.body, draft.category); });
-      } else {
-        plats.forEach(pl => { if (!draft.destinations[pl].text) draft.destinations[pl].text = `${draft.title ? draft.title + '\n\n' : ''}${draft.body}`; });
-      }
-      A.showToast('Adapted for all platforms');
-      render();
-    };
-    const schedEl = root.querySelector('#w-sched-at');
-    if (schedEl) schedEl.onchange = e => { draft.scheduledAt = e.target.value; studioQuickSched = 'custom'; };
-    root.querySelectorAll('[data-qsched]').forEach(b => b.onclick = () => {
-      studioQuickSched = b.dataset.qsched;
-      const now = new Date();
-      if (studioQuickSched === 'today7') {
-        now.setHours(19, 0, 0, 0);
-        draft.scheduledAt = formatLocalDT(now);
-      } else if (studioQuickSched === 'tom9') {
-        now.setDate(now.getDate() + 1);
-        now.setHours(9, 0, 0, 0);
-        draft.scheduledAt = formatLocalDT(now);
-      }
-      render();
-      if (studioQuickSched === 'custom') {
-        const inp = root.querySelector('#w-sched-at');
-        if (inp) inp.focus();
-      }
-    });
-    const manageAcc = root.querySelector('#w-manage-accounts');
-    if (manageAcc) manageAcc.onclick = e => { e.preventDefault(); if (A.openSetupModal) A.openSetupModal(p); };
-    const platConn = root.querySelector('#w-plat-connect');
-    if (platConn) platConn.onclick = e => { e.preventDefault(); if (A.openSetupModal) A.openSetupModal(p); };
-    const schedBtn = root.querySelector('#w-schedule-btn');
-    if (schedBtn) schedBtn.onclick = () => {
-      const st = A.loadState();
-      draft.approved = true;
-      const postObj = {
-        id: draft.sourcePostId || A.uid('post'),
-        category: draft.category,
-        title: draft.title || 'Untitled Post',
-        body: draft.body,
-        mediaId: draft.mediaId,
-        scheduledAt: draft.scheduledAt || formatLocalDT(new Date(Date.now() + 3600000)),
-        dryRun: draft.dryRun,
-        approved: true,
-        status: draft.dryRun ? 'dry-run' : 'scheduled',
-        destinations: JSON.parse(JSON.stringify(draft.destinations)),
-        createdAt: new Date().toISOString()
-      };
-      st.posts = (st.posts || []).filter(x => x.id !== postObj.id);
-      st.posts.unshift(postObj);
-      A.saveState(st);
-      A.showToast(draft.dryRun ? 'Dry-run post queued' : 'Approved & scheduled');
-      currentView = 'schedule';
-      render();
-    };
-  }
-
-  function renderLibrary(root) {
-    const s = A.loadState();
-    const list = libraryTab === 'media' ? (s.mediaLibrary || []) : libraryTab === 'templates' ? (s.templates || []) : (s.hashtagGroups || []);
-    const hasSamples = [...(s.mediaLibrary || []), ...(s.templates || []), ...(s.hashtagGroups || [])].some(x => A.isSampleItem && A.isSampleItem(x));
-    const cols = ['All', ...new Set(list.map(x => x.collection || 'General'))];
-    const shown = libraryFilter === 'All' ? list : list.filter(x => (x.collection || 'General') === libraryFilter);
-
-    root.innerHTML = `
-      <div class="write-studio-wrap">
-        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px;">
-          <div>
-            <h2 style="margin:0;font-family:var(--font-serif);font-size:26px;font-weight:500;">Library</h2>
-            <p class="view-subtitle">Save your real photos, screenshots, and reusable caption templates once—attach them in Write without re-uploading.</p>
-          </div>
-          <div style="display:flex;align-items:center;gap:8px;">
-            ${hasSamples ? `<button type="button" class="btn-quiet" id="lib-clear-samples">Clear samples</button>` : ''}
-            <button type="button" class="btn btn-primary" id="lib-add-btn">+ Add ${libraryTab === 'media' ? 'Media' : libraryTab === 'templates' ? 'Template' : 'Hashtags'}</button>
-          </div>
-        </div>
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px;">
-          <div class="pill-row">
-            <button type="button" class="pill ${libraryTab === 'media' ? 'active' : ''}" data-ltab="media">Media</button>
-            <button type="button" class="pill ${libraryTab === 'templates' ? 'active' : ''}" data-ltab="templates">Templates</button>
-            <button type="button" class="pill ${libraryTab === 'hashtags' ? 'active' : ''}" data-ltab="hashtags">Hashtags</button>
-          </div>
-          <div class="pill-row">
-            ${cols.map(c => `<button type="button" class="pill ${libraryFilter === c ? 'active' : ''}" data-lcol="${A.escapeHtml(c)}">${A.escapeHtml(c)}</button>`).join('')}
-          </div>
-        </div>
-        <div class="library-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px;">
-          ${shown.length ? shown.map(item => {
-            const isSamp = A.isSampleItem && A.isSampleItem(item);
-            return `
-              <div class="library-card card" style="padding:16px;display:flex;flex-direction:column;gap:10px;justify-content:space-between;">
-                <div style="display:flex;flex-direction:column;gap:6px;">
-                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                    <span style="font-size:14px;font-weight:600;color:var(--text);">${A.escapeHtml(item.title || item.name || 'Untitled')}</span>
-                    ${isSamp ? `<span class="badge-sample">SAMPLE</span>` : ''}
-                  </div>
-                  <span style="font-size:11.5px;color:var(--text-muted);">${A.escapeHtml(item.collection || 'General')}</span>
-                  <p style="margin:0;font-size:12.5px;color:var(--text-secondary);line-height:1.5;">${A.escapeHtml((item.caption || item.body || item.tags || '').slice(0, 120))}</p>
-                </div>
-                <div style="display:flex;align-items:center;justify-content:space-between;padding-top:8px;border-top:1px solid var(--border);">
-                  <button type="button" class="btn-quiet" data-luse="${A.escapeHtml(item.id)}">Use in Write &rarr;</button>
-                  <button type="button" class="btn-quiet" data-ldel="${A.escapeHtml(item.id)}">Delete</button>
-                </div>
-              </div>
-            `;
-          }).join('') : `<div class="card" style="padding:28px;text-align:center;color:var(--text-secondary);grid-column:1/-1;">No items in this section yet.</div>`}
-        </div>
-      </div>
-    `;
-
-    root.querySelectorAll('[data-ltab]').forEach(b => b.onclick = () => { libraryTab = b.dataset.ltab; libraryFilter = 'All'; render(); });
-    root.querySelectorAll('[data-lcol]').forEach(b => b.onclick = () => { libraryFilter = b.dataset.lcol; render(); });
-    const clrS = root.querySelector('#lib-clear-samples');
-    if (clrS) clrS.onclick = () => { if (A.clearSampleItems) A.clearSampleItems(s); A.showToast('Starter samples cleared'); render(); };
-    const addB = root.querySelector('#lib-add-btn');
-    if (addB) addB.onclick = () => { if (typeof openLibraryAddModal === 'function') openLibraryAddModal(); };
-    root.querySelectorAll('[data-luse]').forEach(b => b.onclick = () => {
-      const id = b.dataset.luse;
-      if (libraryTab === 'media') { draft.mediaId = id; }
-      else if (libraryTab === 'templates') {
-        const tpl = (s.templates || []).find(t => t.id === id);
-        if (tpl) { draft.title = tpl.title || draft.title; draft.body = tpl.body || draft.body; }
-      } else {
-        const hg = (s.hashtagGroups || []).find(h => h.id === id);
-        if (hg) { draft.body = (draft.body ? draft.body + '\n\n' : '') + (hg.tags || ''); }
-      }
-      currentView = 'write';
-      render();
-    });
-    root.querySelectorAll('[data-ldel]').forEach(b => b.onclick = () => {
-      const id = b.dataset.ldel;
-      if (libraryTab === 'media') s.mediaLibrary = (s.mediaLibrary || []).filter(x => x.id !== id);
-      else if (libraryTab === 'templates') s.templates = (s.templates || []).filter(x => x.id !== id);
-      else s.hashtagGroups = (s.hashtagGroups || []).filter(x => x.id !== id);
-      A.saveState(s);
-      render();
-    });
-  }
-render();
-    })();
-  </script>
-</body>
-</html>
+  
