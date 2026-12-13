@@ -63,7 +63,7 @@
       { id: 'hg_2', title: 'Engineering Craft', collection: 'Team', favorite: false, tags: '#softwareengineering #uxdesign #calmtech' }
     ];
   }
-
+// Owner/Admin-only internal AI routing config (never shown in regular user UI)
   function defaultAiConfig() {
     return {
       provider: 'Gemini 2.5 Flash',
@@ -477,33 +477,17 @@
       const body = bd.querySelector('.drawer-body');
       body.innerHTML = `
         <div class="rule-card">
-          <div class="eyebrow" style="margin:0;">Gemini AI & Provenance</div>
-          <div class="field-row">
-            <label class="field-label" style="flex:1;">Primary Provider
-              <select class="field-input" id="ai-provider">
-                <option ${ai.provider === 'Gemini 2.5 Flash' ? 'selected' : ''}>Gemini 2.5 Flash</option>
-                <option ${ai.provider === 'Gemini 2.5 Pro' ? 'selected' : ''}>Gemini 2.5 Pro</option>
-              </select>
-            </label>
-            <label class="field-label" style="flex:1;">Fallback
-              <select class="field-input" id="ai-fallback">
-                <option ${ai.fallbackProvider === 'Gemini 2.5 Pro' ? 'selected' : ''}>Gemini 2.5 Pro</option>
-                <option ${ai.fallbackProvider === 'Rule-based condensed' ? 'selected' : ''}>Rule-based condensed</option>
-              </select>
-            </label>
-          </div>
-          <div class="muted" style="font-size:12px;">Usage today: <span class="mono">${ai.requestsToday}</span> requests · <span class="mono">${ai.tokensUsed}</span> tokens · Text adaptation only</div>
+          <div class="eyebrow" style="margin:0;">AI Writing Assistant</div>
+          <div class="muted" style="font-size:12px;">AI writing assistant: Enabled (text-only)</div>
         </div>
         ${platCards}
         <div style="display:flex;justify-content:flex-end;gap:8px;">
-          <button class="btn btn-primary" id="save-rules-btn">Save Rules & AI</button>
+          <button class="btn btn-primary" id="save-rules-btn">Save Workspace Rules</button>
         </div>
       `;
 
       body.querySelector('#save-rules-btn').onclick = () => {
         const s = loadState();
-        s.aiConfig.provider = body.querySelector('#ai-provider').value;
-        s.aiConfig.fallbackProvider = body.querySelector('#ai-fallback').value;
         PLATFORMS.forEach(p => {
           const r = s.rules[p.id] || defaultRulesFor(p.id);
           r.paused = body.querySelector(`[data-rule-paused="${p.id}"]`).checked;
@@ -518,13 +502,13 @@
           s.rules[p.id] = r;
         });
         saveState(s);
-        addAudit('User', 'Updated Rules & Gemini AI configuration');
+        addAudit('User', 'Updated Workspace Rules');
         closeDrawer();
-        showToast('Rules & AI saved');
+        showToast('Workspace Rules saved');
         if (typeof onDone === 'function') onDone();
       };
     }
-    openDrawer('Rules & AI', '', renderBody);
+    openDrawer('Workspace Rules', '', renderBody);
   }
 
   function renderTopbar(rootId, opts) {
@@ -535,7 +519,7 @@
     applyTheme(st.theme);
     const unread = st.notifications.some(n => n.unread);
     const activeView = options.activeView || 'write';
-    const showNav = options.showNav !== false;
+    const showNav = options.showNav !== false && options.showStatus !== false;
 
     root.innerHTML = `
       <header class="topbar">
@@ -561,7 +545,7 @@
               <button class="menu-item" id="menu-theme-btn"><span>Dark Mode</span><span class="switch ${st.theme === 'dark' ? 'on' : ''}"></span></button>
               <button class="menu-item" id="menu-profile-btn"><span>Profile</span><span class="muted">→</span></button>
               <button class="menu-item" id="menu-accounts-btn"><span>My Accounts</span><span class="muted">${connectedCount()}/5</span></button>
-              <button class="menu-item" id="menu-rules-btn"><span>Rules & AI</span><span class="muted">→</span></button>
+              <button class="menu-item" id="menu-rules-btn"><span>Workspace Rules</span><span class="muted">→</span></button>
               <button class="menu-item" id="menu-audit-btn"><span>Audit Log</span><span class="muted">→</span></button>
               <div class="menu-divider"></div>
               <button class="menu-item" id="menu-pause-btn"><span>Global Pause</span><span class="switch ${st.globalPaused ? 'on' : ''}"></span></button>
@@ -642,13 +626,13 @@ API.openSetupModal = function (pid, onDone) {
   if (!p) return;
   const st = loadState();
   const acc = st.accounts[pid] || {};
-  let step = 1, h = acc.handle || '', n = acc.displayName || p.name + ' Account', perms = (acc.permissions && acc.permissions.length) ? acc.permissions.slice() : PERMISSION_LABELS.map(x => x.id);
+  let step = 1, h = acc.handle || '', n = acc.displayName || p.name + ' Account', perms = (acc.permissions && acc.permissions.length) ? acc.permissions.slice() : PERMISSION_LABELS.map(x => x.key);
   function draw() {
     const hdr = '<div class="muted small" style="margin-bottom:8px;">Step ' + step + ' of 3</div>';
     let body = '';
     if (step === 1) body = hdr + '<label class="field-label">Handle<input class="input" id="s-h" value="' + escapeHtml(h) + '" placeholder="@handle"></label><label class="field-label" style="margin-top:8px;">Label<input class="input" id="s-n" value="' + escapeHtml(n) + '"></label><div class="modal-actions"><button class="btn ghost" id="s-c">Cancel</button><button class="btn primary" id="s-1">Continue to Verification →</button></div>';
     else if (step === 2) body = hdr + '<p class="muted">Verify <strong>' + escapeHtml(h || '@' + p.id) + '</strong> on ' + escapeHtml(p.name) + '.</p><label class="field-label">Verification Code<input class="input" id="s-code" value="482910"></label><div class="modal-actions"><button class="btn ghost" id="s-b2">← Back</button><button class="btn primary" id="s-2">Verify & Continue →</button></div>';
-    else body = hdr + '<div class="perm-list">' + PERMISSION_LABELS.map(pm => '<label class="check-row"><input type="checkbox" class="s-p" value="' + pm.id + '"' + (perms.includes(pm.id) ? ' checked' : '') + '> <span><strong>' + pm.label + '</strong> — ' + pm.desc + '</span></label>').join('') + '</div><div class="modal-actions"><button class="btn ghost" id="s-b3">← Back</button><button class="btn primary" id="s-3">Connect & Grant Full Access</button></div>';
+    else body = hdr + '<div class="perm-list">' + PERMISSION_LABELS.map(pm => '<label class="check-row"><input type="checkbox" class="s-p" value="' + pm.key + '"' + (perms.includes(pm.key) ? ' checked' : '') + '> <span><strong>' + pm.label + '</strong>' + '</span></label>').join('') + '</div><div class="modal-actions"><button class="btn ghost" id="s-b3">← Back</button><button class="btn primary" id="s-3">Connect & Grant Full Access</button></div>';
     openModal('Connect ' + p.name, body);
     const g = id => document.getElementById(id);
     if (g('s-c')) g('s-c').onclick = closeModal;
