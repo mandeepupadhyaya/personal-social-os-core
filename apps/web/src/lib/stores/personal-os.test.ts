@@ -541,14 +541,14 @@ describe('Personal Social OS Svelte store transpilation & runtime behavior', () 
     g.$state = <T>(initial: T): T => initial;
     g.$derived = <T>(value: T): T => value;
 
-    const calls: Array<{ url: string; method: string; callerHeader: string | null }> = [];
+    const calls: Array<{ url: string; method: string; callerHeader: string | null; credentials: RequestCredentials | null }> = [];
     let savedCadenceCount = 0;
 
     const mockFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = typeof input === 'string' ? input : input.toString();
       const method = (init?.method || 'GET').toUpperCase();
       const headers = new Headers(init?.headers);
-      calls.push({ url, method, callerHeader: headers.get('X-OpenPost-Caller') });
+      calls.push({ url, method, callerHeader: headers.get('X-OpenPost-Caller'), credentials: init?.credentials ?? null });
 
       const jsonResponse = (body: unknown) =>
         new Response(JSON.stringify(body), {
@@ -654,6 +654,7 @@ describe('Personal Social OS Svelte store transpilation & runtime behavior', () 
       expect(store.cadenceRules[0].maxPostsPerWeek).toBe(5);
       const cadencePost = calls.find((c) => c.method === 'POST' && c.url.includes('/cadence/rules'));
       expect(cadencePost?.callerHeader).toBe('human_web');
+      expect(cadencePost?.credentials).toBe('include');
 
       await store.loadTemplatesRemote('ws-test');
       expect(store.templates).toHaveLength(1);

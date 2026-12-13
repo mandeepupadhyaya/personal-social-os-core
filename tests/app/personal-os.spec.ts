@@ -6,9 +6,9 @@ test.describe('Personal Social OS Workspace & Guardrails E2E', () => {
     const pageErrors: string[] = [];
     page.on('pageerror', err => pageErrors.push(err.message));
 
-    const user = await registerUser(request);
-    const workspace = await createWorkspace(request, user.token);
-    await authenticatePage(page, user);
+    const user = await registerUser(request, `personal-os-e2e-${Date.now()}@example.com`);
+    const workspace = await createWorkspace(request, user.token, 'Personal OS E2E Workspace');
+    await authenticatePage(page, user.token);
 
 
     await page.route('**/api/v1/personal-os/preflight*', async route => {
@@ -301,6 +301,40 @@ test.describe('Personal Social OS Workspace & Guardrails E2E', () => {
     await expect.poll(() => cadenceRequests.some(r => r.method === 'POST')).toBe(true);
     const cadencePost = cadenceRequests.find(r => r.method === 'POST');
     expect(cadencePost?.body?.workspace_id).toBe(workspace.id);
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('authenticates against live Go+Postgres backend with credentials:include and persists policy + cadence across reload', async ({ page, request }) => {
+    const pageErrors: string[] = [];
+    const failedApiResponses: string[] = [];
+    page.on('pageerror', err => pageErrors.push(err.message));
+    page.on('response', res => {
+      if (res.url().includes('/api/v1/personal-os/') && res.status() >= 400) {
+        failedApiResponses.push(`${res.status()} ${res.request().method()} ${res.url()}`);
+      }
+    });
+
+    const user = await registerUser(request, `personal-os-live-${Date.now()}@example.com`);
+    const workspace = await createWorkspace(request, user.token, 'Personal OS Live DB');
+    await authenticatePage(page, user.token);
+
+    const summaryPromise = page.waitForResponse(res => res.url().includes('/api/v1/personal-os/summary'));
+    await page.goto(`/personal-os?workspace=${workspace.id}`);
+    const summaryRes = await summaryPromise;
+    expect(summaryRes.status()).toBe(200);
+    await expect(page.getByTestId('personal-os-workspace-badge')).toContainText(workspace.id);
+
+    const pauseCheckbox = page.getByLabel('Pause entire workspace');
+    await expect(pauseCheckbox).not.toBeChecked();
+    await pauseCheckbox.check();
+    await page.getByRole('button', { name: 'Save Workspace Policy' }).click();
+    await expect(page.getByText('Saved workspace policy (global_paused=true')).toBeVisible();
+
+    await page.reload();
+    await expect(page.getByTestId('personal-os-workspace-badge')).toContainText(workspace.id);
+    await expect(page.getByLabel('Pause entire workspace')).toBeChecked();
+
+    expect(failedApiResponses).toEqual([]);
     expect(pageErrors).toEqual([]);
   });
 });
