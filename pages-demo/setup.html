@@ -47,7 +47,7 @@
 
       function render() {
         var state = SA.getState();
-        if (state.sessionActive) {
+        if (state.sessionActive === true) {
           window.location.replace('workspace.html');
           return;
         }
@@ -102,7 +102,7 @@
         var state = SA.getState();
         state.sessionActive = true;
         SA.addAudit('Completed onboarding and opened Agent Workspace.');
-        SA.saveState();
+        SA.saveState(state);
         window.location.href = 'workspace.html';
       };
 
