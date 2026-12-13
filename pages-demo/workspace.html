@@ -603,7 +603,7 @@
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
               <div class="pill-row">
                 ${plats.map(pl => {
-                  const pm = A.PLATFORM_META[pl] || { code: pl.toUpperCase() };
+                  const pm = (A.PLATFORM_META && A.PLATFORM_META[pl)] || { code: pl.toUpperCase() };
                   const isConn = s.accounts && s.accounts[pl] && s.accounts[pl].connected;
                   return `<button type="button" class="pill ${p === pl ? 'active' : ''}" data-plat="${pl}" style="display:inline-flex;align-items:center;gap:6px;">
                     <span class="status-dot-live ${isConn ? '' : 'off'}" style="width:6px;height:6px;"></span>${pm.code}
