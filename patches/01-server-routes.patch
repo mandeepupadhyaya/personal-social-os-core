@@ -1,0 +1,32 @@
+diff --git a/apps/server/internal/api/routes.go b/apps/server/internal/api/routes.go
+--- a/apps/server/internal/api/routes.go
++++ b/apps/server/internal/api/routes.go
+@@ -46,6 +46,7 @@
+ 	"github.com/openpost/backend/internal/services/oauth2messaging"
+ 	"github.com/openpost/backend/internal/services/organizationownership"
+ 	"github.com/openpost/backend/internal/services/passwordmail"
++	"github.com/openpost/backend/internal/services/personalos"
+ 	"github.com/openpost/backend/internal/services/postgeneration"
+ 	"github.com/openpost/backend/internal/services/postimport"
+ 	"github.com/openpost/backend/internal/services/providerapps"
+@@ -160,6 +161,9 @@
+ 	MCPOAuthHandler  *handlers.MCPOAuthHandler
+ 	MCPHandler       *handlers.MCPHandler
+ 	ProfileHandler   *handlers.ProfileHandler
++	PersonalOSCoordinator *personalos.PipelineCoordinator
++	PersonalOSGateway     *personalos.AgentPublishGateway
++	PersonalOSHandler     *handlers.PersonalOSHandler
+ }
+ 
+ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
+@@ -170,4 +174,10 @@
+ 	}
+ 	profileHandler.RegisterRoutes(api)
+ 
++	personalOSHandler := deps.PersonalOSHandler
++	if personalOSHandler == nil {
++		personalOSHandler = handlers.NewPersonalOSHandler(deps.Authenticator, deps.PersonalOSCoordinator)
++	}
++	personalOSHandler.RegisterRoutes(api)
++
+ 	mediaHandler := deps.MediaHandler

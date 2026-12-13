@@ -48248,3 +48248,5 @@ export interface operations {
         };
     };
 }
+
+export * from './personal-os.schema';

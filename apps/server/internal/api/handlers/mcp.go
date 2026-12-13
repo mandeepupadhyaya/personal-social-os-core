@@ -804,6 +804,9 @@ func (h *MCPHandler) dispatch(ctx context.Context, principal *middleware.Princip
 	case "prompts/get":
 		return mcpGetPrompt(req.Params, mcpScopeIsReadOnly(principal.Scope))
 	case "tools/call":
+		if res, handled, err := h.tryCallPersonalOSMCPTool(req.Params); handled {
+			return res, err
+		}
 		return h.callTool(ctx, principal, req.Params)
 	default:
 		return nil, &mcpError{Code: -32601, Message: "method not found"}

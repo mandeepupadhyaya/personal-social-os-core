@@ -1,0 +1,8 @@
+diff --git a/apps/web/src/lib/app-navigation.ts b/apps/web/src/lib/app-navigation.ts
+--- a/apps/web/src/lib/app-navigation.ts
++++ b/apps/web/src/lib/app-navigation.ts
+@@ -54,3 +54,3 @@
+ 	accounts: ['/accounts'],
+-	settings: ['/settings'],
++	settings: ['/settings', '/personal-os'],
+ 	'local-editors': ['/video-editor', '/quick-cut', '/record']

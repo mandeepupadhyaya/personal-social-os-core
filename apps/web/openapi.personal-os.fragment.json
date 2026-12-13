@@ -1,0 +1,580 @@
+{
+  "paths": {
+    "/personal-os/summary": {
+      "get": {
+        "operationId": "personal-os-summary",
+        "summary": "Return Personal Social OS guardrail defaults, Gemini config, persisted counts, sandbox mode, and MCP tool count",
+        "tags": [
+          "PersonalSocialOS"
+        ],
+        "x-openpost-automation": {
+          "access": "read",
+          "effect": "none",
+          "exposure": "both",
+          "idempotency": "natural",
+          "retry": "safe"
+        }
+      }
+    },
+    "/personal-os/preflight": {
+      "post": {
+        "operationId": "personal-os-preflight",
+        "summary": "Evaluate authentic-media and platform capability preflight",
+        "tags": [
+          "PersonalSocialOS"
+        ],
+        "x-openpost-automation": {
+          "access": "read",
+          "effect": "none",
+          "exposure": "both",
+          "idempotency": "natural",
+          "retry": "safe"
+        }
+      }
+    },
+    "/personal-os/cadence/evaluate": {
+      "post": {
+        "operationId": "personal-os-cadence-evaluate",
+        "summary": "Evaluate per-platform cadence and preferred publishing window",
+        "tags": [
+          "PersonalSocialOS"
+        ],
+        "x-openpost-automation": {
+          "access": "read",
+          "effect": "none",
+          "exposure": "both",
+          "idempotency": "natural",
+          "retry": "safe"
+        }
+      }
+    },
+    "/personal-os/providers/health": {
+      "post": {
+        "operationId": "personal-os-provider-health",
+        "summary": "Check secret-redacted health across target platforms",
+        "tags": [
+          "PersonalSocialOS"
+        ],
+        "x-openpost-automation": {
+          "access": "read",
+          "effect": "none",
+          "exposure": "both",
+          "idempotency": "natural",
+          "retry": "safe"
+        }
+      }
+    },
+    "/personal-os/ai/variants": {
+      "post": {
+        "operationId": "personal-os-ai-variants",
+        "summary": "Generate optional Gemini text variants with token/cost and deterministic fallback tracking",
+        "tags": [
+          "PersonalSocialOS"
+        ],
+        "x-openpost-automation": {
+          "access": "write",
+          "effect": "draft_only",
+          "exposure": "both",
+          "idempotency": "none",
+          "retry": "safe"
+        }
+      }
+    },
+    "/personal-os/approvals": {
+      "get": {
+        "operationId": "personal-os-approvals-list",
+        "summary": "List pending, approved, rejected, or skipped publication approvals",
+        "tags": [
+          "PersonalSocialOS"
+        ],
+        "x-openpost-automation": {
+          "access": "read",
+          "effect": "none",
+          "exposure": "both",
+          "idempotency": "natural",
+          "retry": "safe"
+        }
+      }
+    },
+    "/personal-os/posts/{id}/approve": {
+      "post": {
+        "operationId": "personal-os-post-approve",
+        "summary": "Human-only publication approval (blocks MCP/CLI self-approval)",
+        "tags": [
+          "PersonalSocialOS"
+        ],
+        "x-openpost-automation": {
+          "access": "human_only",
+          "effect": "approval",
+          "exposure": "disabled",
+          "idempotency": "natural",
+          "retry": "safe"
+        }
+      }
+    },
+    "/personal-os/posts/{id}/reject": {
+      "post": {
+        "operationId": "personal-os-post-reject",
+        "summary": "Human-only publication rejection with reason (blocks MCP/CLI callers)",
+        "tags": [
+          "PersonalSocialOS"
+        ],
+        "x-openpost-automation": {
+          "access": "human_only",
+          "effect": "rejection",
+          "exposure": "disabled",
+          "idempotency": "natural",
+          "retry": "safe"
+        }
+      }
+    },
+    "/personal-os/deliveries": {
+      "get": {
+        "operationId": "personal-os-deliveries-list",
+        "summary": "List per-destination deliveries including partial-success, uncertain_timeout, and failed_confirmed states",
+        "tags": [
+          "PersonalSocialOS"
+        ],
+        "x-openpost-automation": {
+          "access": "read",
+          "effect": "none",
+          "exposure": "both",
+          "idempotency": "natural",
+          "retry": "safe"
+        }
+      }
+    },
+    "/personal-os/deliveries/{id}/reconcile": {
+      "post": {
+        "operationId": "personal-os-delivery-reconcile",
+        "summary": "Human-only reconciliation for uncertain_timeout destination deliveries",
+        "tags": [
+          "PersonalSocialOS"
+        ],
+        "x-openpost-automation": {
+          "access": "human_only",
+          "effect": "reconcile",
+          "exposure": "disabled",
+          "idempotency": "natural",
+          "retry": "safe"
+        }
+      }
+    },
+    "/personal-os/deliveries/{id}/retry-failed": {
+      "post": {
+        "operationId": "personal-os-delivery-retry-failed",
+        "summary": "Retry a confirmed failure after inspecting state (blocked on uncertain_timeout)",
+        "tags": [
+          "PersonalSocialOS"
+        ],
+        "x-openpost-automation": {
+          "access": "write",
+          "effect": "retry",
+          "exposure": "both",
+          "idempotency": "inspected_state",
+          "retry": "guarded"
+        }
+      }
+    },
+    "/personal-os/templates": {
+      "get": {
+        "operationId": "personal-os-templates-list",
+        "summary": "List persisted reusable templates for a workspace",
+        "tags": [
+          "PersonalSocialOS"
+        ],
+        "x-openpost-automation": {
+          "access": "read",
+          "effect": "none",
+          "exposure": "both",
+          "idempotency": "natural",
+          "retry": "safe"
+        }
+      },
+      "post": {
+        "operationId": "personal-os-templates-upsert",
+        "summary": "Create or update a reusable template with extracted required variables",
+        "tags": [
+          "PersonalSocialOS"
+        ],
+        "x-openpost-automation": {
+          "access": "write",
+          "effect": "draft_only",
+          "exposure": "both",
+          "idempotency": "natural",
+          "retry": "safe"
+        }
+      }
+    },
+    "/personal-os/templates/render": {
+      "post": {
+        "operationId": "personal-os-templates-render",
+        "summary": "Render reusable template with strict variable validation and optional platform hashtag group",
+        "tags": [
+          "PersonalSocialOS"
+        ],
+        "x-openpost-automation": {
+          "access": "read",
+          "effect": "none",
+          "exposure": "both",
+          "idempotency": "natural",
+          "retry": "safe"
+        }
+      }
+    },
+    "/personal-os/hashtags": {
+      "get": {
+        "operationId": "personal-os-hashtags-list",
+        "summary": "List persisted per-platform hashtag groups for a workspace",
+        "tags": [
+          "PersonalSocialOS"
+        ],
+        "x-openpost-automation": {
+          "access": "read",
+          "effect": "none",
+          "exposure": "both",
+          "idempotency": "natural",
+          "retry": "safe"
+        }
+      },
+      "post": {
+        "operationId": "personal-os-hashtags-upsert",
+        "summary": "Create or update a per-platform hashtag group enforcing platform hashtag limits",
+        "tags": [
+          "PersonalSocialOS"
+        ],
+        "x-openpost-automation": {
+          "access": "write",
+          "effect": "draft_only",
+          "exposure": "both",
+          "idempotency": "natural",
+          "retry": "safe"
+        }
+      }
+    },
+    "/personal-os/pillars": {
+      "get": {
+        "operationId": "personal-os-pillars-list",
+        "summary": "List persisted draft-only content pillar topic slots for a workspace",
+        "tags": [
+          "PersonalSocialOS"
+        ],
+        "x-openpost-automation": {
+          "access": "read",
+          "effect": "none",
+          "exposure": "both",
+          "idempotency": "natural",
+          "retry": "safe"
+        }
+      },
+      "post": {
+        "operationId": "personal-os-pillars-enqueue",
+        "summary": "Enqueue a strictly draft-only content pillar topic slot (never auto-publishes)",
+        "tags": [
+          "PersonalSocialOS"
+        ],
+        "x-openpost-automation": {
+          "access": "write",
+          "effect": "draft_only",
+          "exposure": "both",
+          "idempotency": "none",
+          "retry": "safe"
+        }
+      }
+    },
+    "/personal-os/pillars/slots/{id}/skip": {
+      "post": {
+        "operationId": "personal-os-pillars-slot-skip",
+        "summary": "Explicitly skip a draft-only content pillar topic slot",
+        "tags": [
+          "PersonalSocialOS"
+        ],
+        "x-openpost-automation": {
+          "access": "write",
+          "effect": "draft_only",
+          "exposure": "both",
+          "idempotency": "natural",
+          "retry": "safe"
+        }
+      }
+    },
+    "/personal-os/media/assets": {
+      "get": {
+        "operationId": "personal-os-media-assets-list",
+        "summary": "List SHA-256 deduplicated immutable media library assets by tag, collection, or favorite",
+        "tags": [
+          "PersonalSocialOS"
+        ],
+        "x-openpost-automation": {
+          "access": "read",
+          "effect": "none",
+          "exposure": "both",
+          "idempotency": "natural",
+          "retry": "safe"
+        }
+      },
+      "post": {
+        "operationId": "personal-os-media-assets-register",
+        "summary": "Register an immutable original media asset with SHA-256 deduplication and organization metadata",
+        "tags": [
+          "PersonalSocialOS"
+        ],
+        "x-openpost-automation": {
+          "access": "write",
+          "effect": "draft_only",
+          "exposure": "both",
+          "idempotency": "natural",
+          "retry": "safe"
+        }
+      }
+    },
+    "/personal-os/media/assets/{id}/organize": {
+      "patch": {
+        "operationId": "personal-os-media-assets-organize",
+        "summary": "Update tags, collection, favorite flag, and source attribution without mutating original media",
+        "tags": [
+          "PersonalSocialOS"
+        ],
+        "x-openpost-automation": {
+          "access": "write",
+          "effect": "draft_only",
+          "exposure": "both",
+          "idempotency": "natural",
+          "retry": "safe"
+        }
+      }
+    },
+    "/personal-os/notifications/config": {
+      "get": {
+        "operationId": "personal-os-notifications-config-get",
+        "summary": "Get workspace notification channels, quiet hours, and minimum severity settings",
+        "tags": [
+          "PersonalSocialOS"
+        ],
+        "x-openpost-automation": {
+          "access": "read",
+          "effect": "none",
+          "exposure": "both",
+          "idempotency": "natural",
+          "retry": "safe"
+        }
+      },
+      "post": {
+        "operationId": "personal-os-notifications-config-upsert",
+        "summary": "Update workspace notification channels, quiet hours, and minimum severity settings",
+        "tags": [
+          "PersonalSocialOS"
+        ],
+        "x-openpost-automation": {
+          "access": "write",
+          "effect": "config",
+          "exposure": "both",
+          "idempotency": "natural",
+          "retry": "safe"
+        }
+      }
+    },
+    "/personal-os/notifications/test-dispatch": {
+      "post": {
+        "operationId": "personal-os-notifications-test-dispatch",
+        "summary": "Run a dry-run notification test using SecretRedactingNotifier and quiet-hours enforcement",
+        "tags": [
+          "PersonalSocialOS"
+        ],
+        "x-openpost-automation": {
+          "access": "read",
+          "effect": "none",
+          "exposure": "both",
+          "idempotency": "natural",
+          "retry": "safe"
+        }
+      }
+    },
+    "/personal-os/analytics/ingest": {
+      "post": {
+        "operationId": "personal-os-analytics-ingest",
+        "summary": "Ingest an official_api analytics snapshot (strictly rejects scraped or unverified sources)",
+        "tags": [
+          "PersonalSocialOS"
+        ],
+        "x-openpost-automation": {
+          "access": "write",
+          "effect": "analytics",
+          "exposure": "both",
+          "idempotency": "natural",
+          "retry": "safe"
+        }
+      }
+    },
+    "/personal-os/analytics/metrics": {
+      "get": {
+        "operationId": "personal-os-analytics-metrics",
+        "summary": "List official_api analytics snapshots and per-platform summaries",
+        "tags": [
+          "PersonalSocialOS"
+        ],
+        "x-openpost-automation": {
+          "access": "read",
+          "effect": "none",
+          "exposure": "both",
+          "idempotency": "natural",
+          "retry": "safe"
+        }
+      }
+    },
+    "/personal-os/recommendations": {
+      "post": {
+        "operationId": "personal-os-recommendations",
+        "summary": "Compute deterministic cadence, window, and pillar recommendations from official-API metrics",
+        "tags": [
+          "PersonalSocialOS"
+        ],
+        "x-openpost-automation": {
+          "access": "read",
+          "effect": "none",
+          "exposure": "both",
+          "idempotency": "natural",
+          "retry": "safe"
+        }
+      }
+    },
+    "/personal-os/autopilot/grants": {
+      "get": {
+        "operationId": "personal-os-autopilot-grants-list",
+        "summary": "List opt-in bounded autopilot policy grants (strictly off by default)",
+        "tags": [
+          "PersonalSocialOS"
+        ],
+        "x-openpost-automation": {
+          "access": "read",
+          "effect": "none",
+          "exposure": "both",
+          "idempotency": "natural",
+          "retry": "safe"
+        }
+      },
+      "post": {
+        "operationId": "personal-os-autopilot-grants-upsert",
+        "summary": "Human-only opt-in bounded autopilot grant configuration (blocks MCP/CLI callers)",
+        "tags": [
+          "PersonalSocialOS"
+        ],
+        "x-openpost-automation": {
+          "access": "human_only",
+          "effect": "autopilot_grant",
+          "exposure": "disabled",
+          "idempotency": "natural",
+          "retry": "safe"
+        }
+      }
+    },
+    "/personal-os/autopilot/audit": {
+      "get": {
+        "operationId": "personal-os-autopilot-audit-list",
+        "summary": "List immutable bounded autopilot audit log entries",
+        "tags": [
+          "PersonalSocialOS"
+        ],
+        "x-openpost-automation": {
+          "access": "read",
+          "effect": "none",
+          "exposure": "both",
+          "idempotency": "natural",
+          "retry": "safe"
+        }
+      }
+    },
+    "/personal-os/autopilot/revoke": {
+      "post": {
+        "operationId": "personal-os-autopilot-revoke",
+        "summary": "Instantly revoke opt-in bounded autopilot for a platform or entire workspace",
+        "tags": [
+          "PersonalSocialOS"
+        ],
+        "x-openpost-automation": {
+          "access": "write",
+          "effect": "revoke",
+          "exposure": "both",
+          "idempotency": "natural",
+          "retry": "safe"
+        }
+      }
+    },
+    "/personal-os/sandbox/publish-dry-run": {
+      "post": {
+        "operationId": "personal-os-sandbox-publish-dry-run",
+        "summary": "Run full preflight -> approval -> cadence -> SandboxDispatcher -> redacted notification preview with zero external network calls",
+        "tags": [
+          "PersonalSocialOS"
+        ],
+        "x-openpost-automation": {
+          "access": "read",
+          "effect": "none",
+          "exposure": "both",
+          "idempotency": "natural",
+          "retry": "safe"
+        }
+      }
+    },
+    "/personal-os/cadence/rules": {
+      "get": {
+        "operationId": "personal-os-cadence-rules-list",
+        "summary": "List persisted per-platform weekly caps and preferred posting windows",
+        "tags": [
+          "PersonalSocialOS"
+        ],
+        "x-openpost-automation": {
+          "access": "read",
+          "effect": "none",
+          "exposure": "both",
+          "idempotency": "natural",
+          "retry": "safe"
+        }
+      },
+      "post": {
+        "operationId": "personal-os-cadence-rules-upsert",
+        "summary": "Create or update a per-platform cadence cap and preferred posting window",
+        "tags": [
+          "PersonalSocialOS"
+        ],
+        "x-openpost-automation": {
+          "access": "write",
+          "effect": "config",
+          "exposure": "both",
+          "idempotency": "natural",
+          "retry": "safe"
+        }
+      }
+    },
+    "/personal-os/policy": {
+      "get": {
+        "operationId": "personal-os-policy-get",
+        "summary": "Return persisted Personal Social OS workspace policy (human approval, synthetic media, global pause, and paused platforms)",
+        "tags": [
+          "PersonalSocialOS"
+        ],
+        "x-openpost-automation": {
+          "access": "read",
+          "effect": "none",
+          "exposure": "both",
+          "idempotency": "natural",
+          "retry": "safe"
+        }
+      },
+      "post": {
+        "operationId": "personal-os-policy-set",
+        "summary": "Update Personal Social OS workspace policy and pause controls (human-only; blocks MCP and CLI callers)",
+        "tags": [
+          "PersonalSocialOS"
+        ],
+        "x-openpost-automation": {
+          "access": "human_only",
+          "effect": "write",
+          "exposure": "disabled",
+          "idempotency": "header",
+          "retry": "safe"
+        }
+      }
+    }
+  }
+}

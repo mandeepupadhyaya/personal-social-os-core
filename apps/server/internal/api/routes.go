@@ -46,6 +46,7 @@ import (
 	"github.com/openpost/backend/internal/services/oauth2messaging"
 	"github.com/openpost/backend/internal/services/organizationownership"
 	"github.com/openpost/backend/internal/services/passwordmail"
+	"github.com/openpost/backend/internal/services/personalos"
 	"github.com/openpost/backend/internal/services/postgeneration"
 	"github.com/openpost/backend/internal/services/postimport"
 	"github.com/openpost/backend/internal/services/providerapps"
@@ -160,6 +161,9 @@ type RouteDeps struct {
 	MCPOAuthHandler  *handlers.MCPOAuthHandler
 	MCPHandler       *handlers.MCPHandler
 	ProfileHandler   *handlers.ProfileHandler
+	PersonalOSCoordinator *personalos.PipelineCoordinator
+	PersonalOSGateway     *personalos.AgentPublishGateway
+	PersonalOSHandler     *handlers.PersonalOSHandler
 }
 
 func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
@@ -169,6 +173,12 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 		profileHandler = handlers.NewProfileHandler(deps.DB, deps.Authenticator, deps.MediaStorage)
 	}
 	profileHandler.RegisterRoutes(api)
+
+	personalOSHandler := deps.PersonalOSHandler
+	if personalOSHandler == nil {
+		personalOSHandler = handlers.NewPersonalOSHandler(deps.Authenticator, deps.PersonalOSCoordinator)
+	}
+	personalOSHandler.RegisterRoutes(api)
 
 	mediaHandler := deps.MediaHandler
 	if mediaHandler == nil {

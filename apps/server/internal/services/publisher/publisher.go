@@ -22,6 +22,7 @@ import (
 	"github.com/openpost/backend/internal/services/mediasigner"
 	"github.com/openpost/backend/internal/services/mediastore"
 	"github.com/openpost/backend/internal/services/notifications"
+	"github.com/openpost/backend/internal/services/personalos"
 	"github.com/openpost/backend/internal/services/platformpublishing"
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/services/provideruserresolutions"
@@ -51,6 +52,7 @@ type Service struct {
 	reposts                      RepostScheduler
 	readiness                    *providerreadiness.Service
 	telemetry                    telemetry.Recorder
+	personalOS                   *personalos.PipelineCoordinator
 	userResolutions              *provideruserresolutions.Service
 }
 
@@ -121,6 +123,10 @@ func (s *Service) SetProvider(platformName string, publisher platform.Publisher)
 	s.providerMu.Lock()
 	defer s.providerMu.Unlock()
 	s.providers[platformName] = publisher
+}
+
+func (s *Service) SetPersonalOSCoordinator(coordinator *personalos.PipelineCoordinator) {
+	s.personalOS = coordinator
 }
 
 func (s *Service) SetConnectorRegistry(registry *connectors.Registry, store *connectors.Store) {
@@ -271,6 +277,33 @@ func (s *Service) HandlePublishPublicationJob(ctx context.Context, jobPayload st
 		return platformpublishing.ErrPaused
 	}
 	renditions = eligibleRenditions
+	if s.personalOS != nil {
+		filtered := make([]models.Rendition, 0, len(renditions))
+		for _, rendition := range renditions {
+			if s.personalOS.Config.DisabledPlatforms != nil && s.personalOS.Config.DisabledPlatforms[rendition.Platform] {
+				continue
+			}
+			if s.personalOS.Config.SandboxMode && s.personalOS.Sandbox != nil {
+				s.recordPersonalOSSandboxDispatch(ctx, personalos.DestinationDelivery{
+					WorkspaceID:          publication.WorkspaceID,
+					SourcePublicationID:  publication.ID,
+					DestinationAccountID: rendition.ID,
+					Platform:             rendition.Platform,
+					IdempotencyKey:       personalos.BuildDestinationIdempotencyKey(publication.ID, rendition.ID, rendition.Platform, "live"),
+				})
+				continue
+			}
+			caption := resolvePersonalOSCaption(rendition.Body, rendition.Description, rendition.Title, publication.SourceText, publication.SourceContent, publication.Title)
+			if allowed, _, _ := s.EvaluatePersonalOSLiveRendition(ctx, publication.WorkspaceID, publication.ID, rendition.Platform, caption, nil, nil); !allowed {
+				continue
+			}
+			filtered = append(filtered, rendition)
+		}
+		renditions = filtered
+		if len(renditions) == 0 {
+			return nil
+		}
+	}
 	if err := s.markPublicationPublishing(ctx, publication); err != nil {
 		return err
 	}

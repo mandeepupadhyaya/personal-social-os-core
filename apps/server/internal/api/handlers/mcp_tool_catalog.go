@@ -63,7 +63,7 @@ func mcpDirectToolsForScope(scope string) []map[string]any {
 func (h *MCPHandler) mcpAdvertisedToolsForScope(scope string, mode mcpToolMode) []map[string]any {
 	switch mode {
 	case mcpToolModeSearch:
-		return mcpSearchToolsForScope(scope)
+		return appendPersonalOSMCPTools(mcpSearchToolsForScope(scope))
 	case mcpToolModeBoth:
 		tools := mcpDirectToolsForScope(scope)
 		for _, tool := range mcpSearchToolsForScope(scope) {
@@ -72,9 +72,9 @@ func (h *MCPHandler) mcpAdvertisedToolsForScope(scope string, mode mcpToolMode) 
 			}
 			tools = append(tools, tool)
 		}
-		return tools
+		return appendPersonalOSMCPTools(tools)
 	default:
-		return mcpDirectToolsForScope(scope)
+		return appendPersonalOSMCPTools(mcpDirectToolsForScope(scope))
 	}
 }
 

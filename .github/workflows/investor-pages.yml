@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - docs/reader-feedback-and-agent-prompts
+      - mandeepupadhyaya-social-os-project-foundation
     paths:
       - ".github/workflows/investor-pages.yml"
       - "pages-demo/**"
@@ -25,7 +26,7 @@ jobs:
       - name: Assemble static preview
         run: |
           mkdir -p dist/investor-pages/assets
-          cp pages-demo/index.html pages-demo/styles.css dist/investor-pages/
+          cp pages-demo/index.html pages-demo/personal-os.html pages-demo/styles.css dist/investor-pages/
           cp -R pages-demo/assets/. dist/investor-pages/assets/
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa
         with:

@@ -1,0 +1,87 @@
+diff --git a/apps/server/internal/services/publisher/publisher.go b/apps/server/internal/services/publisher/publisher.go
+--- a/apps/server/internal/services/publisher/publisher.go
++++ b/apps/server/internal/services/publisher/publisher.go
+@@ -23,4 +23,5 @@
+ 	"github.com/openpost/backend/internal/services/mediastore"
+ 	"github.com/openpost/backend/internal/services/notifications"
++	"github.com/openpost/backend/internal/services/personalos"
+ 	"github.com/openpost/backend/internal/services/platformpublishing"
+ 	"github.com/openpost/backend/internal/services/providerreadiness"
+@@ -52,4 +53,5 @@
+ 	readiness                    *providerreadiness.Service
+ 	telemetry                    telemetry.Recorder
++	personalOS                   *personalos.PipelineCoordinator
+ 	userResolutions              *provideruserresolutions.Service
+ }
+@@ -122,4 +124,8 @@
+ 	defer s.providerMu.Unlock()
+ 	s.providers[platformName] = publisher
++}
++
++func (s *Service) SetPersonalOSCoordinator(coordinator *personalos.PipelineCoordinator) {
++	s.personalOS = coordinator
+ }
+ 
+@@ -272,4 +278,31 @@
+ 	}
+ 	renditions = eligibleRenditions
++	if s.personalOS != nil {
++		filtered := make([]models.Rendition, 0, len(renditions))
++		for _, rendition := range renditions {
++			if s.personalOS.Config.DisabledPlatforms != nil && s.personalOS.Config.DisabledPlatforms[rendition.Platform] {
++				continue
++			}
++			if s.personalOS.Config.SandboxMode && s.personalOS.Sandbox != nil {
++				s.recordPersonalOSSandboxDispatch(ctx, personalos.DestinationDelivery{
++					WorkspaceID:          publication.WorkspaceID,
++					SourcePublicationID:  publication.ID,
++					DestinationAccountID: rendition.ID,
++					Platform:             rendition.Platform,
++					IdempotencyKey:       personalos.BuildDestinationIdempotencyKey(publication.ID, rendition.ID, rendition.Platform, "live"),
++				})
++				continue
++			}
++			caption := resolvePersonalOSCaption(rendition.Body, rendition.Description, rendition.Title, publication.SourceText, publication.SourceContent, publication.Title)
++			if allowed, _, _ := s.EvaluatePersonalOSLiveRendition(ctx, publication.WorkspaceID, publication.ID, rendition.Platform, caption, nil, nil); !allowed {
++				continue
++			}
++			filtered = append(filtered, rendition)
++		}
++		renditions = filtered
++		if len(renditions) == 0 {
++			return nil
++		}
++	}
+ 	if err := s.markPublicationPublishing(ctx, publication); err != nil {
+ 		return err
+diff --git a/apps/server/internal/services/publishrecovery/recovery.go b/apps/server/internal/services/publishrecovery/recovery.go
+--- a/apps/server/internal/services/publishrecovery/recovery.go
++++ b/apps/server/internal/services/publishrecovery/recovery.go
+@@ -16,4 +16,5 @@
+ 	"github.com/openpost/backend/internal/jobregistry"
+ 	"github.com/openpost/backend/internal/models"
++	"github.com/openpost/backend/internal/services/personalos"
+ 	"github.com/openpost/backend/internal/services/providerwrite"
+ 	"github.com/openpost/backend/internal/services/publicationauth"
+@@ -21,4 +22,21 @@
+ )
+ 
++// RecoverWithPersonalOS transitions stale-lease deliveries conservatively to uncertain_timeout.
++func RecoverWithPersonalOS(
++	ctx context.Context,
++	coordinator *personalos.PipelineCoordinator,
++	deliveries []*personalos.DestinationDelivery,
++	cutoff time.Time,
++) error {
++	if coordinator == nil {
++		return nil
++	}
++	var failures error
++	for _, d := range deliveries {
++		failures = errors.Join(failures, coordinator.ReconcileStaleLeaseJob(ctx, d, cutoff))
++	}
++	return failures
++}
++
+ var (
+ 	errAuthorizationMissing = errors.New("authorization batch binding is missing")
