@@ -9,6 +9,14 @@
     { id: 'fb', name: 'Facebook', prefix: 'facebook.com/', placeholder: '@alexrivera' }
   ];
 
+  const PLATFORM_LIMITS = {
+    li: 3000,
+    x: 280,
+    ig: 2200,
+    th: 500,
+    fb: 63206
+  };
+
   const PERMISSION_LABELS = [
     { key: 'create', label: 'Create & Publish posts' },
     { key: 'edit', label: 'Edit & Update captions' },
@@ -16,6 +24,23 @@
     { key: 'autoComment', label: 'Auto-Comment & Reply' },
     { key: 'insights', label: 'Read Insights & metrics' }
   ];
+
+  const AUTONOMY_CATEGORIES = ['Achievement', 'Update', 'Milestone', 'Link Share'];
+
+  function defaultRulesFor(id) {
+    return {
+      cadence: id === 'x' || id === 'th' ? 'Daily' : '3x / week',
+      windowStart: '09:00',
+      windowEnd: '18:00',
+      autonomyEnabled: false,
+      autonomyCategories: {
+        Achievement: false,
+        Update: false,
+        Milestone: false,
+        'Link Share': false
+      }
+    };
+  }
 
   function defaultAccounts() {
     const map = {};
@@ -27,36 +52,167 @@
         displayName: '',
         profileUrl: '',
         verified: false,
-        permissions: { create: true, edit: true, schedule: true, autoComment: true, insights: true }
+        textOnlyCapable: p.id !== 'ig',
+        permissions: { create: true, edit: true, schedule: true, autoComment: true, insights: true },
+        rules: defaultRulesFor(p.id)
       };
     });
     return map;
+  }
+
+  function defaultMediaLibrary() {
+    return [
+      {
+        id: 'med_1',
+        filename: 'studio-whiteboard-architecture.jpg',
+        type: 'Photo',
+        tags: ['architecture', 'launch', 'behind-the-scenes'],
+        collection: 'Product Launches',
+        favorite: true,
+        authenticOriginal: true,
+        previewBg: '#e6efe9',
+        previewLabel: 'Original Photo · Studio Whiteboard',
+        previewDataUrl: '',
+        createdAt: new Date(Date.now() - 86400000 * 3).toISOString()
+      },
+      {
+        id: 'med_2',
+        filename: 'founder-desk-demo-clip.mp4',
+        type: 'Video',
+        tags: ['demo', 'walkthrough', 'update'],
+        collection: 'Behind the Scenes',
+        favorite: false,
+        authenticOriginal: true,
+        previewBg: '#ebe7df',
+        previewLabel: 'Original Video · 0:34 Demo Clip',
+        previewDataUrl: '',
+        createdAt: new Date(Date.now() - 86400000 * 2).toISOString()
+      },
+      {
+        id: 'med_3',
+        filename: 'team-shipping-milestone.png',
+        type: 'Photo',
+        tags: ['milestone', 'team', 'release'],
+        collection: 'Team',
+        favorite: true,
+        authenticOriginal: true,
+        previewBg: '#e4e8f0',
+        previewLabel: 'Original Photo · Team Milestone',
+        previewDataUrl: '',
+        createdAt: new Date(Date.now() - 86400000).toISOString()
+      }
+    ];
+  }
+
+  function defaultTemplates() {
+    return [
+      {
+        id: 'tpl_1',
+        name: 'Launch Announcement',
+        category: 'Milestone',
+        body: 'We just shipped a new milestone for Personal Social OS: calm scheduling, strict human approval, and authentic-only media.'
+      },
+      {
+        id: 'tpl_2',
+        name: 'Weekly Engineering Update',
+        category: 'Update',
+        body: 'This week we hardened idempotency keys, conservative delivery retries, and per-platform preflight checks.'
+      },
+      {
+        id: 'tpl_3',
+        name: 'Quick Link Share',
+        category: 'Link Share',
+        body: 'Sharing our latest notes on building low-cost, human-in-the-loop social workflows:'
+      }
+    ];
+  }
+
+  function defaultHashtagGroups() {
+    return [
+      { id: 'hg_1', name: 'Product & AI', tags: '#BuildInPublic #HumanInTheLoop #GeminiAI #SocialOS' },
+      { id: 'hg_2', name: 'Engineering', tags: '#SoftwareEngineering #Reliability #Idempotency #WebDev' },
+      { id: 'hg_3', name: 'Founder Notes', tags: '#IndieMaker #CalmTech #CreatorTools' }
+    ];
+  }
+
+  function defaultAiConfig() {
+    return {
+      primaryProvider: 'Gemini',
+      primaryModel: 'gemini-2.5-flash',
+      fallbackProvider: 'OpenAI',
+      fallbackModel: 'gpt-4o-mini',
+      textOnlyLocked: true,
+      simulateFallback: false,
+      requests: 0,
+      tokens: 0,
+      lastProvenance: null
+    };
+  }
+
+  function defaultNotifications() {
+    return [
+      {
+        id: 'notif_seed_1',
+        title: 'Human Approval Default Active',
+        message: 'All scheduled drafts require explicit human approval unless opt-in autonomy is enabled per platform.',
+        severity: 'info',
+        read: false,
+        timestamp: new Date().toISOString()
+      },
+      {
+        id: 'notif_seed_2',
+        title: 'Authentic Media Rule Enforced',
+        message: 'Instagram posts require an Authentic Original Photo or Video from your Media Library. No synthetic images allowed.',
+        severity: 'warn',
+        read: false,
+        timestamp: new Date().toISOString()
+      }
+    ];
   }
 
   function defaultState() {
     return {
       theme: 'light',
       sessionActive: false,
-      profile: { displayName: 'Alex Rivera', primaryHandle: '@alexrivera' },
+      profile: {
+        name: 'Alex Rivera',
+        role: 'Founder & Creator',
+        email: 'alex@socialos.local',
+        timezone: 'America/Los_Angeles'
+      },
       globalPaused: false,
       dryRun: false,
       accounts: defaultAccounts(),
       autoCommentDefaults: {
-        li: { firstComment: true, autoReply: false, template: 'Full write-up and source links in the thread below.' },
-        x: { firstComment: true, autoReply: true, template: 'Bookmarking the repo and changelog here.' },
-        ig: { firstComment: true, autoReply: false, template: 'Details and behind-the-scenes notes in bio.' },
-        th: { firstComment: false, autoReply: true, template: 'Happy to share the setup if helpful.' },
-        fb: { firstComment: false, autoReply: false, template: 'Read the full update at the link.' }
+        enabled: true,
+        delayMinutes: 10,
+        template: 'Thanks for reading! Drop your thoughts or questions below.'
       },
+      mediaLibrary: defaultMediaLibrary(),
+      templates: defaultTemplates(),
+      hashtagGroups: defaultHashtagGroups(),
+      aiConfig: defaultAiConfig(),
+      notifications: defaultNotifications(),
       ideas: [
-        { id: 'idea-1', title: 'v2.4 Shipped: Zero-Config Local Workspace', category: 'Achievement', notes: 'Highlight 40% faster build times and editorial UI.' },
-        { id: 'idea-2', title: 'Why Human-in-the-Loop Preflight Matters', category: 'Update', notes: 'Share checklist for authentic media and platform rules.' },
-        { id: 'idea-3', title: '1,000th Community Contributor Milestone', category: 'Milestone', notes: 'Thank contributors and link release notes.' }
+        {
+          id: 'idea_1',
+          title: 'Why Human-in-the-Loop Beats Fully Autonomous Social Agents',
+          notes: 'Highlight brand voice protection, authentic media, and zero-surprise publishing.',
+          tags: ['Thought Leadership', 'AI'],
+          status: 'Active',
+          createdAt: new Date(Date.now() - 86400000 * 2).toISOString()
+        },
+        {
+          id: 'idea_2',
+          title: 'Behind the Scenes: Our Zero-Duplicate Queue Architecture',
+          notes: 'Explain idempotency keys, conservative status checks, and cross-posting to unserved channels.',
+          tags: ['Engineering', 'Architecture'],
+          status: 'Active',
+          createdAt: new Date(Date.now() - 86400000).toISOString()
+        }
       ],
       queue: [],
-      audit: [
-        { id: 'aud-1', ts: 'Initialized', actor: 'System', action: 'Workspace initialized with local-first state.' }
-      ]
+      audit: []
     };
   }
 
@@ -66,449 +222,463 @@
       if (!raw) return defaultState();
       const parsed = JSON.parse(raw);
       const base = defaultState();
-      const merged = Object.assign({}, base, parsed);
-      merged.profile = Object.assign({}, base.profile, parsed.profile || {});
-      merged.accounts = Object.assign({}, base.accounts, parsed.accounts || {});
-      merged.autoCommentDefaults = Object.assign({}, base.autoCommentDefaults, parsed.autoCommentDefaults || {});
+      const merged = {
+        ...base,
+        ...parsed,
+        profile: { ...base.profile, ...(parsed.profile || {}) },
+        autoCommentDefaults: { ...base.autoCommentDefaults, ...(parsed.autoCommentDefaults || {}) },
+        aiConfig: { ...base.aiConfig, ...(parsed.aiConfig || {}), textOnlyLocked: true },
+        accounts: { ...base.accounts }
+      };
+      PLATFORMS.forEach(p => {
+        const savedAcc = (parsed.accounts && parsed.accounts[p.id]) || {};
+        merged.accounts[p.id] = {
+          ...base.accounts[p.id],
+          ...savedAcc,
+          textOnlyCapable: p.id === 'ig' ? false : (savedAcc.textOnlyCapable !== undefined ? savedAcc.textOnlyCapable : true),
+          permissions: { ...base.accounts[p.id].permissions, ...(savedAcc.permissions || {}) },
+          rules: {
+            ...defaultRulesFor(p.id),
+            ...(savedAcc.rules || {}),
+            autonomyCategories: {
+              ...defaultRulesFor(p.id).autonomyCategories,
+              ...((savedAcc.rules && savedAcc.rules.autonomyCategories) || {})
+            }
+          }
+        };
+      });
+      if (!Array.isArray(merged.mediaLibrary)) merged.mediaLibrary = base.mediaLibrary;
+      if (!Array.isArray(merged.templates)) merged.templates = base.templates;
+      if (!Array.isArray(merged.hashtagGroups)) merged.hashtagGroups = base.hashtagGroups;
+      if (!Array.isArray(merged.notifications)) merged.notifications = base.notifications;
+      if (!Array.isArray(merged.ideas)) merged.ideas = base.ideas;
+      if (!Array.isArray(merged.queue)) merged.queue = [];
+      if (!Array.isArray(merged.audit)) merged.audit = [];
       return merged;
     } catch (e) {
       return defaultState();
     }
   }
 
-  let state = loadState();
-  let onStateChange = null;
+  function saveState(state) {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  }
 
   function applyTheme(theme) {
-    document.documentElement.dataset.theme = theme === 'dark' ? 'dark' : 'light';
-  }
-  applyTheme(state.theme);
-
-  function saveState(next) {
-    if (next) state = next;
-    applyTheme(state.theme);
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch (e) {}
-    if (typeof onStateChange === 'function') onStateChange(state);
+    document.documentElement.setAttribute('data-theme', theme === 'dark' ? 'dark' : 'light');
   }
 
-  function addAudit(action, actor) {
-    const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    state.audit.unshift({ id: 'aud-' + Date.now(), ts: now, actor: actor || 'User', action });
-    if (state.audit.length > 50) state.audit = state.audit.slice(0, 50);
-  }
-
-  function connectedCount() {
-    return PLATFORMS.filter(p => state.accounts[p.id] && state.accounts[p.id].connected).length;
+  function uid(prefix) {
+    return (prefix || 'id') + '_' + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4);
   }
 
   function escapeHtml(str) {
-    return String(str || '').replace(/[&<>"']/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-    });
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
   }
 
-  // Modal state
-  let modalState = { type: null, platformId: null, step: 1, code: '482910', draft: {} };
-
-  function ensureModalRoot() {
-    let root = document.getElementById('sa-modal-root');
-    if (!root) {
-      root = document.createElement('div');
-      root.id = 'sa-modal-root';
-      document.body.appendChild(root);
+  function computeIdempotencyKey(text, destinations, scheduledAt) {
+    const normalized = String(text || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    const destStr = (destinations || []).slice().sort().join(',');
+    const slotStr = String(scheduledAt || 'now').trim();
+    const input = normalized + '|' + destStr + '|' + slotStr;
+    let hash = 2166136261;
+    for (let i = 0; i < input.length; i++) {
+      hash ^= input.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
     }
-    return root;
+    return 'IDEMP-' + (hash >>> 0).toString(16).toUpperCase().padStart(8, '0');
+  }
+
+  function addAudit(action, detail, category, meta) {
+    const state = loadState();
+    state.audit.unshift({
+      id: uid('aud'),
+      timestamp: new Date().toISOString(),
+      action: action || 'Event',
+      category: category || 'General',
+      detail: detail || '',
+      meta: meta || null
+    });
+    if (state.audit.length > 250) state.audit.length = 250;
+    saveState(state);
+  }
+
+  function addNotification(title, message, severity) {
+    const state = loadState();
+    state.notifications.unshift({
+      id: uid('notif'),
+      title: title || 'Notification',
+      message: message || '',
+      severity: severity || 'info',
+      read: false,
+      timestamp: new Date().toISOString()
+    });
+    if (state.notifications.length > 60) state.notifications.length = 60;
+    saveState(state);
+  }
+
+  function toggleTheme() {
+    const state = loadState();
+    state.theme = state.theme === 'dark' ? 'light' : 'dark';
+    saveState(state);
+    applyTheme(state.theme);
+    addAudit('Theme Changed', 'Switched to ' + state.theme + ' mode', 'Pause/Rule');
+    renderTopbar();
+  }
+
+  function toggleGlobalPause() {
+    const state = loadState();
+    state.globalPaused = !state.globalPaused;
+    saveState(state);
+    addAudit('Global Pause', state.globalPaused ? 'All publishing paused globally' : 'Global pause lifted', 'Pause/Rule');
+    addNotification(
+      state.globalPaused ? 'Global Pause Enabled' : 'Global Pause Lifted',
+      state.globalPaused ? 'All automated and scheduled publishing is paused.' : 'Publishing has resumed per platform rules.',
+      state.globalPaused ? 'warn' : 'info'
+    );
+    window.dispatchEvent(new CustomEvent('app:state-updated'));
+    renderTopbar();
+  }
+
+  function logOut() {
+    const state = loadState();
+    state.sessionActive = false;
+    saveState(state);
+    addAudit('Session Ended', 'User logged out', 'General');
+    window.location.href = 'index.html';
+  }
+
+  function openModal(title, bodyHtml, footerHtml) {
+    let backdrop = document.getElementById('app-modal-backdrop');
+    if (!backdrop) {
+      backdrop = document.createElement('div');
+      backdrop.id = 'app-modal-backdrop';
+      backdrop.className = 'modal-backdrop';
+      document.body.appendChild(backdrop);
+    }
+    backdrop.innerHTML = `
+      <div class="modal-card" role="dialog" aria-modal="true" aria-label="${escapeHtml(title)}">
+        <div class="modal-header">
+          <h3>${escapeHtml(title)}</h3>
+          <button type="button" class="icon-btn" id="modal-close-x" aria-label="Close modal">✕</button>
+        </div>
+        <div class="modal-body">${bodyHtml}</div>
+        ${footerHtml ? `<div class="modal-footer">${footerHtml}</div>` : ''}
+      </div>
+    `;
+    backdrop.classList.add('open');
+    document.getElementById('modal-close-x').onclick = closeModal;
+    backdrop.onclick = (e) => { if (e.target === backdrop) closeModal(); };
   }
 
   function closeModal() {
-    modalState = { type: null, platformId: null, step: 1, code: '482910', draft: {} };
-    const root = document.getElementById('sa-modal-root');
-    if (root) root.innerHTML = '';
+    const backdrop = document.getElementById('app-modal-backdrop');
+    if (backdrop) backdrop.classList.remove('open');
   }
 
-  function openSetupModal(platformId) {
-    const p = PLATFORMS.find(x => x.id === platformId);
-    if (!p) return;
-    const code = String(Math.floor(100000 + Math.random() * 900000));
-    const existing = state.accounts[platformId] || {};
-    modalState = {
-      type: 'setup',
-      platformId,
-      step: 1,
-      code,
-      draft: {
-        handle: existing.handle || state.profile.primaryHandle || p.placeholder,
-        displayName: existing.displayName || state.profile.displayName || 'Alex Rivera',
-        profileUrl: existing.profileUrl || (p.prefix + (state.profile.primaryHandle || 'alexrivera').replace(/^@/, '')),
-        enteredCode: '',
-        permissions: Object.assign({ create: true, edit: true, schedule: true, autoComment: true, insights: true }, existing.permissions || {})
-      }
+  function openNotificationsModal() {
+    const state = loadState();
+    const listHtml = state.notifications.length
+      ? state.notifications.map(n => `
+          <div class="notif-item ${n.read ? '' : 'unread'} ${escapeHtml(n.severity || 'info')}">
+            <div>
+              <strong>${escapeHtml(n.title)}</strong>
+              <p class="muted" style="margin:4px 0 0;">${escapeHtml(n.message)}</p>
+              <span class="mono" style="font-size:11px;color:var(--text-secondary);">${new Date(n.timestamp).toLocaleString()}</span>
+            </div>
+          </div>
+        `).join('')
+      : '<p class="muted">No operational notifications.</p>';
+
+    openModal(
+      'Notifications (Non-Secret)',
+      `<div class="policy-banner" style="margin-bottom:12px;">
+        <span>Operational alerts only — tokens, API keys, and credentials are never stored or displayed here.</span>
+      </div>
+      <div class="notif-list">${listHtml}</div>`,
+      `<button type="button" class="btn-secondary" id="notif-mark-read">Mark all read</button>
+       <button type="button" class="btn-secondary" id="notif-clear-read">Clear read</button>
+       <button type="button" class="btn-primary" id="notif-done">Done</button>`
+    );
+
+    const markBtn = document.getElementById('notif-mark-read');
+    if (markBtn) markBtn.onclick = () => {
+      const s = loadState();
+      s.notifications.forEach(n => { n.read = true; });
+      saveState(s);
+      renderTopbar();
+      openNotificationsModal();
     };
-    renderModal();
+    const clearBtn = document.getElementById('notif-clear-read');
+    if (clearBtn) clearBtn.onclick = () => {
+      const s = loadState();
+      s.notifications = s.notifications.filter(n => !n.read);
+      saveState(s);
+      renderTopbar();
+      openNotificationsModal();
+    };
+    const doneBtn = document.getElementById('notif-done');
+    if (doneBtn) doneBtn.onclick = closeModal;
   }
 
-  function openManageModal(platformId) {
-    modalState = { type: 'manage', platformId, step: 1, code: '', draft: {} };
-    renderModal();
+  function openManageAccountModal(platformId) {
+    const p = PLATFORMS.find(item => item.id === platformId);
+    if (!p) return;
+    const state = loadState();
+    const acc = state.accounts[p.id];
+    const isIg = p.id === 'ig';
+
+    const permRows = PERMISSION_LABELS.map(perm => `
+      <label class="check-row">
+        <input type="checkbox" data-perm="${perm.key}" ${acc.permissions[perm.key] ? 'checked' : ''} />
+        <span>${escapeHtml(perm.label)}</span>
+      </label>
+    `).join('');
+
+    openModal(
+      'Manage Account: ' + p.name,
+      `
+        <div class="form-stack">
+          <div class="field-group">
+            <label>Handle</label>
+            <input type="text" id="mgr-handle" value="${escapeHtml(acc.handle)}" placeholder="${escapeHtml(p.placeholder)}" />
+          </div>
+          <div class="field-group">
+            <label>Display Name</label>
+            <input type="text" id="mgr-name" value="${escapeHtml(acc.displayName)}" placeholder="${escapeHtml(state.profile.name)}" />
+          </div>
+          <label class="check-row">
+            <input type="checkbox" id="mgr-paused" ${acc.paused ? 'checked' : ''} />
+            <span>Pause this platform without disconnecting</span>
+          </label>
+          <label class="check-row">
+            <input type="checkbox" id="mgr-textonly" ${acc.textOnlyCapable ? 'checked' : ''} ${isIg ? 'disabled' : ''} />
+            <span>Text-only posting capable ${isIg ? '(Blocked: Instagram requires Authentic Original media)' : ''}</span>
+          </label>
+          <div class="field-group" style="margin-top:8px;">
+            <label>Granted Scopes & Permissions</label>
+            <div class="form-stack">${permRows}</div>
+          </div>
+        </div>
+      `,
+      `
+        <button type="button" class="btn-secondary" id="mgr-disconnect" style="color:var(--danger);">Disconnect</button>
+        <button type="button" class="btn-primary" id="mgr-save">Save Account Settings</button>
+      `
+    );
+
+    document.getElementById('mgr-save').onclick = () => {
+      const s = loadState();
+      const target = s.accounts[p.id];
+      const wasPaused = target.paused;
+      target.handle = document.getElementById('mgr-handle').value.trim();
+      target.displayName = document.getElementById('mgr-name').value.trim();
+      target.paused = document.getElementById('mgr-paused').checked;
+      target.textOnlyCapable = isIg ? false : document.getElementById('mgr-textonly').checked;
+      document.querySelectorAll('#app-modal-backdrop input[data-perm]').forEach(cb => {
+        target.permissions[cb.getAttribute('data-perm')] = cb.checked;
+      });
+      saveState(s);
+      addAudit('Account Updated', p.name + ' settings updated' + (target.paused !== wasPaused ? (target.paused ? ' (Paused)' : ' (Resumed)') : ''), 'Pause/Rule');
+      if (target.paused && !wasPaused) {
+        addNotification(p.name + ' Paused', p.name + ' was paused without disconnecting.', 'warn');
+      }
+      closeModal();
+      window.dispatchEvent(new CustomEvent('app:state-updated'));
+      openAccountsModal();
+    };
+
+    document.getElementById('mgr-disconnect').onclick = () => {
+      const s = loadState();
+      s.accounts[p.id].connected = false;
+      s.accounts[p.id].paused = false;
+      saveState(s);
+      addAudit('Account Disconnected', p.name + ' disconnected by user', 'Pause/Rule');
+      addNotification(p.name + ' Disconnected', p.name + ' was disconnected. Reconnect in My Accounts.', 'danger');
+      closeModal();
+      window.dispatchEvent(new CustomEvent('app:state-updated'));
+      openAccountsModal();
+    };
+  }
+
+  function openAccountsModal() {
+    const state = loadState();
+    const rows = PLATFORMS.map(p => {
+      const acc = state.accounts[p.id];
+      const statusText = !acc.connected
+        ? 'Not connected'
+        : acc.paused
+          ? 'Paused (Connected)'
+          : 'Connected · ' + (acc.handle || p.placeholder);
+      return `
+        <div class="account-row">
+          <div>
+            <strong>${escapeHtml(p.name)}</strong>
+            <div class="muted">${escapeHtml(statusText)}</div>
+          </div>
+          <div style="display:flex;gap:8px;">
+            ${acc.connected
+              ? `<button type="button" class="btn-secondary btn-sm" data-manage="${p.id}">Manage</button>`
+              : `<a class="btn-primary btn-sm" href="setup.html">Setup</a>`}
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    openModal(
+      'My Accounts',
+      `<div class="form-stack">${rows}</div>`,
+      `<a class="btn-secondary" href="setup.html">Open Setup Wizard</a>
+       <button type="button" class="btn-primary" id="acc-close-btn">Done</button>`
+    );
+
+    document.querySelectorAll('#app-modal-backdrop [data-manage]').forEach(btn => {
+      btn.onclick = () => openManageAccountModal(btn.getAttribute('data-manage'));
+    });
+    const closeBtn = document.getElementById('acc-close-btn');
+    if (closeBtn) closeBtn.onclick = closeModal;
   }
 
   function openProfileModal() {
-    modalState = {
-      type: 'profile',
-      platformId: null,
-      step: 1,
-      code: '',
-      draft: {
-        displayName: state.profile.displayName || '',
-        primaryHandle: state.profile.primaryHandle || ''
-      }
-    };
-    renderModal();
-  }
-
-  function renderModal() {
-    const root = ensureModalRoot();
-    if (!modalState.type) {
-      root.innerHTML = '';
-      return;
-    }
-
-    if (modalState.type === 'profile') {
-      root.innerHTML =
-        '<div class="modal-backdrop open" id="sa-backdrop">' +
-          '<div class="modal-dialog" role="dialog" aria-modal="true">' +
-            '<div class="modal-header">' +
-              '<div><div class="eyebrow">Profile Settings</div><h3 class="display-title" style="font-size:1.5rem;margin-top:4px;">Editorial Identity</h3></div>' +
-              '<button class="btn btn-secondary btn-sm" id="sa-close-modal" type="button">Close</button>' +
-            '</div>' +
-            '<div class="field"><label>Display Name</label><input class="input" id="sa-prof-name" value="' + escapeHtml(modalState.draft.displayName) + '"></div>' +
-            '<div class="field"><label>Primary Handle</label><input class="input" id="sa-prof-handle" value="' + escapeHtml(modalState.draft.primaryHandle) + '"></div>' +
-            '<div style="display:flex;justify-content:flex-end;gap:10px;margin-top:16px;">' +
-              '<button class="btn btn-secondary" id="sa-cancel-modal" type="button">Cancel</button>' +
-              '<button class="btn btn-primary" id="sa-save-profile" type="button">Save Profile</button>' +
-            '</div>' +
-          '</div>' +
-        '</div>';
-      document.getElementById('sa-close-modal').onclick = closeModal;
-      document.getElementById('sa-cancel-modal').onclick = closeModal;
-      document.getElementById('sa-save-profile').onclick = function () {
-        state.profile.displayName = document.getElementById('sa-prof-name').value.trim() || 'Alex Rivera';
-        state.profile.primaryHandle = document.getElementById('sa-prof-handle').value.trim() || '@alexrivera';
-        addAudit('Updated profile identity (' + state.profile.primaryHandle + ').');
-        saveState();
-        closeModal();
-      };
-      return;
-    }
-
-    const p = PLATFORMS.find(x => x.id === modalState.platformId);
-    const acc = state.accounts[modalState.platformId];
-
-    if (modalState.type === 'manage') {
-      const permsHtml = PERMISSION_LABELS.map(item =>
-        '<div class="check-row ' + (acc.permissions[item.key] ? 'ok' : '') + '">' +
-          '<span>' + (acc.permissions[item.key] ? '✓' : '—') + '</span>' +
-          '<span>' + escapeHtml(item.label) + '</span>' +
-        '</div>'
-      ).join('');
-      root.innerHTML =
-        '<div class="modal-backdrop open" id="sa-backdrop">' +
-          '<div class="modal-dialog" role="dialog" aria-modal="true">' +
-            '<div class="modal-header">' +
-              '<div><div class="eyebrow">Manage Account</div><h3 class="display-title" style="font-size:1.55rem;margin-top:4px;">' + escapeHtml(p.name) + '</h3></div>' +
-              '<button class="btn btn-secondary btn-sm" id="sa-close-modal" type="button">Close</button>' +
-            '</div>' +
-            '<div class="card" style="padding:14px;margin-bottom:14px;">' +
-              '<div class="mono-label">Connected Handle</div>' +
-              '<div style="font-weight:600;margin-top:2px;">' + escapeHtml(acc.displayName) + ' (' + escapeHtml(acc.handle) + ')</div>' +
-              '<div class="muted" style="font-size:12.5px;margin-top:2px;">' + escapeHtml(acc.profileUrl) + '</div>' +
-            '</div>' +
-            '<div class="mono-label" style="margin-bottom:8px;">Granted Permissions</div>' +
-            '<div class="list-stack" style="gap:6px;margin-bottom:18px;">' + permsHtml + '</div>' +
-            '<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;">' +
-              '<button class="btn btn-danger btn-sm" id="sa-disconnect-acc" type="button">Disconnect</button>' +
-              '<button class="btn ' + (acc.paused ? 'btn-accent' : 'btn-secondary') + ' btn-sm" id="sa-toggle-pause-acc" type="button">' + (acc.paused ? 'Resume Platform' : 'Pause Platform') + '</button>' +
-            '</div>' +
-          '</div>' +
-        '</div>';
-      document.getElementById('sa-close-modal').onclick = closeModal;
-      document.getElementById('sa-toggle-pause-acc').onclick = function () {
-        acc.paused = !acc.paused;
-        addAudit((acc.paused ? 'Paused ' : 'Resumed ') + p.name + ' (' + acc.handle + ').');
-        saveState();
-        renderModal();
-      };
-      document.getElementById('sa-disconnect-acc').onclick = function () {
-        acc.connected = false;
-        acc.verified = false;
-        acc.paused = false;
-        addAudit('Disconnected ' + p.name + '.');
-        saveState();
-        closeModal();
-      };
-      return;
-    }
-
-    // 3-step Setup Modal
-    const step = modalState.step;
-    let bodyHtml = '';
-    if (step === 1) {
-      bodyHtml =
-        '<div class="field"><label>Account Handle</label><input class="input" id="sa-step1-handle" value="' + escapeHtml(modalState.draft.handle) + '"></div>' +
-        '<div class="field"><label>Display Name</label><input class="input" id="sa-step1-name" value="' + escapeHtml(modalState.draft.displayName) + '"></div>' +
-        '<div class="field"><label>Profile URL</label><input class="input" id="sa-step1-url" value="' + escapeHtml(modalState.draft.profileUrl) + '"></div>' +
-        '<div style="display:flex;justify-content:flex-end;gap:10px;margin-top:16px;">' +
-          '<button class="btn btn-secondary" id="sa-cancel-modal" type="button">Cancel</button>' +
-          '<button class="btn btn-primary" id="sa-step1-next" type="button">Continue to Verify →</button>' +
-        '</div>';
-    } else if (step === 2) {
-      bodyHtml =
-        '<p class="muted" style="font-size:13.5px;margin-top:0;">Confirm ownership of <strong>' + escapeHtml(modalState.draft.handle) + '</strong> using the 6-digit verification code below.</p>' +
-        '<div class="code-box">' + modalState.code + '</div>' +
-        '<div style="display:flex;gap:8px;margin-bottom:14px;">' +
-          '<button class="btn btn-secondary btn-sm" id="sa-copy-code" type="button">Copy Code</button>' +
-          '<button class="btn btn-accent btn-sm" id="sa-instant-verify" type="button">Instant Verify</button>' +
-        '</div>' +
-        '<div class="field"><label>Enter 6-Digit Code</label><input class="input" id="sa-step2-code" maxlength="6" placeholder="000000" value="' + escapeHtml(modalState.draft.enteredCode) + '"></div>' +
-        '<div id="sa-step2-err" class="muted" style="font-size:12.5px;color:var(--danger);min-height:18px;"></div>' +
-        '<div style="display:flex;justify-content:space-between;gap:10px;margin-top:10px;">' +
-          '<button class="btn btn-secondary" id="sa-step2-back" type="button">← Back</button>' +
-          '<button class="btn btn-primary" id="sa-step2-next" type="button">Verify & Continue →</button>' +
-        '</div>';
-    } else {
-      const checks = PERMISSION_LABELS.map(item =>
-        '<label class="check-row ok" style="cursor:pointer;">' +
-          '<input type="checkbox" class="sa-perm-chk" data-key="' + item.key + '" ' + (modalState.draft.permissions[item.key] ? 'checked' : '') + '>' +
-          '<span>' + escapeHtml(item.label) + '</span>' +
-        '</label>'
-      ).join('');
-      bodyHtml =
-        '<p class="muted" style="font-size:13.5px;margin-top:0;">Grant full agent access for <strong>' + escapeHtml(p.name) + '</strong>.</p>' +
-        '<div class="list-stack" style="gap:8px;margin-bottom:18px;">' + checks + '</div>' +
-        '<div style="display:flex;justify-content:space-between;gap:10px;">' +
-          '<button class="btn btn-secondary" id="sa-step3-back" type="button">← Back</button>' +
-          '<button class="btn btn-primary" id="sa-step3-finish" type="button">Grant Full Access & Connect</button>' +
-        '</div>';
-    }
-
-    root.innerHTML =
-      '<div class="modal-backdrop open" id="sa-backdrop">' +
-        '<div class="modal-dialog" role="dialog" aria-modal="true">' +
-          '<div class="modal-header">' +
-            '<div><div class="eyebrow">Connect ' + escapeHtml(p.name) + '</div><h3 class="display-title" style="font-size:1.5rem;margin-top:4px;">Per-App Verification</h3></div>' +
-            '<button class="btn btn-secondary btn-sm" id="sa-close-modal" type="button">Close</button>' +
-          '</div>' +
-          '<div class="step-bar">' +
-            '<div class="step-pill ' + (step === 1 ? 'active' : '') + '">1. Enter Account</div>' +
-            '<div class="step-pill ' + (step === 2 ? 'active' : '') + '">2. Verify Account</div>' +
-            '<div class="step-pill ' + (step === 3 ? 'active' : '') + '">3. Full Access</div>' +
-          '</div>' +
-          bodyHtml +
-        '</div>' +
-      '</div>';
-
-    document.getElementById('sa-close-modal').onclick = closeModal;
-    if (step === 1) {
-      document.getElementById('sa-cancel-modal').onclick = closeModal;
-      document.getElementById('sa-step1-next').onclick = function () {
-        modalState.draft.handle = document.getElementById('sa-step1-handle').value.trim() || p.placeholder;
-        modalState.draft.displayName = document.getElementById('sa-step1-name').value.trim() || state.profile.displayName;
-        modalState.draft.profileUrl = document.getElementById('sa-step1-url').value.trim() || p.prefix;
-        modalState.step = 2;
-        renderModal();
-      };
-    } else if (step === 2) {
-      document.getElementById('sa-copy-code').onclick = function () {
-        if (navigator.clipboard) navigator.clipboard.writeText(modalState.code).catch(function () {});
-        document.getElementById('sa-step2-code').value = modalState.code;
-        modalState.draft.enteredCode = modalState.code;
-      };
-      document.getElementById('sa-instant-verify').onclick = function () {
-        modalState.draft.enteredCode = modalState.code;
-        modalState.step = 3;
-        renderModal();
-      };
-      document.getElementById('sa-step2-back').onclick = function () {
-        modalState.step = 1;
-        renderModal();
-      };
-      document.getElementById('sa-step2-next').onclick = function () {
-        const val = document.getElementById('sa-step2-code').value.trim();
-        if (val !== modalState.code) {
-          document.getElementById('sa-step2-err').textContent = 'Code does not match. Use Instant Verify or enter ' + modalState.code + '.';
-          return;
-        }
-        modalState.draft.enteredCode = val;
-        modalState.step = 3;
-        renderModal();
-      };
-    } else {
-      document.getElementById('sa-step3-back').onclick = function () {
-        modalState.step = 2;
-        renderModal();
-      };
-      document.getElementById('sa-step3-finish').onclick = function () {
-        document.querySelectorAll('.sa-perm-chk').forEach(function (chk) {
-          modalState.draft.permissions[chk.dataset.key] = chk.checked;
-        });
-        state.accounts[modalState.platformId] = {
-          connected: true,
-          paused: false,
-          handle: modalState.draft.handle,
-          displayName: modalState.draft.displayName,
-          profileUrl: modalState.draft.profileUrl,
-          verified: true,
-          permissions: modalState.draft.permissions
-        };
-        addAudit('Verified and connected ' + p.name + ' (' + modalState.draft.handle + ').');
-        saveState();
-        closeModal();
-      };
-    }
-  }
-
-  let accountsExpanded = true;
-  let dropdownOpen = false;
-
-  function renderTopbar(containerId, opts) {
-    const el = document.getElementById(containerId);
-    if (!el) return;
-    opts = opts || {};
-    const count = connectedCount();
-
-    const accountsRows = PLATFORMS.map(p => {
-      const acc = state.accounts[p.id];
-      const isConn = acc && acc.connected;
-      return (
-        '<div class="menu-account-row ' + (isConn ? 'connected' : '') + '">' +
-          '<div><strong>' + escapeHtml(p.name) + '</strong>' +
-            (isConn ? '<div class="muted" style="font-size:11.5px;">' + escapeHtml(acc.handle) + (acc.paused ? ' · Paused' : '') + '</div>' : '') +
-          '</div>' +
-          '<button class="btn btn-sm ' + (isConn ? 'btn-accent' : 'btn-secondary') + ' sa-menu-acc-btn" data-pid="' + p.id + '" data-mode="' + (isConn ? 'manage' : 'setup') + '" type="button">' +
-            (isConn ? 'Manage' : 'Setup') +
-          '</button>' +
-        '</div>'
-      );
-    }).join('');
-
-    const statusHtml = opts.showStatus
-      ? '<span class="status-pill ok">' + count + ' / 5 Connected</span>' +
-        '<span class="status-pill ' + (state.globalPaused ? 'paused' : 'ok') + '">' + (state.globalPaused ? 'Global Pause: ON' : 'Agent Active') + '</span>'
-      : '';
-
-    el.innerHTML =
-      '<header class="topbar">' +
-        '<div class="topbar-inner">' +
-          '<a href="' + (state.sessionActive ? 'workspace.html' : 'index.html') + '" class="wordmark">SOCIAL MEDIA AGENT</a>' +
-          '<div class="topbar-right">' +
-            statusHtml +
-            '<button class="menu-icon-btn" id="sa-menu-btn" type="button" aria-label="Account and workspace settings" aria-expanded="' + (dropdownOpen ? 'true' : 'false') + '">' +
-              '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">' +
-                '<line x1="2.5" y1="4.5" x2="15.5" y2="4.5"></line>' +
-                '<line x1="2.5" y1="9" x2="15.5" y2="9"></line>' +
-                '<line x1="2.5" y1="13.5" x2="15.5" y2="13.5"></line>' +
-              '</svg>' +
-            '</button>' +
-            '<div class="menu-dropdown ' + (dropdownOpen ? 'open' : '') + '" id="sa-menu-dropdown">' +
-              '<div class="menu-section">' +
-                '<div style="font-weight:600;font-size:14px;">' + escapeHtml(state.profile.displayName) + '</div>' +
-                '<div class="muted" style="font-size:12.5px;">' + escapeHtml(state.profile.primaryHandle) + '</div>' +
-              '</div>' +
-              '<div class="menu-divider"></div>' +
-              '<button class="menu-row" id="sa-toggle-theme" type="button">' +
-                '<span>Dark Mode</span>' +
-                '<span class="switch-pill ' + (state.theme === 'dark' ? 'on' : '') + '">' + (state.theme === 'dark' ? 'ON' : 'OFF') + '</span>' +
-              '</button>' +
-              '<button class="menu-row" id="sa-open-profile" type="button">' +
-                '<span>Profile Settings</span><span class="muted">Edit</span>' +
-              '</button>' +
-              '<button class="menu-row" id="sa-toggle-pause" type="button">' +
-                '<span>Global Pause</span>' +
-                '<span class="switch-pill ' + (state.globalPaused ? 'on' : '') + '">' + (state.globalPaused ? 'PAUSED' : 'ACTIVE') + '</span>' +
-              '</button>' +
-              '<div class="menu-divider"></div>' +
-              '<button class="menu-row" id="sa-toggle-accounts" type="button">' +
-                '<span style="font-weight:600;">My Accounts</span>' +
-                '<span class="mono-label">' + count + '/5 ' + (accountsExpanded ? '▾' : '▸') + '</span>' +
-              '</button>' +
-              (accountsExpanded ? '<div class="menu-accordion-body">' + accountsRows + '</div>' : '') +
-              '<div class="menu-divider"></div>' +
-              '<button class="menu-row" id="sa-logout-btn" type="button" style="color:var(--danger);">' +
-                '<span>Log out</span><span class="mono-label" style="color:var(--danger);">Exit</span>' +
-              '</button>' +
-            '</div>' +
-          '</div>' +
-        '</div>' +
-      '</header>';
-
-    const menuBtn = document.getElementById('sa-menu-btn');
-    const dropdown = document.getElementById('sa-menu-dropdown');
-    menuBtn.onclick = function (e) {
-      e.stopPropagation();
-      dropdownOpen = !dropdownOpen;
-      dropdown.classList.toggle('open', dropdownOpen);
-      menuBtn.setAttribute('aria-expanded', dropdownOpen ? 'true' : 'false');
-    };
-    document.getElementById('sa-toggle-theme').onclick = function (e) {
-      e.stopPropagation();
-      state.theme = state.theme === 'dark' ? 'light' : 'dark';
-      saveState();
-    };
-    document.getElementById('sa-open-profile').onclick = function () {
-      dropdownOpen = false;
-      openProfileModal();
-    };
-    document.getElementById('sa-toggle-pause').onclick = function (e) {
-      e.stopPropagation();
-      state.globalPaused = !state.globalPaused;
-      addAudit(state.globalPaused ? 'Enabled Global Pause.' : 'Disabled Global Pause.');
-      saveState();
-    };
-    document.getElementById('sa-toggle-accounts').onclick = function (e) {
-      e.stopPropagation();
-      accountsExpanded = !accountsExpanded;
-      renderTopbar(containerId, opts);
-    };
-    document.querySelectorAll('.sa-menu-acc-btn').forEach(function (btn) {
-      btn.onclick = function () {
-        dropdownOpen = false;
-        const pid = btn.dataset.pid;
-        if (btn.dataset.mode === 'manage') openManageModal(pid);
-        else openSetupModal(pid);
-      };
-    });
-    document.getElementById('sa-logout-btn').onclick = function () {
-      state.sessionActive = false;
-      addAudit('Logged out of workspace.');
-      saveState();
-      window.location.href = 'index.html';
+    const state = loadState();
+    openModal(
+      'Profile Settings',
+      `
+        <div class="form-stack">
+          <div class="field-group">
+            <label>Full Name</label>
+            <input type="text" id="prof-name" value="${escapeHtml(state.profile.name)}" />
+          </div>
+          <div class="field-group">
+            <label>Role / Byline</label>
+            <input type="text" id="prof-role" value="${escapeHtml(state.profile.role)}" />
+          </div>
+          <div class="field-group">
+            <label>Email</label>
+            <input type="email" id="prof-email" value="${escapeHtml(state.profile.email)}" />
+          </div>
+          <div class="field-group">
+            <label>Timezone</label>
+            <input type="text" id="prof-tz" value="${escapeHtml(state.profile.timezone)}" />
+          </div>
+        </div>
+      `,
+      `<button type="button" class="btn-primary" id="prof-save">Save Profile</button>`
+    );
+    document.getElementById('prof-save').onclick = () => {
+      const s = loadState();
+      s.profile.name = document.getElementById('prof-name').value.trim() || s.profile.name;
+      s.profile.role = document.getElementById('prof-role').value.trim() || s.profile.role;
+      s.profile.email = document.getElementById('prof-email').value.trim() || s.profile.email;
+      s.profile.timezone = document.getElementById('prof-tz').value.trim() || s.profile.timezone;
+      saveState(s);
+      addAudit('Profile Updated', 'Updated profile settings for ' + s.profile.name, 'General');
+      closeModal();
+      renderTopbar();
+      window.dispatchEvent(new CustomEvent('app:state-updated'));
     };
   }
 
-  document.addEventListener('click', function (e) {
-    if (!dropdownOpen) return;
-    const dd = document.getElementById('sa-menu-dropdown');
-    const btn = document.getElementById('sa-menu-btn');
-    if (dd && btn && !dd.contains(e.target) && !btn.contains(e.target)) {
-      dropdownOpen = false;
-      dd.classList.remove('open');
-      btn.setAttribute('aria-expanded', 'false');
-    }
-  });
+  function renderTopbar(activePage) {
+    const root = document.getElementById('topbar-root');
+    if (!root) return;
+    const state = loadState();
+    applyTheme(state.theme);
+    const unreadCount = (state.notifications || []).filter(n => !n.read).length;
 
-  window.SocialAgent = {
+    root.innerHTML = `
+      <header class="topbar">
+        <div class="topbar-inner">
+          <a class="brand" href="${state.sessionActive ? 'workspace.html' : 'index.html'}">
+            <span class="brand-mark">OS</span>
+            <span class="brand-text">
+              <strong>Personal Social OS</strong>
+              <small>${escapeHtml(state.profile.name)}</small>
+            </span>
+          </a>
+          <div class="topbar-actions">
+            ${state.globalPaused ? '<span class="pill warn">Global Pause ON</span>' : ''}
+            ${state.dryRun ? '<span class="pill">Dry-Run</span>' : ''}
+            <button type="button" class="notif-btn" id="topbar-notif-btn" aria-label="Notifications">
+              <span>Alerts</span>
+              ${unreadCount > 0 ? `<span class="notif-badge">${unreadCount}</span>` : ''}
+            </button>
+            <div class="menu-wrap">
+              <button type="button" class="icon-btn menu-trigger" id="topbar-menu-btn" aria-label="Menu" aria-expanded="false">
+                <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+                  <path d="M2.5 4.5H15.5M2.5 9H15.5M2.5 13.5H15.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                </svg>
+              </button>
+              <div class="dropdown-menu" id="topbar-dropdown" role="menu">
+                <button type="button" class="dropdown-item" id="menu-accounts">My Accounts</button>
+                <button type="button" class="dropdown-item" id="menu-theme">${state.theme === 'dark' ? 'Light Mode' : 'Dark Mode'}</button>
+                <button type="button" class="dropdown-item" id="menu-profile">Profile Settings</button>
+                <button type="button" class="dropdown-item" id="menu-pause">${state.globalPaused ? 'Resume Global Pause' : 'Global Pause'}</button>
+                <hr class="menu-sep" />
+                <button type="button" class="dropdown-item danger" id="menu-logout">Log out</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </header>
+    `;
+
+    const notifBtn = document.getElementById('topbar-notif-btn');
+    if (notifBtn) notifBtn.onclick = openNotificationsModal;
+
+    const menuBtn = document.getElementById('topbar-menu-btn');
+    const dropdown = document.getElementById('topbar-dropdown');
+    if (menuBtn && dropdown) {
+      menuBtn.onclick = (e) => {
+        e.stopPropagation();
+        const open = dropdown.classList.toggle('open');
+        menuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      };
+      document.addEventListener('click', () => {
+        dropdown.classList.remove('open');
+        menuBtn.setAttribute('aria-expanded', 'false');
+      }, { once: true });
+    }
+
+    const accBtn = document.getElementById('menu-accounts');
+    if (accBtn) accBtn.onclick = () => { dropdown.classList.remove('open'); openAccountsModal(); };
+    const themeBtn = document.getElementById('menu-theme');
+    if (themeBtn) themeBtn.onclick = () => { dropdown.classList.remove('open'); toggleTheme(); };
+    const profBtn = document.getElementById('menu-profile');
+    if (profBtn) profBtn.onclick = () => { dropdown.classList.remove('open'); openProfileModal(); };
+    const pauseBtn = document.getElementById('menu-pause');
+    if (pauseBtn) pauseBtn.onclick = () => { dropdown.classList.remove('open'); toggleGlobalPause(); };
+    const outBtn = document.getElementById('menu-logout');
+    if (outBtn) outBtn.onclick = () => { dropdown.classList.remove('open'); logOut(); };
+  }
+
+  window.App = {
     PLATFORMS,
+    PLATFORM_LIMITS,
     PERMISSION_LABELS,
-    getState: function () { return state; },
+    AUTONOMY_CATEGORIES,
+    loadState,
     saveState,
-    addAudit,
-    connectedCount,
+    applyTheme,
+    uid,
     escapeHtml,
-    openSetupModal,
-    openManageModal,
+    computeIdempotencyKey,
+    addAudit,
+    addNotification,
     renderTopbar,
-    subscribe: function (fn) { onStateChange = fn; }
+    openModal,
+    closeModal,
+    openNotificationsModal,
+    openAccountsModal,
+    openManageAccountModal,
+    openProfileModal,
+    toggleTheme,
+    toggleGlobalPause,
+    logOut
   };
 })();
