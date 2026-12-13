@@ -13,7 +13,14 @@
         if (!s || s.sessionActive !== true) { window.location.replace('index.html'); return; }
       } catch (e) { window.location.replace('index.html'); }
     })();
-  </s<script>
+  </script>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="topbar-root"></div>
+  <main id="workspace-root"></main>
+  <script src="app.js"></script>
+  <script>
   (function () {
     const A = window.App;
     let currentView = 'write', scheduleTab = 'upcoming', libraryTab = 'media', libraryFilter = 'All';
