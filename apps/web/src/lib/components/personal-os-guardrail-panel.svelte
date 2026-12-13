@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { personalOSStore } from '#lib/stores/personal-os.svelte.ts';
-	import { evaluateFrontendPreflight, type TargetPlatform } from '#lib/stores/personal-os.logic';
+	import { evaluateFrontendPreflight, type TargetPlatform } from '#lib/stores/personal-os.logic.ts';
 
 	interface Props {
 		store?: ReturnType<typeof import('#lib/stores/personal-os.svelte.ts').createPersonalOSStore>;
@@ -155,7 +155,7 @@
 				has_authentic_media: hasAuthenticMedia
 			});
 			if (data && data.usage) {
-				const usage = data.usage as Record<string, unknown>;
+				const usage = data.usage as unknown as Record<string, unknown>;
 				const promptTok = Number(usage.prompt_tokens ?? 0);
 				const outTok = Number(usage.output_tokens ?? 0);
 				geminiPreview = {

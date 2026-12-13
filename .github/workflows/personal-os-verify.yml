@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   verify-personal-os:
-    name: Verify Personal Social OS (Go + Postgres 17 + -race + CLI + Contract)
+    name: Verify Personal Social OS (Go + Postgres 17 + -race + CLI + Bun + svelte-check)
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -52,7 +52,10 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@735343b667d3e6f658f44d0eca948eb6282f2b76 # v2.0.2
 
-      - name: Run Personal Social OS verification suite (with PostgreSQL 17 + -race)
+      - name: Install workspace JS dependencies (for svelte-check, i18n & typechecks)
+        run: bun install --frozen-lockfile
+
+      - name: Run Personal Social OS verification suite (with PostgreSQL 17 + -race + svelte-check)
         run: bash scripts/verify_personal_os.sh
 
       - name: Verify patch & wiring idempotency

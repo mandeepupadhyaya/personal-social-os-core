@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { createPersonalOSStore } from '#lib/stores/personal-os.svelte.ts';
-	import { resolvePersonalOSWorkspaceId, type ApprovalState, type TargetPlatform } from '#lib/stores/personal-os.logic';
+	import { resolvePersonalOSWorkspaceId, type ApprovalState, type TargetPlatform } from '#lib/stores/personal-os.logic.ts';
 
 	const store = createPersonalOSStore();
 	let workspaceId = $state(

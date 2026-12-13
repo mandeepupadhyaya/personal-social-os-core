@@ -95,7 +95,7 @@
 	import ComposerPublishActions from './composer-publish-actions.svelte';
 	import PersonalOSGuardrailPanel from './personal-os-guardrail-panel.svelte';
 	import { createPersonalOSStore } from '#lib/stores/personal-os.svelte.ts';
-	import { normalizePersonalOSPlatform } from '#lib/stores/personal-os.logic';
+	import { normalizePersonalOSPlatform } from '#lib/stores/personal-os.logic.ts';
 	const personalOS = createPersonalOSStore();
 	import ComposerEditActions from './composer-edit-actions.svelte';
 	import ComposerAIActionButton from './composer-ai-action-button.svelte';

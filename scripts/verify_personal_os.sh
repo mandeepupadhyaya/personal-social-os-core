@@ -42,17 +42,26 @@ echo "==> 3. Running Go CLI vet & tests"
   go test -race ./internal/commands/...
 )
 
-echo "==> 4. Running SvelteKit store/OpenAPI tests & svelte-check"
+echo "==> 4. Running SvelteKit store/OpenAPI tests & Bun workspace svelte-check"
 if command -v bun >/dev/null 2>&1; then
   bun test apps/web/src/lib/stores/personal-os.test.ts
 else
   echo "[warn] bun not found; skipping frontend unit test"
 fi
 
-if [[ -d "apps/web/node_modules" ]] && command -v pnpm >/dev/null 2>&1; then
-  pnpm --filter @openpost/web run check
+if command -v bun >/dev/null 2>&1 && [[ -d "node_modules" || -d "apps/web/node_modules" ]]; then
+  echo "[info] running Bun web svelte-check & workspace checks"
+  bun run --cwd apps/web check
+  if grep -q '"check:i18n"' apps/web/package.json 2>/dev/null; then
+    bun run --cwd apps/web check:i18n
+  fi
+  if grep -q '"check:types"' package.json 2>/dev/null; then
+    bun run check:types
+  elif grep -q '"check:types"' apps/web/package.json 2>/dev/null; then
+    bun run --cwd apps/web check:types
+  fi
 else
-  echo "[info] apps/web/node_modules or pnpm not present; skipping svelte-check"
+  echo "[info] bun or workspace node_modules not present; skipping svelte-check (run 'bun install --frozen-lockfile' to enable)"
 fi
 
 echo "==> 5. All Personal Social OS checks passed!"

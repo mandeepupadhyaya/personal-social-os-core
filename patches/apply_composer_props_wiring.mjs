@@ -71,9 +71,15 @@ if (hasTopLevelDecl('activePost')) {
 if (needsNormalizeImport && !src.includes('normalizePersonalOSPlatform')) {
   src = src.replace(
     /import\s+\{\s*createPersonalOSStore\s*\}\s+from\s+['"]#lib\/stores\/personal-os\.svelte\.ts['"];?/,
-    (m) => `${m}\n\timport { normalizePersonalOSPlatform } from '#lib/stores/personal-os.logic';`
+    (m) => `${m}\n\timport { normalizePersonalOSPlatform } from '#lib/stores/personal-os.logic.ts';`
   );
 }
+
+// Upgrade any extensionless #lib/stores/personal-os.logic import to explicit .ts (required by Node/Bun subpath imports)
+src = src.replace(
+  /(['"])#lib\/stores\/personal-os\.logic\1/g,
+  '$1#lib/stores/personal-os.logic.ts$1'
+);
 
 const targetTag = `<PersonalOSGuardrailPanel ${props.join(' ')} />`;
 const panelTagRe = /<PersonalOSGuardrailPanel\b[^>]*\/>/g;

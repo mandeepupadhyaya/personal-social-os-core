@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   evaluateFrontendPreflight,
@@ -201,7 +202,7 @@ describe('Personal Social OS frontend store logic', () => {
 });
 
 describe('Personal Social OS OpenAPI 3.1.0 contract validation', () => {
-  const webRoot = path.resolve(import.meta.dir, '../../..');
+  const webRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
   const repoRoot = path.resolve(webRoot, '..', '..');
   const openApiPath = path.join(webRoot, 'openapi.json');
   const fragmentPath = path.join(webRoot, 'openapi.personal-os.fragment.json');
@@ -475,7 +476,7 @@ describe('Personal Social OS OpenAPI 3.1.0 contract validation', () => {
 });
 
 describe('Personal Social OS Svelte store transpilation & runtime behavior', () => {
-  const webRoot = path.resolve(import.meta.dir, '../../..');
+  const webRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 
   it('transpiles personal-os.svelte.ts and Svelte <script lang="ts"> blocks cleanly via Bun.Transpiler', () => {
     const bunRuntime = (globalThis as Record<string, unknown>).Bun as
