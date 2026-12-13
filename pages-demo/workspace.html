@@ -528,7 +528,342 @@
         else renderLibrary(root);
       }
 
+      
+  let studioAutoCommentOpen = false;
+  let studioQuickSched = 'custom';
+
+  function formatLocalDT(d) {
+    const pad = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function getInitials(name) {
+    const parts = String(name || 'You').trim().split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+    return (parts[0] || 'Y').slice(0, 2).toUpperCase();
+  }
+
+  function renderWrite(root) {
+    const s = A.loadState();
+    const plats = Object.keys(A.PLATFORM_META || { li: 1, x: 1, ig: 1, th: 1, fb: 1 });
+    const connectedPlats = plats.filter(p => s.accounts && s.accounts[p] && s.accounts[p].connected);
+    const p = draft.activePlat && plats.includes(draft.activePlat) ? draft.activePlat : plats[0];
+    const meta = (A.PLATFORM_META && A.PLATFORM_META[p]) || { code: p.toUpperCase(), name: p.toUpperCase(), limit: 3000 };
+    const acc = (s.accounts && s.accounts[p]) || {};
+    const dest = (draft.destinations && draft.destinations[p]) || { skipped: false, text: '', autoComment: '' };
+    const mediaItem = (s.mediaLibrary || []).find(m => m.id === draft.mediaId);
+    const limit = meta.limit || 3000;
+    const textVal = dest.text || '';
+    const charCount = textVal.length;
+    const pct = Math.min(100, Math.round((charCount / limit) * 100));
+    const barClass = charCount > limit ? 'over' : (pct >= 85 ? 'near' : '');
+    const displayName = acc.displayName || (s.profile && s.profile.name) || 'Your Studio';
+    const handle = acc.handle || `@${(displayName || 'studio').toLowerCase().replace(/[^a-z0-9]/g, '')}`;
+    const initials = getInitials(displayName);
+    const showComment = studioAutoCommentOpen || !!(dest.autoComment && dest.autoComment.trim());
+
+    const statusHtml = connectedPlats.length > 0
+      ? `<span class="status-pill-inline"><span class="status-dot-live"></span>${connectedPlats.length} platform${connectedPlats.length > 1 ? 's' : ''} connected &middot; Human approval ${draft.approved ? 'ON' : 'OFF'}</span>
+         <a class="status-link" id="w-manage-accounts">My Accounts &rarr;</a>`
+      : `<span class="status-pill-inline"><span class="status-dot-live off"></span>No platforms connected</span>
+         <a class="status-link" id="w-manage-accounts">Connect in My Accounts &rarr;</a>`;
+
+    root.innerHTML = `
+      <div class="write-studio-wrap">
+        <div class="workspace-status-line">${statusHtml}</div>
+        <div class="write-grid">
+          <section class="composer-card">
+            <div class="pill-row">
+              ${['Achievement', 'Update', 'Milestone', 'Link'].map(cat => `
+                <button type="button" class="pill ${draft.category === cat ? 'active' : ''}" data-cat="${cat}">${cat}</button>
+              `).join('')}
+            </div>
+            <input class="title-input" id="w-title" type="text" placeholder="Headline or core thesis..." value="${A.esc(draft.title || '')}" />
+            <textarea class="body-input" id="w-body" rows="9" placeholder="Write the raw story, numbers, or insight once. Adapt per platform on the right...">${A.esc(draft.body || '')}</textarea>
+            ${mediaItem ? `<div class="attached-chip"><span>Attached: ${A.esc(mediaItem.title)}</span><button type="button" class="btn-quiet" id="w-clear-media">&times;</button></div>` : ''}
+            <div class="composer-toolbar" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:10px;border-top:1px solid var(--border);">
+              <div style="display:flex;align-items:center;gap:4px;">
+                <button type="button" class="btn-ghost-icon" id="w-media-btn">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
+                  Media
+                </button>
+                <button type="button" class="btn-ghost-icon" id="w-tpl-btn">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>
+                  Template
+                </button>
+              </div>
+              <button type="button" class="btn-ai-adapt" id="w-ai-adapt">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3z"/></svg>
+                Adapt with AI
+              </button>
+            </div>
+          </section>
+
+          <section class="dest-card card" style="padding:20px;display:flex;flex-direction:column;gap:14px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              <div class="pill-row">
+                ${plats.map(pl => {
+                  const pm = A.PLATFORM_META[pl] || { code: pl.toUpperCase() };
+                  const isConn = s.accounts && s.accounts[pl] && s.accounts[pl].connected;
+                  return `<button type="button" class="pill ${p === pl ? 'active' : ''}" data-plat="${pl}" style="display:inline-flex;align-items:center;gap:6px;">
+                    <span class="status-dot-live ${isConn ? '' : 'off'}" style="width:6px;height:6px;"></span>${pm.code}
+                  </button>`;
+                }).join('')}
+              </div>
+              <label class="toggle-row-pill">
+                <span class="switch switch-sm">
+                  <input type="checkbox" id="w-skip" ${dest.skipped ? 'checked' : ''} />
+                  <span class="switch-slider"></span>
+                </span>
+                <span>Skip for this post</span>
+              </label>
+            </div>
+
+            <div class="preview-social-card" style="${dest.skipped ? 'opacity:0.45;pointer-events:none;' : ''}">
+              <div class="preview-social-header">
+                <div class="preview-author">
+                  <div class="preview-avatar">${A.esc(initials)}</div>
+                  <div class="preview-author-meta">
+                    <span class="preview-author-name">${A.esc(displayName)}</span>
+                    <span class="preview-author-handle">${A.esc(handle)}</span>
+                  </div>
+                </div>
+                ${acc.connected
+                  ? `<span style="font-size:11px;color:var(--text-muted);font-family:var(--font-mono);">${A.esc(meta.code)}</span>`
+                  : `<a href="#" class="preview-connect-cta" id="w-plat-connect">Not connected &middot; Connect &rarr;</a>`}
+              </div>
+              <textarea class="dest-textarea-seamless" id="w-dest-text" placeholder="Write or adapt your ${A.esc(meta.name)} caption directly here...">${A.esc(textVal)}</textarea>
+              <div class="char-progress-wrap">
+                <div class="char-progress-track"><div class="char-progress-fill ${barClass}" id="w-char-bar" style="width:${pct}%"></div></div>
+                <span id="w-char-count" style="font-family:var(--font-mono);font-size:11px;color:${charCount > limit ? 'var(--danger)' : 'var(--text-muted)'};">${charCount} / ${limit}</span>
+              </div>
+            </div>
+
+            ${showComment ? `
+              <div class="thread-connector">
+                <div class="thread-comment-box">
+                  <div style="display:flex;align-items:center;justify-content:space-between;">
+                    <span style="font-size:11.5px;font-weight:600;color:var(--text-secondary);">First comment</span>
+                    <button type="button" class="btn-quiet" id="w-hide-comment">Remove</button>
+                  </div>
+                  <textarea class="dest-textarea-seamless" id="w-auto-comment" style="min-height:54px;font-size:13px;" placeholder="Add links, context, or hashtags as a threaded first comment...">${A.esc(dest.autoComment || '')}</textarea>
+                </div>
+              </div>
+            ` : `
+              <div><button type="button" class="btn-quiet" id="w-add-comment">+ Auto-comment</button></div>
+            `}
+
+            <div style="display:flex;flex-direction:column;gap:12px;padding-top:10px;border-top:1px solid var(--border);">
+              <div class="quick-schedule-pills">
+                <button type="button" class="quick-pill ${studioQuickSched === 'today7' ? 'active' : ''}" data-qsched="today7">Today 7 PM</button>
+                <button type="button" class="quick-pill ${studioQuickSched === 'tom9' ? 'active' : ''}" data-qsched="tom9">Tomorrow 9 AM</button>
+                <button type="button" class="quick-pill ${studioQuickSched === 'custom' ? 'active' : ''}" data-qsched="custom">Custom</button>
+                <input type="datetime-local" class="field-input" id="w-sched-at" value="${A.esc(draft.scheduledAt || '')}" style="flex:1;min-width:170px;padding:5px 10px;font-size:12px;" />
+              </div>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
+                <label class="toggle-row-pill">
+                  <span class="switch switch-sm">
+                    <input type="checkbox" id="w-dryrun" ${draft.dryRun ? 'checked' : ''} />
+                    <span class="switch-slider"></span>
+                  </span>
+                  <span>Dry-Run</span>
+                </label>
+                <label class="toggle-row-pill">
+                  <span class="switch switch-sm">
+                    <input type="checkbox" id="w-approve" ${draft.approved ? 'checked' : ''} />
+                    <span class="switch-slider"></span>
+                  </span>
+                  <span>Approve</span>
+                </label>
+              </div>
+              <button type="button" class="btn-schedule-cta" id="w-schedule-btn">Approve &amp; Schedule &rarr;</button>
+            </div>
+          </section>
+        </div>
+      </div>
+    `;
+
+    root.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { draft.category = b.dataset.cat; render(); });
+    root.querySelectorAll('[data-plat]').forEach(b => b.onclick = () => { draft.activePlat = b.dataset.plat; render(); });
+    const titleEl = root.querySelector('#w-title');
+    if (titleEl) titleEl.oninput = e => { draft.title = e.target.value; };
+    const bodyEl = root.querySelector('#w-body');
+    if (bodyEl) bodyEl.oninput = e => { draft.body = e.target.value; };
+    const destEl = root.querySelector('#w-dest-text');
+    if (destEl) destEl.oninput = e => {
+      draft.destinations[p].text = e.target.value;
+      const len = e.target.value.length;
+      const np = Math.min(100, Math.round((len / limit) * 100));
+      const bar = root.querySelector('#w-char-bar');
+      const cnt = root.querySelector('#w-char-count');
+      if (bar) {
+        bar.style.width = np + '%';
+        bar.className = 'char-progress-fill ' + (len > limit ? 'over' : (np >= 85 ? 'near' : ''));
+      }
+      if (cnt) {
+        cnt.textContent = `${len} / ${limit}`;
+        cnt.style.color = len > limit ? 'var(--danger)' : 'var(--text-muted)';
+      }
+    };
+    const skipEl = root.querySelector('#w-skip');
+    if (skipEl) skipEl.onchange = e => { draft.destinations[p].skipped = e.target.checked; render(); };
+    const dryEl = root.querySelector('#w-dryrun');
+    if (dryEl) dryEl.onchange = e => { draft.dryRun = e.target.checked; };
+    const appEl = root.querySelector('#w-approve');
+    if (appEl) appEl.onchange = e => { draft.approved = e.target.checked; render(); };
+    const addC = root.querySelector('#w-add-comment');
+    if (addC) addC.onclick = () => { studioAutoCommentOpen = true; render(); };
+    const hideC = root.querySelector('#w-hide-comment');
+    if (hideC) hideC.onclick = () => { studioAutoCommentOpen = false; draft.destinations[p].autoComment = ''; render(); };
+    const acEl = root.querySelector('#w-auto-comment');
+    if (acEl) acEl.oninput = e => { draft.destinations[p].autoComment = e.target.value; };
+    const clrM = root.querySelector('#w-clear-media');
+    if (clrM) clrM.onclick = () => { draft.mediaId = null; render(); };
+    const mBtn = root.querySelector('#w-media-btn');
+    if (mBtn) mBtn.onclick = () => { currentView = 'library'; libraryTab = 'media'; render(); };
+    const tBtn = root.querySelector('#w-tpl-btn');
+    if (tBtn) tBtn.onclick = () => { currentView = 'library'; libraryTab = 'templates'; render(); };
+    const aiBtn = root.querySelector('#w-ai-adapt');
+    if (aiBtn) aiBtn.onclick = () => {
+      if (typeof A.adaptText === 'function') {
+        plats.forEach(pl => { draft.destinations[pl].text = A.adaptText(pl, draft.title, draft.body, draft.category); });
+      } else {
+        plats.forEach(pl => { if (!draft.destinations[pl].text) draft.destinations[pl].text = `${draft.title ? draft.title + '\n\n' : ''}${draft.body}`; });
+      }
+      A.showToast('Adapted for all platforms');
       render();
+    };
+    const schedEl = root.querySelector('#w-sched-at');
+    if (schedEl) schedEl.onchange = e => { draft.scheduledAt = e.target.value; studioQuickSched = 'custom'; };
+    root.querySelectorAll('[data-qsched]').forEach(b => b.onclick = () => {
+      studioQuickSched = b.dataset.qsched;
+      const now = new Date();
+      if (studioQuickSched === 'today7') {
+        now.setHours(19, 0, 0, 0);
+        draft.scheduledAt = formatLocalDT(now);
+      } else if (studioQuickSched === 'tom9') {
+        now.setDate(now.getDate() + 1);
+        now.setHours(9, 0, 0, 0);
+        draft.scheduledAt = formatLocalDT(now);
+      }
+      render();
+      if (studioQuickSched === 'custom') {
+        const inp = root.querySelector('#w-sched-at');
+        if (inp) inp.focus();
+      }
+    });
+    const manageAcc = root.querySelector('#w-manage-accounts');
+    if (manageAcc) manageAcc.onclick = e => { e.preventDefault(); if (A.openSetupModal) A.openSetupModal(p); };
+    const platConn = root.querySelector('#w-plat-connect');
+    if (platConn) platConn.onclick = e => { e.preventDefault(); if (A.openSetupModal) A.openSetupModal(p); };
+    const schedBtn = root.querySelector('#w-schedule-btn');
+    if (schedBtn) schedBtn.onclick = () => {
+      const st = A.loadState();
+      draft.approved = true;
+      const postObj = {
+        id: draft.sourcePostId || A.uid('post'),
+        category: draft.category,
+        title: draft.title || 'Untitled Post',
+        body: draft.body,
+        mediaId: draft.mediaId,
+        scheduledAt: draft.scheduledAt || formatLocalDT(new Date(Date.now() + 3600000)),
+        dryRun: draft.dryRun,
+        approved: true,
+        status: draft.dryRun ? 'dry-run' : 'scheduled',
+        destinations: JSON.parse(JSON.stringify(draft.destinations)),
+        createdAt: new Date().toISOString()
+      };
+      st.posts = (st.posts || []).filter(x => x.id !== postObj.id);
+      st.posts.unshift(postObj);
+      A.saveState(st);
+      A.showToast(draft.dryRun ? 'Dry-run post queued' : 'Approved & scheduled');
+      currentView = 'schedule';
+      render();
+    };
+  }
+
+  function renderLibrary(root) {
+    const s = A.loadState();
+    const list = libraryTab === 'media' ? (s.mediaLibrary || []) : libraryTab === 'templates' ? (s.templates || []) : (s.hashtagGroups || []);
+    const hasSamples = [...(s.mediaLibrary || []), ...(s.templates || []), ...(s.hashtagGroups || [])].some(x => A.isSampleItem && A.isSampleItem(x));
+    const cols = ['All', ...new Set(list.map(x => x.collection || 'General'))];
+    const shown = libraryFilter === 'All' ? list : list.filter(x => (x.collection || 'General') === libraryFilter);
+
+    root.innerHTML = `
+      <div class="write-studio-wrap">
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px;">
+          <div>
+            <h2 style="margin:0;font-family:var(--font-serif);font-size:26px;font-weight:500;">Library</h2>
+            <p class="view-subtitle">Save your real photos, screenshots, and reusable caption templates once—attach them in Write without re-uploading.</p>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            ${hasSamples ? `<button type="button" class="btn-quiet" id="lib-clear-samples">Clear samples</button>` : ''}
+            <button type="button" class="btn btn-primary" id="lib-add-btn">+ Add ${libraryTab === 'media' ? 'Media' : libraryTab === 'templates' ? 'Template' : 'Hashtags'}</button>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px;">
+          <div class="pill-row">
+            <button type="button" class="pill ${libraryTab === 'media' ? 'active' : ''}" data-ltab="media">Media</button>
+            <button type="button" class="pill ${libraryTab === 'templates' ? 'active' : ''}" data-ltab="templates">Templates</button>
+            <button type="button" class="pill ${libraryTab === 'hashtags' ? 'active' : ''}" data-ltab="hashtags">Hashtags</button>
+          </div>
+          <div class="pill-row">
+            ${cols.map(c => `<button type="button" class="pill ${libraryFilter === c ? 'active' : ''}" data-lcol="${A.esc(c)}">${A.esc(c)}</button>`).join('')}
+          </div>
+        </div>
+        <div class="library-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px;">
+          ${shown.length ? shown.map(item => {
+            const isSamp = A.isSampleItem && A.isSampleItem(item);
+            return `
+              <div class="library-card card" style="padding:16px;display:flex;flex-direction:column;gap:10px;justify-content:space-between;">
+                <div style="display:flex;flex-direction:column;gap:6px;">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                    <span style="font-size:14px;font-weight:600;color:var(--text);">${A.esc(item.title || item.name || 'Untitled')}</span>
+                    ${isSamp ? `<span class="badge-sample">SAMPLE</span>` : ''}
+                  </div>
+                  <span style="font-size:11.5px;color:var(--text-muted);">${A.esc(item.collection || 'General')}</span>
+                  <p style="margin:0;font-size:12.5px;color:var(--text-secondary);line-height:1.5;">${A.esc((item.caption || item.body || item.tags || '').slice(0, 120))}</p>
+                </div>
+                <div style="display:flex;align-items:center;justify-content:space-between;padding-top:8px;border-top:1px solid var(--border);">
+                  <button type="button" class="btn-quiet" data-luse="${A.esc(item.id)}">Use in Write &rarr;</button>
+                  <button type="button" class="btn-quiet" data-ldel="${A.esc(item.id)}">Delete</button>
+                </div>
+              </div>
+            `;
+          }).join('') : `<div class="card" style="padding:28px;text-align:center;color:var(--text-secondary);grid-column:1/-1;">No items in this section yet.</div>`}
+        </div>
+      </div>
+    `;
+
+    root.querySelectorAll('[data-ltab]').forEach(b => b.onclick = () => { libraryTab = b.dataset.ltab; libraryFilter = 'All'; render(); });
+    root.querySelectorAll('[data-lcol]').forEach(b => b.onclick = () => { libraryFilter = b.dataset.lcol; render(); });
+    const clrS = root.querySelector('#lib-clear-samples');
+    if (clrS) clrS.onclick = () => { if (A.clearSampleItems) A.clearSampleItems(s); A.showToast('Starter samples cleared'); render(); };
+    const addB = root.querySelector('#lib-add-btn');
+    if (addB) addB.onclick = () => { if (typeof openLibraryAddModal === 'function') openLibraryAddModal(); };
+    root.querySelectorAll('[data-luse]').forEach(b => b.onclick = () => {
+      const id = b.dataset.luse;
+      if (libraryTab === 'media') { draft.mediaId = id; }
+      else if (libraryTab === 'templates') {
+        const tpl = (s.templates || []).find(t => t.id === id);
+        if (tpl) { draft.title = tpl.title || draft.title; draft.body = tpl.body || draft.body; }
+      } else {
+        const hg = (s.hashtagGroups || []).find(h => h.id === id);
+        if (hg) { draft.body = (draft.body ? draft.body + '\n\n' : '') + (hg.tags || ''); }
+      }
+      currentView = 'write';
+      render();
+    });
+    root.querySelectorAll('[data-ldel]').forEach(b => b.onclick = () => {
+      const id = b.dataset.ldel;
+      if (libraryTab === 'media') s.mediaLibrary = (s.mediaLibrary || []).filter(x => x.id !== id);
+      else if (libraryTab === 'templates') s.templates = (s.templates || []).filter(x => x.id !== id);
+      else s.hashtagGroups = (s.hashtagGroups || []).filter(x => x.id !== id);
+      A.saveState(s);
+      render();
+    });
+  }
+render();
     })();
   </script>
 </body>
