@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Set Up Your Account — Social Media Agent</title>
+  <script>
+    (function () {
+      try {
+        var raw = localStorage.getItem('social_media_agent_v2');
+        if (raw) {
+          var s = JSON.parse(raw);
+          if (s && s.theme === 'dark') document.documentElement.dataset.theme = 'dark';
+          if (s && s.sessionActive === true) {
+            window.location.replace('workspace.html');
+          }
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="topbar-root"></div>
+
+  <main class="setup-container">
+    <div class="eyebrow">Step 1 of 1 · Account Onboarding</div>
+    <h1 class="display-title" style="font-size:2.4rem;margin-top:8px;">Set up your account.</h1>
+    <p class="muted" style="max-width:560px;margin-top:10px;">
+      Connect and verify at least one social destination. Each platform requires handle confirmation, 6-digit verification, and explicit permission scope.
+    </p>
+
+    <div class="platform-grid" id="platform-grid"></div>
+
+    <div id="setup-cta-wrap" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;padding-top:12px;border-top:1px solid var(--border);">
+      <div class="muted" id="setup-status-text" style="font-size:14px;">Connect at least 1 account to continue.</div>
+      <button class="btn btn-primary" id="open-workspace-btn" type="button" style="display:none;">
+        Open Social Media Agent Workspace →
+      </button>
+    </div>
+  </main>
+
+  <script src="app.js"></script>
+  <script>
+    (function () {
+      var SA = window.SocialAgent;
+
+      function render() {
+        var state = SA.getState();
+        if (state.sessionActive) {
+          window.location.replace('workspace.html');
+          return;
+        }
+        SA.renderTopbar('topbar-root', { showStatus: false });
+
+        var grid = document.getElementById('platform-grid');
+        grid.innerHTML = SA.PLATFORMS.map(function (p) {
+          var acc = state.accounts[p.id];
+          var isConn = acc && acc.connected;
+          return (
+            '<div class="platform-card ' + (isConn ? 'connected' : '') + '">' +
+              '<div>' +
+                '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
+                  '<strong>' + SA.escapeHtml(p.name) + '</strong>' +
+                  '<span class="status-pill ' + (isConn ? 'ok' : '') + '">' + (isConn ? 'Verified' : 'Not Connected') + '</span>' +
+                '</div>' +
+                '<div class="muted" style="font-size:13px;margin-top:8px;">' +
+                  (isConn ? SA.escapeHtml(acc.displayName + ' (' + acc.handle + ')') : 'Requires 3-step verification & full-access grant.') +
+                '</div>' +
+              '</div>' +
+              '<button class="btn ' + (isConn ? 'btn-accent' : 'btn-primary') + ' btn-sm setup-card-btn" data-pid="' + p.id + '" type="button">' +
+                (isConn ? 'Manage' : 'Connect & Verify') +
+              '</button>' +
+            '</div>'
+          );
+        }).join('');
+
+        document.querySelectorAll('.setup-card-btn').forEach(function (btn) {
+          btn.onclick = function () {
+            var pid = btn.dataset.pid;
+            if (state.accounts[pid] && state.accounts[pid].connected) {
+              SA.openManageModal(pid);
+            } else {
+              SA.openSetupModal(pid);
+            }
+          };
+        });
+
+        var count = SA.connectedCount();
+        var cta = document.getElementById('open-workspace-btn');
+        var statusText = document.getElementById('setup-status-text');
+        if (count >= 1) {
+          statusText.textContent = count + ' of 5 platforms verified and ready.';
+          cta.style.display = 'inline-flex';
+        } else {
+          statusText.textContent = 'Connect at least 1 account to continue.';
+          cta.style.display = 'none';
+        }
+      }
+
+      document.getElementById('open-workspace-btn').onclick = function () {
+        var state = SA.getState();
+        state.sessionActive = true;
+        SA.addAudit('Completed onboarding and opened Agent Workspace.');
+        SA.saveState();
+        window.location.href = 'workspace.html';
+      };
+
+      SA.subscribe(render);
+      render();
+    })();
+  </script>
+</body>
+</html>
