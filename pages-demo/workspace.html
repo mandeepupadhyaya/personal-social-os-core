@@ -578,9 +578,9 @@
                 <button type="button" class="pill ${draft.category === cat ? 'active' : ''}" data-cat="${cat}">${cat}</button>
               `).join('')}
             </div>
-            <input class="title-input" id="w-title" type="text" placeholder="Headline or core thesis..." value="${A.esc(draft.title || '')}" />
-            <textarea class="body-input" id="w-body" rows="9" placeholder="Write the raw story, numbers, or insight once. Adapt per platform on the right...">${A.esc(draft.body || '')}</textarea>
-            ${mediaItem ? `<div class="attached-chip"><span>Attached: ${A.esc(mediaItem.title)}</span><button type="button" class="btn-quiet" id="w-clear-media">&times;</button></div>` : ''}
+            <input class="title-input" id="w-title" type="text" placeholder="Headline or core thesis..." value="${A.escapeHtml(draft.title || '')}" />
+            <textarea class="body-input" id="w-body" rows="9" placeholder="Write the raw story, numbers, or insight once. Adapt per platform on the right...">${A.escapeHtml(draft.body || '')}</textarea>
+            ${mediaItem ? `<div class="attached-chip"><span>Attached: ${A.escapeHtml(mediaItem.title)}</span><button type="button" class="btn-quiet" id="w-clear-media">&times;</button></div>` : ''}
             <div class="composer-toolbar" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:10px;border-top:1px solid var(--border);">
               <div style="display:flex;align-items:center;gap:4px;">
                 <button type="button" class="btn-ghost-icon" id="w-media-btn">
@@ -622,17 +622,17 @@
             <div class="preview-social-card" style="${dest.skipped ? 'opacity:0.45;pointer-events:none;' : ''}">
               <div class="preview-social-header">
                 <div class="preview-author">
-                  <div class="preview-avatar">${A.esc(initials)}</div>
+                  <div class="preview-avatar">${A.escapeHtml(initials)}</div>
                   <div class="preview-author-meta">
-                    <span class="preview-author-name">${A.esc(displayName)}</span>
-                    <span class="preview-author-handle">${A.esc(handle)}</span>
+                    <span class="preview-author-name">${A.escapeHtml(displayName)}</span>
+                    <span class="preview-author-handle">${A.escapeHtml(handle)}</span>
                   </div>
                 </div>
                 ${acc.connected
-                  ? `<span style="font-size:11px;color:var(--text-muted);font-family:var(--font-mono);">${A.esc(meta.code)}</span>`
+                  ? `<span style="font-size:11px;color:var(--text-muted);font-family:var(--font-mono);">${A.escapeHtml(meta.code)}</span>`
                   : `<a href="#" class="preview-connect-cta" id="w-plat-connect">Not connected &middot; Connect &rarr;</a>`}
               </div>
-              <textarea class="dest-textarea-seamless" id="w-dest-text" placeholder="Write or adapt your ${A.esc(meta.name)} caption directly here...">${A.esc(textVal)}</textarea>
+              <textarea class="dest-textarea-seamless" id="w-dest-text" placeholder="Write or adapt your ${A.escapeHtml(meta.name)} caption directly here...">${A.escapeHtml(textVal)}</textarea>
               <div class="char-progress-wrap">
                 <div class="char-progress-track"><div class="char-progress-fill ${barClass}" id="w-char-bar" style="width:${pct}%"></div></div>
                 <span id="w-char-count" style="font-family:var(--font-mono);font-size:11px;color:${charCount > limit ? 'var(--danger)' : 'var(--text-muted)'};">${charCount} / ${limit}</span>
@@ -646,7 +646,7 @@
                     <span style="font-size:11.5px;font-weight:600;color:var(--text-secondary);">First comment</span>
                     <button type="button" class="btn-quiet" id="w-hide-comment">Remove</button>
                   </div>
-                  <textarea class="dest-textarea-seamless" id="w-auto-comment" style="min-height:54px;font-size:13px;" placeholder="Add links, context, or hashtags as a threaded first comment...">${A.esc(dest.autoComment || '')}</textarea>
+                  <textarea class="dest-textarea-seamless" id="w-auto-comment" style="min-height:54px;font-size:13px;" placeholder="Add links, context, or hashtags as a threaded first comment...">${A.escapeHtml(dest.autoComment || '')}</textarea>
                 </div>
               </div>
             ` : `
@@ -658,7 +658,7 @@
                 <button type="button" class="quick-pill ${studioQuickSched === 'today7' ? 'active' : ''}" data-qsched="today7">Today 7 PM</button>
                 <button type="button" class="quick-pill ${studioQuickSched === 'tom9' ? 'active' : ''}" data-qsched="tom9">Tomorrow 9 AM</button>
                 <button type="button" class="quick-pill ${studioQuickSched === 'custom' ? 'active' : ''}" data-qsched="custom">Custom</button>
-                <input type="datetime-local" class="field-input" id="w-sched-at" value="${A.esc(draft.scheduledAt || '')}" style="flex:1;min-width:170px;padding:5px 10px;font-size:12px;" />
+                <input type="datetime-local" class="field-input" id="w-sched-at" value="${A.escapeHtml(draft.scheduledAt || '')}" style="flex:1;min-width:170px;padding:5px 10px;font-size:12px;" />
               </div>
               <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
                 <label class="toggle-row-pill">
@@ -808,7 +808,7 @@
             <button type="button" class="pill ${libraryTab === 'hashtags' ? 'active' : ''}" data-ltab="hashtags">Hashtags</button>
           </div>
           <div class="pill-row">
-            ${cols.map(c => `<button type="button" class="pill ${libraryFilter === c ? 'active' : ''}" data-lcol="${A.esc(c)}">${A.esc(c)}</button>`).join('')}
+            ${cols.map(c => `<button type="button" class="pill ${libraryFilter === c ? 'active' : ''}" data-lcol="${A.escapeHtml(c)}">${A.escapeHtml(c)}</button>`).join('')}
           </div>
         </div>
         <div class="library-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px;">
@@ -818,15 +818,15 @@
               <div class="library-card card" style="padding:16px;display:flex;flex-direction:column;gap:10px;justify-content:space-between;">
                 <div style="display:flex;flex-direction:column;gap:6px;">
                   <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                    <span style="font-size:14px;font-weight:600;color:var(--text);">${A.esc(item.title || item.name || 'Untitled')}</span>
+                    <span style="font-size:14px;font-weight:600;color:var(--text);">${A.escapeHtml(item.title || item.name || 'Untitled')}</span>
                     ${isSamp ? `<span class="badge-sample">SAMPLE</span>` : ''}
                   </div>
-                  <span style="font-size:11.5px;color:var(--text-muted);">${A.esc(item.collection || 'General')}</span>
-                  <p style="margin:0;font-size:12.5px;color:var(--text-secondary);line-height:1.5;">${A.esc((item.caption || item.body || item.tags || '').slice(0, 120))}</p>
+                  <span style="font-size:11.5px;color:var(--text-muted);">${A.escapeHtml(item.collection || 'General')}</span>
+                  <p style="margin:0;font-size:12.5px;color:var(--text-secondary);line-height:1.5;">${A.escapeHtml((item.caption || item.body || item.tags || '').slice(0, 120))}</p>
                 </div>
                 <div style="display:flex;align-items:center;justify-content:space-between;padding-top:8px;border-top:1px solid var(--border);">
-                  <button type="button" class="btn-quiet" data-luse="${A.esc(item.id)}">Use in Write &rarr;</button>
-                  <button type="button" class="btn-quiet" data-ldel="${A.esc(item.id)}">Delete</button>
+                  <button type="button" class="btn-quiet" data-luse="${A.escapeHtml(item.id)}">Use in Write &rarr;</button>
+                  <button type="button" class="btn-quiet" data-ldel="${A.escapeHtml(item.id)}">Delete</button>
                 </div>
               </div>
             `;
