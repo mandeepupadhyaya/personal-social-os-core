@@ -34,8 +34,8 @@
 
   function defaultAccounts() {
     return {
-      li: { connected: true, handle: '@alexrivera', displayName: 'Alex Rivera', permissions: { create: true, edit: true, schedule: true, autoComment: true, insights: true } },
-      x: { connected: true, handle: '@alexrivera_dev', displayName: 'Alex Rivera', permissions: { create: true, edit: true, schedule: true, autoComment: true, insights: false } },
+      li: { connected: false, handle: '', displayName: '', permissions: { create: true, edit: true, schedule: true, autoComment: true, insights: true } },
+      x: { connected: false, handle: '', displayName: '', permissions: { create: true, edit: true, schedule: true, autoComment: true, insights: false } },
       ig: { connected: false, handle: '', displayName: '', permissions: { create: true, edit: true, schedule: true, autoComment: false, insights: false } },
       th: { connected: false, handle: '', displayName: '', permissions: { create: true, edit: true, schedule: true, autoComment: false, insights: false } },
       fb: { connected: false, handle: '', displayName: '', permissions: { create: true, edit: true, schedule: true, autoComment: false, insights: false } }
@@ -119,7 +119,7 @@
 
   function defaultState() {
     return {
-      sessionActive: true,
+      sessionActive: false,
       theme: 'light',
       globalPaused: false,
       profile: { name: 'Alex Rivera', role: 'Founder & Product Engineer', timezone: 'Asia/Kolkata' },
@@ -239,7 +239,7 @@
     bd.className = 'modal-backdrop';
     bd.id = 'global-modal-backdrop';
     bd.innerHTML = `<div class="modal" role="dialog" aria-modal="true">
-      <div class="modal-header"><h2>${escapeHtml(title)}</h2><button class="icon-btn" id="modal-close-btn" aria-label="Close">✕</button></div>
+      <div class="modal-header"><h2>${escapeHtml(title)}</h2><button class="icon-btn" id="modal-close-btn" aria-label="Close">&times;</button></div>
       <div class="modal-body">${bodyHtml}</div>
     </div>`;
     document.body.appendChild(bd);
@@ -259,7 +259,7 @@
     bd.className = 'drawer-backdrop';
     bd.id = 'global-drawer-backdrop';
     bd.innerHTML = `<aside class="drawer" role="dialog" aria-modal="true">
-      <div class="drawer-header"><h2>${escapeHtml(title)}</h2><button class="icon-btn" id="drawer-close-btn" aria-label="Close">✕</button></div>
+      <div class="drawer-header"><h2>${escapeHtml(title)}</h2><button class="icon-btn" id="drawer-close-btn" aria-label="Close">&times;</button></div>
       <div class="drawer-body">${bodyHtml}</div>
     </aside>`;
     document.body.appendChild(bd);
