@@ -61,9 +61,15 @@ if (hasTopLevelDecl('getPlatformKey') && hasTopLevelDecl('sidePreviewAccount') &
   needsNormalizeImport = true;
 }
 
-// 3. Publication ID + caption + authentic media (compose-text-post.svelte: activePost?.id, activePost?.content & activePost?.mediaIds)
-if (hasTopLevelDecl('activePost')) {
+// 3. Publication ID + caption + authentic media (compose-text-post.svelte: real publicationId / initialPublication?.id, activePost?.content & activePost?.mediaIds)
+if (hasTopLevelDecl('publicationId') && hasTopLevelDecl('activePost')) {
+  props.push("publicationId={publicationId || initialPublication?.id || activePost?.id || ''}");
+} else if (hasTopLevelDecl('publicationId')) {
+  props.push("publicationId={publicationId || initialPublication?.id || ''}");
+} else if (hasTopLevelDecl('activePost')) {
   props.push("publicationId={activePost?.id ?? ''}");
+}
+if (hasTopLevelDecl('activePost')) {
   props.push("caption={activePost?.content ?? ''}");
   props.push('hasAuthenticMedia={(activePost?.mediaIds?.length ?? 0) > 0}');
 }
@@ -81,8 +87,16 @@ src = src.replace(
   '$1#lib/stores/personal-os.logic.ts$1'
 );
 
+const desktopFallbackCond = 'desktopComposerControls.current && !(wideLayout && sidePreviewVisible && sidePreviewAccount && !activeVariantAccount)';
+if (!src.includes(desktopFallbackCond)) {
+  src = src.replace(
+    /(\s*<\/ReorderList>\s*<\/div>\s*\{\/if\})(\s*\n\t\t\t<\/div>\s*\n\t\t<\/div>\s*\n\t\t\{#if wideLayout && sidePreviewVisible && sidePreviewAccount && !activeVariantAccount\})/,
+    `$1\n\t\t\t\t{#if ${desktopFallbackCond}}\n\t\t\t\t\t<div class="mx-auto mt-3 w-full max-w-2xl px-4 pb-3">\n\t\t\t\t\t\t<PersonalOSGuardrailPanel store={personalOS} />\n\t\t\t\t\t</div>\n\t\t\t\t{/if}$2`
+  );
+}
+
 const targetTag = `<PersonalOSGuardrailPanel ${props.join(' ')} />`;
-const panelTagRe = /<PersonalOSGuardrailPanel\b[^>]*\/>/g;
+const panelTagRe = /<PersonalOSGuardrailPanel\b[\s\S]*?\/>/g;
 src = src.replace(panelTagRe, targetTag);
 
 if (src !== original) {
