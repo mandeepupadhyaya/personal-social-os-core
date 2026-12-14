@@ -7,6 +7,10 @@
   <script>
     (function () {
       try {
+        if (window.location.hostname.endsWith('.onrender.com')) {
+          window.location.replace('https://' + 'mandeepupadhyaya.github.io' + '/personal-social-os-core/setup.html?connected=1');
+          return;
+        }
         var raw = localStorage.getItem('social_media_agent_v2');
         if (raw) {
           var s = JSON.parse(raw);
