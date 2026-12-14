@@ -172,9 +172,11 @@
     }
   }
 
+  const _listeners = [];
   function saveState(state) {
     if (!state || typeof state !== 'object') return;
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      _listeners.forEach(fn => { try { fn(state); } catch (_) {} });
   }
 
   function applyTheme(theme) {
@@ -584,9 +586,11 @@
     root.querySelector('#menu-logout-btn').onclick = logOut;
   }
 
+  const PLATFORM_META = {};
+  PLATFORMS.forEach(function (p) { PLATFORM_META[p.id] = Object.assign({}, p, { limit: PLATFORM_LIMITS[p.id] || 3000 }); });
   const API = {
     PLATFORMS,
-    PLATFORM_LIMITS, PLATFORM_META: Object.fromEntries(PLATFORMS.map(p => [p.id, { ...p, limit: PLATFORM_LIMITS[p.id] || 3000 }]),
+    PLATFORM_LIMITS, PLATFORM_META,
     PERMISSION_LABELS,
     AUTONOMY_CATEGORIES,
     loadState,
@@ -617,10 +621,6 @@
     toggleGlobalPause,
     logOut
   };
-const _listeners = [];
-const _origSave = saveState;
-saveState = function (st) { if (!st || typeof st !== 'object') return; _origSave(st); _listeners.forEach(fn => { try { fn(st); } catch (_) {} }); };
-API.saveState = saveState;
 API.subscribe = function (fn) { if (typeof fn === 'function') _listeners.push(fn); return () => { const i = _listeners.indexOf(fn); if (i >= 0) _listeners.splice(i, 1); }; };
 API.openSetupModal = function (pid, onDone) {
   const p = PLATFORMS.find(x => x.id === pid);
