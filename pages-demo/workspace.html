@@ -14,12 +14,12 @@
       } catch (e) { window.location.replace('index.html'); }
     })();
   </script>
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=20261214">
 </head>
 <body>
   <div id="topbar-root"></div>
   <main id="workspace-root"></main>
-  <script src="app.js"></script>
+  <script src="app.js?v=20261214"></script>
   <script>
   (function () {
     const A = window.App;
@@ -197,11 +197,11 @@
           const open = expandedPostId === p.id, dests = p.destinations || {}, keys = Object.keys(dests);
           const unserved = A.PLATFORMS.filter(pl => !dests[pl.id]);
           const rows = keys.map(pid => {
-            const ds = dests[pid], meta = A.PLATFORM_META[pid] || { code: pid.toUpperCase() };
-            const act = (ds.status === 'failed' || ds.status === 'timeout')
+            const ds = dests[pid], meta = (A.PLATFORM_META && A.PLATFORM_META[pid]) || { code: pid.toUpperCase() };
+            const act = ((ds && ds.status) === 'failed' || (ds && ds.status) === 'timeout')
               ? (ds.checked ? '<button class="btn btn-xs" data-retry="' + esc(p.id) + ':' + pid + '">Safe retry</button>' : '<button class="btn btn-xs" data-check="' + esc(p.id) + ':' + pid + '">Check status first</button>')
               : '';
-            return '<div class="dest-status-row"><span>' + esc(meta.code) + '</span><span class="status-pill status-' + esc(ds.status) + '">' + esc(ds.status) + '</span>' + act + '</div>';
+            return '<div class="dest-status-row"><span>' + esc(meta.code) + '</span><span class="status-pill status-' + esc((ds && ds.status)) + '">' + esc((ds && ds.status)) + '</span>' + act + '</div>';
           }).join('');
           const details = open ? '<div class="schedule-details"><div class="muted" style="font-size:12px;margin-bottom:8px">Source Post ID: <code>' + esc(p.id) + '</code></div>' + rows
             + '<div class="row-actions" style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">'
@@ -326,10 +326,3 @@
   </script>
 </body>
 </html>
-  <link rel="stylesheet" href="styles.css">
-</head>
-<body>
-  <div id="topbar-root"></div>
-  <main id="workspace-root"></main>
-  <script src="app.js"></script>
-  
