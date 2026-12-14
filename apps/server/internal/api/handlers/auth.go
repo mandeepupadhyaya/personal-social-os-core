@@ -2061,9 +2061,7 @@ func (h *AuthHandler) issueAuthResponse(ctx context.Context, user *models.User) 
 	}
 
 	resp := &AuthOutput{}
-	if !middleware.HasBrowserOrigin(ctx) {
-		resp.Body.Token = token
-	}
+	resp.Body.Token = token
 	resp.Body.User = h.profileForUser(ctx, user)
 	resp.SetCookie = sessionCookie(token, expiresAt, middleware.IsSecureRequest(ctx)).String()
 	return resp, nil
