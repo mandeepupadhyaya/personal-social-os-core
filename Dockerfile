@@ -7,6 +7,7 @@ COPY apps/server/go.mod apps/server/go.sum ./
 RUN go mod download
 
 COPY apps/server/ ./
+COPY pages-demo/ ./cmd/openpost/public/
 RUN CGO_ENABLED=0 GOOS=linux go build -o /app/server ./cmd/openpost
 
 FROM debian:bookworm-slim
