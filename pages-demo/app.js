@@ -3,13 +3,22 @@
 
   const PLATFORMS = [
     { id: 'li', code: 'LI', name: 'LinkedIn', prefix: 'linkedin.com/in/', placeholder: '@alexrivera' },
-    { id: 'x', code: 'X', name: 'X (Twitter)', prefix: 'x.com/', placeholder: '@alexrivera' },
+    { id: 'x', code: 'X', name: 'X', prefix: 'x.com/', placeholder: '@alexrivera' },
     { id: 'ig', code: 'IG', name: 'Instagram', prefix: 'instagram.com/', placeholder: '@alexrivera' },
     { id: 'th', code: 'TH', name: 'Threads', prefix: 'threads.net/', placeholder: '@alexrivera' },
     { id: 'fb', code: 'FB', name: 'Facebook', prefix: 'facebook.com/', placeholder: '@alexrivera' }
   ];
 
   const PLATFORM_LIMITS = { li: 3000, x: 280, ig: 2200, th: 500, fb: 63206 };
+  const PLATFORM_IMAGE_LIMITS = { x: 4, ig: 10, li: 9, th: 10, fb: 10 };
+
+  const AI_OPTIMAL_SLOTS = {
+    li: { label: 'Tue & Thu · 9:30 AM · 48h interval', intervalHours: 48, hour: 9, minute: 30, days: [2, 4] },
+    x:  { label: 'Daily · 1:00 PM · 12h interval', intervalHours: 12, hour: 13, minute: 0, days: [0, 1, 2, 3, 4, 5, 6] },
+    ig: { label: 'Wed & Sat · 6:30 PM · 72h interval', intervalHours: 72, hour: 18, minute: 30, days: [3, 6] },
+    th: { label: 'Daily · 8:00 PM · 24h interval', intervalHours: 24, hour: 20, minute: 0, days: [0, 1, 2, 3, 4, 5, 6] },
+    fb: { label: 'Thu & Sun · 11:00 AM · 72h interval', intervalHours: 72, hour: 11, minute: 0, days: [0, 4] }
+  };
 
   const PERMISSION_LABELS = [
     { key: 'create', label: 'Create & Publish posts' },
@@ -21,99 +30,124 @@
 
   const AUTONOMY_CATEGORIES = ['Achievement', 'Update', 'Milestone', 'Link'];
 
+  function makeSampleImageDataUrl(label, bgHex) {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="240" viewBox="0 0 320 240"><rect width="320" height="240" fill="${bgHex}"/><rect x="18" y="18" width="284" height="204" rx="10" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="2"/><text x="160" y="124" text-anchor="middle" fill="#FFFFFF" font-family="Inter, sans-serif" font-size="16" font-weight="600">${label}</text></svg>`;
+    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  }
+
   function defaultRulesFor(id) {
     return {
       cadence: id === 'x' || id === 'th' ? 'Daily' : '3x / week',
       windowStart: '09:00',
       windowEnd: '18:00',
       paused: false,
-      textOnlySupported: id === 'x' || id === 'th' || id === 'li' || id === 'fb',
+      textOnlySupported: id !== 'ig',
       autonomy: { Achievement: false, Update: false, Milestone: false, Link: false }
     };
   }
 
   function defaultAccounts() {
-    return {
-      li: { connected: false, handle: '', displayName: '', permissions: { create: true, edit: true, schedule: true, autoComment: true, insights: true } },
-      x: { connected: false, handle: '', displayName: '', permissions: { create: true, edit: true, schedule: true, autoComment: true, insights: false } },
-      ig: { connected: false, handle: '', displayName: '', permissions: { create: true, edit: true, schedule: true, autoComment: false, insights: false } },
-      th: { connected: false, handle: '', displayName: '', permissions: { create: true, edit: true, schedule: true, autoComment: false, insights: false } },
-      fb: { connected: false, handle: '', displayName: '', permissions: { create: true, edit: true, schedule: true, autoComment: false, insights: false } }
-    };
+    const out = {};
+    PLATFORMS.forEach(p => {
+      out[p.id] = {
+        connected: p.id === 'li' || p.id === 'x',
+        handle: p.id === 'li' || p.id === 'x' ? '@alexrivera' : '',
+        displayName: p.id === 'li' ? 'Alex Rivera' : (p.id === 'x' ? 'Alex Rivera' : ''),
+        permissions: { create: true, edit: true, schedule: true, autoComment: true, insights: true },
+        rules: defaultRulesFor(p.id)
+      };
+    });
+    return out;
   }
 
-  function defaultMediaLibrary() {
+  function defaultAchievements() {
     return [
-      { id: 'med_1', title: 'Founders Desk Sketch', collection: 'Product', mime: 'image/png', authentic: true, favorite: true, captionHint: 'Early wireframe from our calm workspace sprint.', createdAt: '2026-12-10' },
-      { id: 'med_2', title: 'Studio Whiteboard Session', collection: 'Team', mime: 'image/jpeg', authentic: true, favorite: false, captionHint: 'Mapping Q1 milestones with the engineering team.', createdAt: '2026-12-11' },
-      { id: 'med_3', title: 'Demo Day Stage Shot', collection: 'Events', mime: 'image/jpeg', authentic: true, favorite: true, captionHint: 'Live walkthrough of Personal Social OS.', createdAt: '2026-12-12' }
+      {
+        id: 'ach-1',
+        headline: 'Zero-downtime database cutover to multi-region cluster',
+        body: 'Completed our primary PostgreSQL migration across 3 regions with 0ms user-facing downtime and 42% lower p99 read latency.',
+        category: 'Achievement',
+        photos: [{ id: 'p-1', name: 'latency-graph.svg', url: makeSampleImageDataUrl('Latency -42%', '#18181B') }],
+        targetPlatforms: ['li', 'x', 'th'],
+        allowAutoUpload: true,
+        status: 'Ready for AI Auto-Upload',
+        createdAt: new Date(Date.now() - 86400000).toISOString()
+      },
+      {
+        id: 'ach-2',
+        headline: 'Reached 10,000 weekly active builders on Personal Social OS',
+        body: 'Thank you to everyone testing autonomous scheduling workflows and sharing candid feedback every week.',
+        category: 'Milestone',
+        photos: [],
+        targetPlatforms: ['li', 'x', 'ig', 'th', 'fb'],
+        allowAutoUpload: false,
+        status: 'Awaiting Verification',
+        createdAt: new Date(Date.now() - 172800000).toISOString()
+      }
     ];
   }
 
   function defaultTemplates() {
     return [
-      { id: 'tpl_1', title: 'Shipping Update', collection: 'Product', favorite: true, body: 'We just shipped a quieter, faster way to plan posts across channels.\n\nWhat changed:\n- Single-pane editorial drafting\n- Explicit preflight checks before scheduling\n\nCurious how you structure your weekly cadence?' },
-      { id: 'tpl_2', title: 'Milestone Reflection', collection: 'Team', favorite: false, body: 'Grateful to hit this milestone today. A few lessons from keeping the workflow human-in-the-loop and distraction-free:' }
-    ];
-  }
-
-  function defaultHashtagGroups() {
-    return [
-      { id: 'hg_1', title: 'Build in Public', collection: 'Product', favorite: true, tags: '#buildinpublic #productdesign #indiehacker' },
-      { id: 'hg_2', title: 'Engineering Craft', collection: 'Team', favorite: false, tags: '#softwareengineering #uxdesign #calmtech' }
-    ];
-  }
-// Owner/Admin-only internal AI routing config (never shown in regular user UI)
-  function defaultAiConfig() {
-    return {
-      provider: 'Gemini 2.5 Flash',
-      fallbackProvider: 'Gemini 2.5 Pro',
-      textOnlyOnly: true,
-      requestsToday: 4,
-      tokensUsed: 1840
-    };
-  }
-
-  function defaultPosts() {
-    return [
       {
-        id: 'post_101',
-        sourcePostId: 'src_8841a',
-        status: 'scheduled',
-        category: 'Update',
-        title: 'Calm Workspace Architecture',
-        body: 'Moved our entire publishing flow into a two-pane editorial canvas with progressive preflight checks.',
-        scheduledAt: '2026-12-14T10:00',
-        dryRun: false,
-        approved: true,
-        mediaId: 'med_1',
-        idempotencyKey: 'idem_8841a',
-        destinations: {
-          li: { active: true, skipped: false, text: 'Moved our entire publishing flow into a two-pane editorial canvas with progressive preflight checks. Less noise, clearer intent.', autoComment: 'Read the full changelog in our repo.', status: 'scheduled', checkedStatus: false, error: '' },
-          x: { active: true, skipped: false, text: 'Moved our publishing flow into a calm two-pane canvas with explicit preflight checks. Less noise, clearer intent.', autoComment: '', status: 'scheduled', checkedStatus: false, error: '' }
-        }
+        id: 'tpl-1',
+        title: 'Engineering Achievement',
+        category: 'Achievement',
+        headline: 'Shipped [System / Feature] with [Key Metric]',
+        body: 'Today we rolled out [System / Feature].\n\nWhat changed:\n- [Before vs After]\n- [Latency / Reliability win]\n\nNext up: [Next milestone].',
+        hashtags: '#Engineering #BuildInPublic #Shipping'
       },
       {
-        id: 'post_102',
-        sourcePostId: 'src_8842b',
-        status: 'idea',
+        id: 'tpl-2',
+        title: 'Weekly Product Update',
+        category: 'Update',
+        headline: 'This week in product: 3 focused improvements',
+        body: '1. [Improvement one]\n2. [Improvement two]\n3. [Improvement three]\n\nFull changelog in the thread below.',
+        hashtags: '#Product #Changelog #SaaS'
+      },
+      {
+        id: 'tpl-3',
+        title: 'Milestone Reflection',
         category: 'Milestone',
-        title: 'Zero-Clutter Publishing Principles',
-        body: 'Why we replaced 5 stacked caption boxes with a single-focus destination switcher and conservative retry checks.',
-        scheduledAt: '',
-        dryRun: false,
-        approved: false,
-        mediaId: null,
-        idempotencyKey: '',
-        destinations: {}
+        headline: 'Crossed [Number] [Unit] — lessons from the journey',
+        body: 'Three things that mattered most getting here:\n- Consistency over intensity\n- Tighter feedback loops\n- Saying no to scope creep',
+        hashtags: '#Milestone #Founders #Craft'
       }
     ];
   }
 
-  function defaultNotifications() {
+  function defaultQueue() {
+    const tomorrow = new Date(Date.now() + 24 * 3600 * 1000);
+    tomorrow.setHours(9, 30, 0, 0);
+    const inTwoDays = new Date(Date.now() + 48 * 3600 * 1000);
+    inTwoDays.setHours(13, 0, 0, 0);
     return [
-      { id: 'n1', text: 'LinkedIn & X accounts verified with create/schedule scopes.', time: 'Just now', unread: true },
-      { id: 'n2', text: 'Instagram autonomous mode remains blocked until original media is attached.', time: '1h ago', unread: false }
+      {
+        id: 'q-101',
+        sourcePostId: 'src-8841',
+        headline: 'Published Q4 Architecture Benchmarks',
+        category: 'Achievement',
+        scheduledFor: tomorrow.toISOString(),
+        dryRun: false,
+        photosCount: 2,
+        destinations: [
+          { platformId: 'li', status: 'scheduled', caption: 'Published Q4 Architecture Benchmarks — 42% lower p99 latency across regions.', checkedStatus: false },
+          { platformId: 'x', status: 'scheduled', caption: 'Q4 Architecture Benchmarks are live: 42% lower p99 latency with zero downtime.', checkedStatus: false }
+        ]
+      },
+      {
+        id: 'q-102',
+        sourcePostId: 'src-8842',
+        headline: 'Autonomous Scheduling Rules v2',
+        category: 'Update',
+        scheduledFor: inTwoDays.toISOString(),
+        dryRun: true,
+        photosCount: 1,
+        destinations: [
+          { platformId: 'li', status: 'awaiting_verification', caption: 'Introducing Autonomous Scheduling Rules v2 for predictable multi-platform cadence.', checkedStatus: false },
+          { platformId: 'x', status: 'failed', error: 'Rate limit window active (429)', caption: 'Autonomous Scheduling Rules v2 is rolling out.', checkedStatus: false }
+        ]
+      }
     ];
   }
 
@@ -121,24 +155,30 @@
     return {
       sessionActive: false,
       theme: 'light',
-      globalPaused: false,
-      profile: { name: 'Alex Rivera', role: 'Founder & Product Engineer', timezone: 'Asia/Kolkata' },
-      accounts: defaultAccounts(),
-      rules: {
-        li: defaultRulesFor('li'),
-        x: defaultRulesFor('x'),
-        ig: defaultRulesFor('ig'),
-        th: defaultRulesFor('th'),
-        fb: defaultRulesFor('fb')
+      globalPause: false,
+      aiAutoSchedule: true,
+      verifyBeforeUpload: false,
+      profile: {
+        name: 'Alex Rivera',
+        initials: 'AR',
+        role: 'Product & Engineering Lead',
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
       },
-      mediaLibrary: defaultMediaLibrary(),
+      accounts: defaultAccounts(),
+      achievements: defaultAchievements(),
       templates: defaultTemplates(),
-      hashtagGroups: defaultHashtagGroups(),
-      aiConfig: defaultAiConfig(),
-      posts: defaultPosts(),
-      notifications: defaultNotifications(),
-      audit: [
-        { id: 'a1', time: '09:00', actor: 'System', action: 'Workspace initialized with conservative defaults (Autonomy OFF)' }
+      queue: defaultQueue(),
+      notifications: [
+        {
+          id: 'n-1',
+          title: 'AI Auto-Scheduler active',
+          body: 'Optimal posting windows and interval guards are enabled for connected platforms.',
+          time: new Date().toISOString(),
+          read: false
+        }
+      ],
+      auditLog: [
+        { id: 'a-1', time: new Date().toISOString(), action: 'Workspace initialized', detail: 'Monochrome Workspace ready' }
       ]
     };
   }
@@ -146,525 +186,488 @@
   function loadState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) {
-        const init = defaultState();
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(init));
-        return init;
-      }
+      if (!raw) return defaultState();
       const parsed = JSON.parse(raw);
-      const def = defaultState();
-      return {
-        ...def,
-        ...parsed,
-        profile: { ...def.profile, ...(parsed.profile || {}) },
-        accounts: { ...def.accounts, ...(parsed.accounts || {}) },
-        rules: { ...def.rules, ...(parsed.rules || {}) },
-        aiConfig: { ...def.aiConfig, ...(parsed.aiConfig || {}) },
-        mediaLibrary: Array.isArray(parsed.mediaLibrary) ? parsed.mediaLibrary : def.mediaLibrary,
-        templates: Array.isArray(parsed.templates) ? parsed.templates : def.templates,
-        hashtagGroups: Array.isArray(parsed.hashtagGroups) ? parsed.hashtagGroups : def.hashtagGroups,
-        posts: Array.isArray(parsed.posts) ? parsed.posts : def.posts,
-        notifications: Array.isArray(parsed.notifications) ? parsed.notifications : def.notifications,
-        audit: Array.isArray(parsed.audit) ? parsed.audit : def.audit
-      };
+      const base = defaultState();
+      const merged = Object.assign({}, base, parsed);
+      merged.profile = Object.assign({}, base.profile, parsed.profile || {});
+      merged.accounts = Object.assign({}, base.accounts, parsed.accounts || {});
+      PLATFORMS.forEach(p => {
+        merged.accounts[p.id] = Object.assign({}, base.accounts[p.id], merged.accounts[p.id] || {});
+        merged.accounts[p.id].permissions = Object.assign({}, base.accounts[p.id].permissions, (merged.accounts[p.id] && merged.accounts[p.id].permissions) || {});
+        merged.accounts[p.id].rules = Object.assign({}, base.accounts[p.id].rules, (merged.accounts[p.id] && merged.accounts[p.id].rules) || {});
+      });
+      if (!Array.isArray(merged.achievements)) merged.achievements = base.achievements;
+      if (!Array.isArray(merged.templates)) merged.templates = base.templates;
+      if (!Array.isArray(merged.queue)) merged.queue = base.queue;
+      if (!Array.isArray(merged.notifications)) merged.notifications = base.notifications;
+      if (!Array.isArray(merged.auditLog)) merged.auditLog = base.auditLog;
+      return merged;
     } catch (e) {
       return defaultState();
     }
   }
 
-  const _listeners = [];
-  function saveState(state) {
-    if (!state || typeof state !== 'object') return;
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-      _listeners.forEach(fn => { try { fn(state); } catch (_) {} });
+  function saveState(s) {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
+    } catch (e) {
+      // ignore storage quota errors
+    }
+    applyTheme(s.theme);
+    return s;
   }
 
   function applyTheme(theme) {
-    document.documentElement.dataset.theme = theme === 'dark' ? 'dark' : 'light';
+    if (theme === 'dark') {
+      document.documentElement.dataset.theme = 'dark';
+    } else {
+      delete document.documentElement.dataset.theme;
+    }
   }
 
-  function uid(prefix) {
-    return (prefix || 'id') + '_' + Math.random().toString(36).slice(2, 8);
+  function connectedCount(s) {
+    const state = s || loadState();
+    return PLATFORMS.filter(p => state.accounts[p.id] && state.accounts[p.id].connected).length;
   }
 
-  function escapeHtml(str) {
-    return String(str || '').replace(/[&<>"']/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-    });
-  }
-
-  function computeIdempotencyKey(payload) {
-    const s = JSON.stringify(payload || {});
-    let h = 0;
-    for (let i = 0; i < s.length; i++) { h = ((h << 5) - h) + s.charCodeAt(i); h |= 0; }
-    return 'idem_' + Math.abs(h).toString(36);
-  }
-
-  function connectedCount() {
-    const st = loadState();
-    return Object.values(st.accounts).filter(a => a && a.connected).length;
-  }
-
-  function addAudit(actor, action) {
-    const st = loadState();
-    const now = new Date();
-    const time = now.toTimeString().slice(0, 5);
-    st.audit.unshift({ id: uid('aud'), time, actor: actor || 'User', action });
-    st.audit = st.audit.slice(0, 60);
-    saveState(st);
-  }
-
-  function addNotification(text) {
-    const st = loadState();
-    st.notifications.unshift({ id: uid('not'), text, time: 'Just now', unread: true });
-    st.notifications = st.notifications.slice(0, 30);
-    saveState(st);
-  }
-
-  function showToast(message, tone) {
-    let stack = document.getElementById('toast-stack');
-    if (!stack) {
-      stack = document.createElement('div');
-      stack.id = 'toast-stack';
-      stack.className = 'toast-stack';
-      document.body.appendChild(stack);
+  function toast(msg, isError) {
+    let container = document.getElementById('toast-container');
+    if (!container) {
+      container = document.createElement('div');
+      container.id = 'toast-container';
+      container.className = 'toast-container';
+      document.body.appendChild(container);
     }
     const el = document.createElement('div');
-    el.className = 'toast' + (tone ? ' ' + tone : '');
-    el.textContent = message;
-    stack.appendChild(el);
-    setTimeout(() => { el.remove(); }, 3400);
+    el.className = 'toast' + (isError ? ' error' : '');
+    el.textContent = msg;
+    container.appendChild(el);
+    setTimeout(() => {
+      el.remove();
+    }, 3400);
   }
 
-  function openModal(title, bodyHtml, onMount) {
-    closeModal();
-    const bd = document.createElement('div');
-    bd.className = 'modal-backdrop';
-    bd.id = 'global-modal-backdrop';
-    bd.innerHTML = `<div class="modal" role="dialog" aria-modal="true">
-      <div class="modal-header"><h2>${escapeHtml(title)}</h2><button class="icon-btn" id="modal-close-btn" aria-label="Close">&times;</button></div>
-      <div class="modal-body">${bodyHtml}</div>
-    </div>`;
-    document.body.appendChild(bd);
-    bd.addEventListener('click', (e) => { if (e.target === bd) closeModal(); });
-    bd.querySelector('#modal-close-btn').addEventListener('click', closeModal);
-    if (typeof onMount === 'function') onMount(bd);
+  function addAudit(action, detail) {
+    const s = loadState();
+    s.auditLog.unshift({ id: 'a-' + Date.now(), time: new Date().toISOString(), action, detail });
+    s.auditLog = s.auditLog.slice(0, 60);
+    saveState(s);
+  }
+
+  function addNotification(title, body) {
+    const s = loadState();
+    s.notifications.unshift({ id: 'n-' + Date.now(), title, body, time: new Date().toISOString(), read: false });
+    s.notifications = s.notifications.slice(0, 30);
+    saveState(s);
+  }
+
+  function computeEffectiveImageLimit(selectedPlatforms) {
+    const active = (selectedPlatforms || []).filter(id => PLATFORM_IMAGE_LIMITS[id]);
+    if (!active.length) return { max: 0, limitingIds: [], limitingNames: [] };
+    const max = Math.min(...active.map(id => PLATFORM_IMAGE_LIMITS[id]));
+    const limitingIds = active.filter(id => PLATFORM_IMAGE_LIMITS[id] === max);
+    const limitingNames = limitingIds.map(id => {
+      const p = PLATFORMS.find(x => x.id === id);
+      return p ? p.name : id.toUpperCase();
+    });
+    return { max, limitingIds, limitingNames };
+  }
+
+  function getNextOptimalSlotISO(platformId, afterISO) {
+    const cfg = AI_OPTIMAL_SLOTS[platformId] || AI_OPTIMAL_SLOTS.li;
+    const base = afterISO ? new Date(afterISO) : new Date();
+    const candidate = new Date(base.getTime() + cfg.intervalHours * 3600 * 1000);
+    candidate.setHours(cfg.hour, cfg.minute, 0, 0);
+    for (let i = 0; i < 14; i++) {
+      if (cfg.days.includes(candidate.getDay()) && candidate.getTime() > Date.now() + 1800000) {
+        return candidate.toISOString();
+      }
+      candidate.setDate(candidate.getDate() + 1);
+      candidate.setHours(cfg.hour, cfg.minute, 0, 0);
+    }
+    return candidate.toISOString();
+  }
+
+  function adaptWithAI(headline, body, category, platformId) {
+    const h = (headline || '').trim();
+    const b = (body || '').trim();
+    const core = [h, b].filter(Boolean).join('\n\n') || 'Sharing a quick update from our team.';
+    if (platformId === 'x') {
+      const prefix = h ? h + ' — ' : '';
+      const raw = (prefix + (b || '')).replace(/\n+/g, ' ').trim();
+      return raw.length > 268 ? raw.slice(0, 265) + '...' : raw;
+    }
+    if (platformId === 'li') {
+      return `${h ? h + '\n\n' : ''}${b || 'Key learnings and next steps from this milestone.'}\n\n#${category || 'Update'} #Engineering #Craft`;
+    }
+    if (platformId === 'ig') {
+      return `${h ? h + '\n\n' : ''}${b || ''}\n\nSave this for later.\n#${(category || 'Update').toLowerCase()} #buildinpublic #design`.trim();
+    }
+    if (platformId === 'th') {
+      return `${h ? h + '\n' : ''}${b || ''}`.slice(0, 480);
+    }
+    return core;
+  }
+
+  function ensureModalRoot() {
+    let root = document.getElementById('sa-modal-root');
+    if (!root) {
+      root = document.createElement('div');
+      root.id = 'sa-modal-root';
+      document.body.appendChild(root);
+    }
+    return root;
   }
 
   function closeModal() {
-    const el = document.getElementById('global-modal-backdrop');
-    if (el) el.remove();
+    const root = document.getElementById('sa-modal-root');
+    if (root) root.innerHTML = '';
   }
 
-  function openDrawer(title, bodyHtml, onMount) {
-    closeDrawer();
-    const bd = document.createElement('div');
-    bd.className = 'drawer-backdrop';
-    bd.id = 'global-drawer-backdrop';
-    bd.innerHTML = `<aside class="drawer" role="dialog" aria-modal="true">
-      <div class="drawer-header"><h2>${escapeHtml(title)}</h2><button class="icon-btn" id="drawer-close-btn" aria-label="Close">&times;</button></div>
-      <div class="drawer-body">${bodyHtml}</div>
-    </aside>`;
-    document.body.appendChild(bd);
-    bd.addEventListener('click', (e) => { if (e.target === bd) closeDrawer(); });
-    bd.querySelector('#drawer-close-btn').addEventListener('click', closeDrawer);
-    if (typeof onMount === 'function') onMount(bd);
-  }
-
-  function closeDrawer() {
-    const el = document.getElementById('global-drawer-backdrop');
-    if (el) el.remove();
-  }
-
-  function toggleTheme(onUpdate) {
-    const st = loadState();
-    st.theme = st.theme === 'dark' ? 'light' : 'dark';
-    saveState(st);
-    applyTheme(st.theme);
-    showToast(`Switched to ${st.theme} mode`);
-    if (typeof onUpdate === 'function') onUpdate();
-  }
-
-  function toggleGlobalPause(onUpdate) {
-    const st = loadState();
-    st.globalPaused = !st.globalPaused;
-    saveState(st);
-    addAudit('User', st.globalPaused ? 'Enabled Global Pause' : 'Resumed Global Publishing');
-    showToast(st.globalPaused ? 'Global Pause enabled' : 'Publishing resumed', st.globalPaused ? 'warn' : '');
-    if (typeof onUpdate === 'function') onUpdate();
-  }
-
-  function logOut() {
-    const st = loadState();
-    st.sessionActive = false;
-    saveState(st);
-    window.location.href = 'index.html';
-  }
-
-  function openProfileModal() {
-    const st = loadState();
-    openModal('Profile', `
-      <label class="field-label">Display Name<input class="field-input" id="prof-name" value="${escapeHtml(st.profile.name)}"></label>
-      <label class="field-label">Role / Bio<input class="field-input" id="prof-role" value="${escapeHtml(st.profile.role)}"></label>
-      <label class="field-label">Timezone<input class="field-input" id="prof-tz" value="${escapeHtml(st.profile.timezone)}"></label>
-      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px;">
-        <button class="btn" id="prof-cancel">Cancel</button>
-        <button class="btn btn-primary" id="prof-save">Save Profile</button>
-      </div>
-    `, (bd) => {
-      bd.querySelector('#prof-cancel').onclick = closeModal;
-      bd.querySelector('#prof-save').onclick = () => {
-        const s = loadState();
-        s.profile.name = bd.querySelector('#prof-name').value.trim() || s.profile.name;
-        s.profile.role = bd.querySelector('#prof-role').value.trim();
-        s.profile.timezone = bd.querySelector('#prof-tz').value.trim() || 'UTC';
-        saveState(s);
-        addAudit('User', 'Updated profile settings');
-        closeModal();
-        showToast('Profile saved');
-      };
-    });
-  }
-
-  function openManageAccountModal(pid, onDone) {
-    const st = loadState();
-    const plat = PLATFORMS.find(p => p.id === pid);
-    if (!plat) return;
-    const acc = st.accounts[pid] || { connected: false, handle: '', displayName: '', permissions: {} };
-    const permsHtml = PERMISSION_LABELS.map(pm => `
-      <label class="toggle-label"><input type="checkbox" data-perm="${pm.key}" ${acc.permissions && acc.permissions[pm.key] ? 'checked' : ''}> ${escapeHtml(pm.label)}</label>
-    `).join('');
-    openModal(`${acc.connected ? 'Manage' : 'Setup'} ${plat.name}`, `
-      <label class="field-label">Handle (${escapeHtml(plat.prefix)})<input class="field-input" id="acc-handle" placeholder="${escapeHtml(plat.placeholder)}" value="${escapeHtml(acc.handle)}"></label>
-      <label class="field-label">Account Label<input class="field-input" id="acc-name" placeholder="Alex Rivera" value="${escapeHtml(acc.displayName)}"></label>
-      <div class="card-box"><div class="eyebrow" style="margin:0;">OAuth Scopes</div>${permsHtml}</div>
-      <div style="display:flex;justify-content:space-between;gap:8px;margin-top:8px;">
-        ${acc.connected ? `<button class="btn btn-danger" id="acc-disconnect">Disconnect</button>` : '<span></span>'}
-        <div style="display:flex;gap:8px;">
-          <button class="btn" id="acc-cancel">Cancel</button>
-          <button class="btn btn-primary" id="acc-save">${acc.connected ? 'Save' : 'Connect Account'}</button>
+  function openModal({ title, bodyHtml, footerHtml, isDrawer }) {
+    const root = ensureModalRoot();
+    const backdropCls = isDrawer ? 'drawer-backdrop open' : 'modal-backdrop open';
+    const boxCls = isDrawer ? 'drawer' : 'modal';
+    root.innerHTML = `
+      <div class="${backdropCls}" id="sa-modal-backdrop">
+        <div class="${boxCls}" role="dialog" aria-modal="true">
+          <div class="modal-header">
+            <h3>${title}</h3>
+            <button type="button" class="btn btn-ghost btn-icon" id="sa-modal-close" aria-label="Close">✕</button>
+          </div>
+          <div class="modal-body">${bodyHtml}</div>
+          ${footerHtml ? `<div class="modal-footer">${footerHtml}</div>` : ''}
         </div>
       </div>
-    `, (bd) => {
-      bd.querySelector('#acc-cancel').onclick = closeModal;
-      const disc = bd.querySelector('#acc-disconnect');
-      if (disc) disc.onclick = () => {
-        const s = loadState();
-        s.accounts[pid].connected = false;
-        saveState(s);
-        addAudit('User', `Disconnected ${plat.name}`);
-        closeModal();
-        showToast(`${plat.name} disconnected`, 'warn');
-        if (typeof onDone === 'function') onDone();
-      };
-      bd.querySelector('#acc-save').onclick = () => {
-        const s = loadState();
-        const perms = {};
-        bd.querySelectorAll('[data-perm]').forEach(cb => { perms[cb.dataset.perm] = cb.checked; });
-        s.accounts[pid] = {
-          connected: true,
-          handle: bd.querySelector('#acc-handle').value.trim() || plat.placeholder,
-          displayName: bd.querySelector('#acc-name').value.trim() || s.profile.name,
-          permissions: perms
-        };
-        saveState(s);
-        addAudit('User', `Connected / updated ${plat.name} (${s.accounts[pid].handle})`);
-        closeModal();
-        showToast(`${plat.name} saved`);
-        if (typeof onDone === 'function') onDone();
-      };
+    `;
+    document.getElementById('sa-modal-close').onclick = closeModal;
+    document.getElementById('sa-modal-backdrop').onclick = (e) => {
+      if (e.target.id === 'sa-modal-backdrop') closeModal();
+    };
+  }
+
+  function openSetupModal(platformId, onDone) {
+    const p = PLATFORMS.find(x => x.id === platformId);
+    if (!p) return;
+    const s = loadState();
+    const acc = s.accounts[platformId];
+    const permsHtml = PERMISSION_LABELS.map(pm => `
+      <label class="check-row">
+        <span class="small">${pm.label}</span>
+        <input type="checkbox" data-perm="${pm.key}" ${acc.permissions[pm.key] ? 'checked' : ''}>
+      </label>
+    `).join('');
+    openModal({
+      title: `Connect ${p.name}`,
+      bodyHtml: `
+        <div>
+          <label class="field-label">Account Handle</label>
+          <input class="input" id="sa-setup-handle" value="${acc.handle || ''}" placeholder="${p.placeholder}">
+        </div>
+        <div>
+          <label class="field-label">Display Name</label>
+          <input class="input" id="sa-setup-name" value="${acc.displayName || s.profile.name}" placeholder="${s.profile.name}">
+        </div>
+        <div>
+          <label class="field-label">Agent Permissions</label>
+          <div style="display:grid;gap:6px;">${permsHtml}</div>
+        </div>
+      `,
+      footerHtml: `
+        <button type="button" class="btn" id="sa-setup-cancel">Cancel</button>
+        <button type="button" class="btn btn-primary" id="sa-setup-save">Connect ${p.name}</button>
+      `
     });
+    document.getElementById('sa-setup-cancel').onclick = closeModal;
+    document.getElementById('sa-setup-save').onclick = () => {
+      const handle = document.getElementById('sa-setup-handle').value.trim() || p.placeholder;
+      const displayName = document.getElementById('sa-setup-name').value.trim() || s.profile.name;
+      const st = loadState();
+      st.accounts[platformId].connected = true;
+      st.accounts[platformId].handle = handle.startsWith('@') ? handle : '@' + handle;
+      st.accounts[platformId].displayName = displayName;
+      document.querySelectorAll('[data-perm]').forEach(cb => {
+        st.accounts[platformId].permissions[cb.dataset.perm] = cb.checked;
+      });
+      saveState(st);
+      addAudit(`Connected ${p.name}`, `Handle ${st.accounts[platformId].handle}`);
+      closeModal();
+      toast(`${p.name} connected`);
+      if (onDone) onDone();
+    };
+  }
+
+  function openManageModal(platformId, onDone) {
+    const p = PLATFORMS.find(x => x.id === platformId);
+    if (!p) return;
+    const s = loadState();
+    const acc = s.accounts[platformId];
+    openModal({
+      title: `Manage ${p.name}`,
+      bodyHtml: `
+        <div class="check-row">
+          <div>
+            <div style="font-weight:600;">${acc.displayName || p.name}</div>
+            <div class="small muted">${acc.handle || p.placeholder}</div>
+          </div>
+          <span class="status-pill ready">Connected</span>
+        </div>
+        <div>
+          <label class="field-label">Update Handle</label>
+          <input class="input" id="sa-mgr-handle" value="${acc.handle || ''}">
+        </div>
+        <label class="check-row">
+          <span class="small">Pause publishing to ${p.name}</span>
+          <input type="checkbox" id="sa-mgr-paused" ${acc.rules.paused ? 'checked' : ''}>
+        </label>
+      `,
+      footerHtml: `
+        <button type="button" class="btn btn-danger" id="sa-mgr-disconnect">Disconnect</button>
+        <button type="button" class="btn btn-primary" id="sa-mgr-save">Save Changes</button>
+      `
+    });
+    document.getElementById('sa-mgr-disconnect').onclick = () => {
+      const st = loadState();
+      st.accounts[platformId].connected = false;
+      saveState(st);
+      addAudit(`Disconnected ${p.name}`, 'Removed active session');
+      closeModal();
+      toast(`${p.name} disconnected`);
+      if (onDone) onDone();
+    };
+    document.getElementById('sa-mgr-save').onclick = () => {
+      const st = loadState();
+      const h = document.getElementById('sa-mgr-handle').value.trim();
+      if (h) st.accounts[platformId].handle = h;
+      st.accounts[platformId].rules.paused = document.getElementById('sa-mgr-paused').checked;
+      saveState(st);
+      addAudit(`Updated ${p.name}`, `Paused: ${st.accounts[platformId].rules.paused}`);
+      closeModal();
+      toast(`${p.name} updated`);
+      if (onDone) onDone();
+    };
+  }
+
+  function openProfileModal(onDone) {
+    const s = loadState();
+    openModal({
+      title: 'Profile Settings',
+      bodyHtml: `
+        <div>
+          <label class="field-label">Full Name</label>
+          <input class="input" id="sa-prof-name" value="${s.profile.name}">
+        </div>
+        <div>
+          <label class="field-label">Initials</label>
+          <input class="input" id="sa-prof-init" maxlength="3" value="${s.profile.initials}">
+        </div>
+        <div>
+          <label class="field-label">Role</label>
+          <input class="input" id="sa-prof-role" value="${s.profile.role}">
+        </div>
+      `,
+      footerHtml: `
+        <button type="button" class="btn" id="sa-prof-cancel">Cancel</button>
+        <button type="button" class="btn btn-primary" id="sa-prof-save">Save Profile</button>
+      `
+    });
+    document.getElementById('sa-prof-cancel').onclick = closeModal;
+    document.getElementById('sa-prof-save').onclick = () => {
+      const st = loadState();
+      st.profile.name = document.getElementById('sa-prof-name').value.trim() || st.profile.name;
+      st.profile.initials = (document.getElementById('sa-prof-init').value.trim() || 'AR').toUpperCase();
+      st.profile.role = document.getElementById('sa-prof-role').value.trim() || st.profile.role;
+      saveState(st);
+      closeModal();
+      toast('Profile saved');
+      if (onDone) onDone();
+    };
   }
 
   function openAccountsModal(onDone) {
-    const st = loadState();
+    const s = loadState();
     const rows = PLATFORMS.map(p => {
-      const a = st.accounts[p.id];
-      return `<div class="card-box" style="flex-direction:row;align-items:center;justify-content:space-between;">
-        <div>
-          <div style="font-weight:600;">${escapeHtml(p.name)}</div>
-          <div class="muted" style="font-size:12px;">${a && a.connected ? escapeHtml(a.handle) : 'Not connected'}</div>
+      const acc = s.accounts[p.id];
+      return `
+        <div class="check-row">
+          <div>
+            <div style="font-weight:600;">${p.name}</div>
+            <div class="small muted">${acc.connected ? acc.handle : 'Not connected'}</div>
+          </div>
+          <button type="button" class="btn btn-sm" data-acc-btn="${p.id}">${acc.connected ? 'Manage' : 'Connect'}</button>
         </div>
-        <div style="display:flex;align-items:center;gap:8px;">
-          <span class="status-pill ${a && a.connected ? 'ok' : ''}">${a && a.connected ? 'Connected' : 'Setup needed'}</span>
-          <button class="btn btn-sm" data-manage-pid="${p.id}">${a && a.connected ? 'Manage' : 'Setup'}</button>
-        </div>
-      </div>`;
+      `;
     }).join('');
-    openModal('My Accounts', rows, (bd) => {
-      bd.querySelectorAll('[data-manage-pid]').forEach(btn => {
-        btn.onclick = () => openManageAccountModal(btn.dataset.managePid, () => {
-          openAccountsModal(onDone);
-          if (typeof onDone === 'function') onDone();
-        });
+    openModal({
+      title: 'My Accounts',
+      bodyHtml: `<div style="display:grid;gap:8px;">${rows}</div>`,
+      footerHtml: `<button type="button" class="btn btn-primary" id="sa-acc-done">Done</button>`
+    });
+    document.getElementById('sa-acc-done').onclick = closeModal;
+    document.querySelectorAll('[data-acc-btn]').forEach(btn => {
+      btn.onclick = () => {
+        const id = btn.dataset.accBtn;
+        if (loadState().accounts[id].connected) openManageModal(id, onDone);
+        else openSetupModal(id, onDone);
+      };
+    });
+  }
+
+  function openRulesDrawer(onDone) {
+    const s = loadState();
+    const rows = PLATFORMS.map(p => {
+      const r = s.accounts[p.id].rules;
+      const slot = AI_OPTIMAL_SLOTS[p.id];
+      return `
+        <div class="card" style="padding:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <strong>${p.name}</strong>
+            <span class="small muted">Max ${PLATFORM_IMAGE_LIMITS[p.id]} photos · ${PLATFORM_LIMITS[p.id]} chars</span>
+          </div>
+          <div class="small muted" style="margin-bottom:8px;">AI Optimal: ${slot.label}</div>
+          <label class="check-row">
+            <span class="small">Pause ${p.name}</span>
+            <input type="checkbox" data-rule-pause="${p.id}" ${r.paused ? 'checked' : ''}>
+          </label>
+        </div>
+      `;
+    }).join('');
+    openModal({
+      title: 'Workspace Rules',
+      isDrawer: true,
+      bodyHtml: `<div style="display:grid;gap:10px;">${rows}</div>`,
+      footerHtml: `<button type="button" class="btn btn-primary" id="sa-rules-save">Save Rules</button>`
+    });
+    document.getElementById('sa-rules-save').onclick = () => {
+      const st = loadState();
+      document.querySelectorAll('[data-rule-pause]').forEach(cb => {
+        st.accounts[cb.dataset.rulePause].rules.paused = cb.checked;
       });
+      saveState(st);
+      addAudit('Updated workspace rules', 'Per-platform pause rules saved');
+      closeModal();
+      toast('Workspace rules updated');
+      if (onDone) onDone();
+    };
+  }
+
+  function openAuditDrawer() {
+    const s = loadState();
+    const items = s.auditLog.map(a => `
+      <div class="check-row" style="flex-direction:column;align-items:flex-start;gap:2px;">
+        <div style="font-weight:600;font-size:12.5px;">${a.action}</div>
+        <div class="small muted">${a.detail} · ${new Date(a.time).toLocaleString()}</div>
+      </div>
+    `).join('') || '<div class="small muted">No audit entries yet.</div>';
+    openModal({
+      title: 'Audit Log',
+      isDrawer: true,
+      bodyHtml: `<div style="display:grid;gap:8px;">${items}</div>`
     });
   }
 
   function openNotificationsModal(onDone) {
-    const st = loadState();
-    st.notifications.forEach(n => { n.unread = false; });
-    saveState(st);
-    const items = st.notifications.length
-      ? st.notifications.map(n => `<div class="card-box"><div style="font-size:13px;">${escapeHtml(n.text)}</div><div class="muted" style="font-size:11px;">${escapeHtml(n.time)}</div></div>`).join('')
-      : '<p class="muted">All caught up. No notifications.</p>';
-    openDrawer('Notifications', `
-      <div style="display:flex;justify-content:space-between;align-items:center;">
-        <span class="muted" style="font-size:12px;">Non-secret activity timeline</span>
-        <button class="btn btn-xs" id="clear-notifs">Clear all</button>
+    const s = loadState();
+    const items = s.notifications.map(n => `
+      <div class="check-row" style="flex-direction:column;align-items:flex-start;gap:3px;">
+        <div style="display:flex;width:100%;justify-content:space-between;">
+          <strong class="small">${n.title}</strong>
+          <span class="small muted">${new Date(n.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+        </div>
+        <div class="small secondary">${n.body}</div>
       </div>
-      ${items}
-    `, (bd) => {
-      bd.querySelector('#clear-notifs').onclick = () => {
-        const s = loadState();
-        s.notifications = [];
-        saveState(s);
-        closeDrawer();
-        if (typeof onDone === 'function') onDone();
-      };
-      if (typeof onDone === 'function') onDone();
+    `).join('') || '<div class="small muted">No notifications.</div>';
+    openModal({
+      title: 'Notifications',
+      bodyHtml: `<div style="display:grid;gap:8px;">${items}</div>`,
+      footerHtml: `<button type="button" class="btn btn-primary" id="sa-notif-read">Mark all read</button>`
     });
-  }
-
-  function openAuditDrawer() {
-    const st = loadState();
-    const items = st.audit.map(a => `
-      <div class="card-box" style="gap:4px;">
-        <div style="display:flex;justify-content:space-between;font-size:12px;">
-          <strong>${escapeHtml(a.actor)}</strong><span class="mono muted">${escapeHtml(a.time)}</span>
-        </div>
-        <div style="font-size:13px;">${escapeHtml(a.action)}</div>
-      </div>
-    `).join('');
-    openDrawer('Audit Log', `
-      <div class="muted" style="font-size:12px;">Non-secret operational log (tokens & credentials never stored)</div>
-      ${items || '<p class="muted">No audit entries yet.</p>'}
-    `);
-  }
-
-  function openRulesDrawer(onDone) {
-    function renderBody(bd) {
+    document.getElementById('sa-notif-read').onclick = () => {
       const st = loadState();
-      const ai = st.aiConfig;
-      const platCards = PLATFORMS.map(p => {
-        const r = st.rules[p.id] || defaultRulesFor(p.id);
-        const autoChecks = AUTONOMY_CATEGORIES.map(cat => {
-          const checked = !!(r.autonomy && r.autonomy[cat]);
-          return `<label class="toggle-label"><input type="checkbox" data-auto="${p.id}:${cat}" ${checked ? 'checked' : ''}> ${cat}</label>`;
-        }).join('');
-        return `<div class="rule-card">
-          <div class="field-row">
-            <strong>${escapeHtml(p.name)}</strong>
-            <label class="toggle-label"><input type="checkbox" data-rule-paused="${p.id}" ${r.paused ? 'checked' : ''}> Pause platform</label>
-          </div>
-          <div class="field-row">
-            <label class="field-label" style="flex:1;">Cadence
-              <select class="field-input" data-rule-cadence="${p.id}">
-                <option ${r.cadence === 'Daily' ? 'selected' : ''}>Daily</option>
-                <option ${r.cadence === '3x / week' ? 'selected' : ''}>3x / week</option>
-                <option ${r.cadence === 'Weekly' ? 'selected' : ''}>Weekly</option>
-              </select>
-            </label>
-            <label class="field-label">Window Start<input class="field-input" type="time" data-rule-start="${p.id}" value="${escapeHtml(r.windowStart)}"></label>
-            <label class="field-label">Window End<input class="field-input" type="time" data-rule-end="${p.id}" value="${escapeHtml(r.windowEnd)}"></label>
-          </div>
-          <label class="toggle-label"><input type="checkbox" data-rule-textonly="${p.id}" ${r.textOnlySupported ? 'checked' : ''}> Text-only capability supported</label>
-          <div style="border-top:1px solid var(--border);padding-top:8px;">
-            <div style="font-size:11.5px;font-weight:600;margin-bottom:6px;">Limited Autonomy (Explicit Opt-In · Default OFF)</div>
-            <div style="display:flex;flex-wrap:wrap;gap:10px;">${autoChecks}</div>
-            ${p.id === 'ig' ? '<div class="muted" style="font-size:11px;margin-top:4px;">Instagram autonomous publishing is blocked without original user media.</div>' : ''}
-          </div>
-        </div>`;
-      }).join('');
-
-      const body = bd.querySelector('.drawer-body');
-      body.innerHTML = `
-        <div class="rule-card">
-          <div class="eyebrow" style="margin:0;">AI Writing Assistant</div>
-          <div class="muted" style="font-size:12px;">AI writing assistant: Enabled (text-only)</div>
-        </div>
-        ${platCards}
-        <div style="display:flex;justify-content:flex-end;gap:8px;">
-          <button class="btn btn-primary" id="save-rules-btn">Save Workspace Rules</button>
-        </div>
-      `;
-
-      body.querySelector('#save-rules-btn').onclick = () => {
-        const s = loadState();
-        PLATFORMS.forEach(p => {
-          const r = s.rules[p.id] || defaultRulesFor(p.id);
-          r.paused = body.querySelector(`[data-rule-paused="${p.id}"]`).checked;
-          r.cadence = body.querySelector(`[data-rule-cadence="${p.id}"]`).value;
-          r.windowStart = body.querySelector(`[data-rule-start="${p.id}"]`).value;
-          r.windowEnd = body.querySelector(`[data-rule-end="${p.id}"]`).value;
-          r.textOnlySupported = body.querySelector(`[data-rule-textonly="${p.id}"]`).checked;
-          r.autonomy = r.autonomy || {};
-          AUTONOMY_CATEGORIES.forEach(cat => {
-            r.autonomy[cat] = body.querySelector(`[data-auto="${p.id}:${cat}"]`).checked;
-          });
-          s.rules[p.id] = r;
-        });
-        saveState(s);
-        addAudit('User', 'Updated Workspace Rules');
-        closeDrawer();
-        showToast('Workspace Rules saved');
-        if (typeof onDone === 'function') onDone();
-      };
-    }
-    openDrawer('Workspace Rules', '', renderBody);
+      st.notifications.forEach(n => { n.read = true; });
+      saveState(st);
+      closeModal();
+      if (onDone) onDone();
+    };
   }
 
-  function renderTopbar(rootId, opts) {
+  function toggleTheme(onDone) {
+    const s = loadState();
+    s.theme = s.theme === 'dark' ? 'light' : 'dark';
+    saveState(s);
+    if (onDone) onDone();
+  }
+
+  function toggleGlobalPause(onDone) {
+    const s = loadState();
+    s.globalPause = !s.globalPause;
+    saveState(s);
+    addAudit(s.globalPause ? 'Global Pause enabled' : 'Global Pause disabled', 'Workspace publishing state updated');
+    toast(s.globalPause ? 'Global Pause enabled' : 'Workspace resumed');
+    if (onDone) onDone();
+  }
+
+  function logOut() {
+    const s = loadState();
+    s.sessionActive = false;
+    saveState(s);
+    window.location.href = 'index.html';
+  }
+
+  function renderTopbar(rootId) {
     const root = document.getElementById(rootId);
     if (!root) return;
-    const options = opts || {};
-    const st = loadState();
-    applyTheme(st.theme);
-    const unread = st.notifications.some(n => n.unread);
-    const activeView = options.activeView || 'write';
-    const showNav = options.showNav !== false && options.showStatus !== false;
-
+    const s = loadState();
+    applyTheme(s.theme);
     root.innerHTML = `
       <header class="topbar">
-        <div class="topbar-inner">
-          <a href="workspace.html" class="brand"><span class="brand-dot"></span><span class="brand-text">SOCIAL MEDIA AGENT</span></a>
-          ${showNav ? `
-            <nav class="nav-tabs" aria-label="Workspace spaces">
-              <button class="nav-tab ${activeView === 'write' ? 'active' : ''}" data-view="write">Write</button>
-              <button class="nav-tab ${activeView === 'schedule' ? 'active' : ''}" data-view="schedule">Schedule</button>
-              <button class="nav-tab ${activeView === 'library' ? 'active' : ''}" data-view="library">Library</button>
-            </nav>
-          ` : '<div></div>'}
-          <div class="topbar-actions">
-            ${st.globalPaused ? '<span class="pause-chip">Paused</span>' : ''}
-            <button class="icon-btn" id="topbar-bell-btn" aria-label="Notifications">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-              ${unread ? '<span class="unread-dot"></span>' : ''}
-            </button>
-            <button class="icon-btn" id="topbar-menu-btn" aria-label="Workspace menu" aria-expanded="false">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
-            </button>
-            <div class="menu-dropdown hidden" id="topbar-menu-dropdown">
-              <button class="menu-item" id="menu-theme-btn"><span>Dark Mode</span><span class="switch ${st.theme === 'dark' ? 'on' : ''}"></span></button>
-              <button class="menu-item" id="menu-profile-btn"><span>Profile</span><span class="muted">→</span></button>
-              <button class="menu-item" id="menu-accounts-btn"><span>My Accounts</span><span class="muted">${connectedCount()}/5</span></button>
-              <button class="menu-item" id="menu-rules-btn"><span>Workspace Rules</span><span class="muted">→</span></button>
-              <button class="menu-item" id="menu-audit-btn"><span>Audit Log</span><span class="muted">→</span></button>
-              <div class="menu-divider"></div>
-              <button class="menu-item" id="menu-pause-btn"><span>Global Pause</span><span class="switch ${st.globalPaused ? 'on' : ''}"></span></button>
-              <button class="menu-item danger" id="menu-logout-btn"><span>Log out</span></button>
-            </div>
-          </div>
+        <a href="index.html" class="topbar-brand">SOCIAL MEDIA AGENT</a>
+        <div class="topbar-actions">
+          <button type="button" class="btn btn-sm" id="tb-theme">${s.theme === 'dark' ? 'Light Mode' : 'Dark Mode'}</button>
+          <a href="workspace.html" class="btn btn-sm btn-primary">Open Workspace</a>
         </div>
       </header>
     `;
-
-    root.querySelectorAll('[data-view]').forEach(btn => {
-      btn.onclick = () => {
-        (options.onSwitchView || options.onViewChange)?.(btn.dataset.view);
-      };
-    });
-
-    const menuBtn = root.querySelector('#topbar-menu-btn');
-    const dropdown = root.querySelector('#topbar-menu-dropdown');
-    menuBtn.onclick = (e) => {
-      e.stopPropagation();
-      const isHidden = dropdown.classList.toggle('hidden');
-      menuBtn.setAttribute('aria-expanded', String(!isHidden));
-    };
-    document.addEventListener('click', function onDocClick(e) {
-      if (!root.contains(e.target)) dropdown.classList.add('hidden');
-    }, { once: false });
-
-    root.querySelector('#topbar-bell-btn').onclick = () => openNotificationsModal(() => renderTopbar(rootId, opts));
-    root.querySelector('#menu-theme-btn').onclick = () => toggleTheme(() => { renderTopbar(rootId, opts); if (options.onRefresh) options.onRefresh(); });
-    root.querySelector('#menu-profile-btn').onclick = () => { dropdown.classList.add('hidden'); openProfileModal(); };
-    root.querySelector('#menu-accounts-btn').onclick = () => { dropdown.classList.add('hidden'); openAccountsModal(() => { renderTopbar(rootId, opts); if (options.onRefresh) options.onRefresh(); }); };
-    root.querySelector('#menu-rules-btn').onclick = () => { dropdown.classList.add('hidden'); openRulesDrawer(() => { if (options.onRefresh) options.onRefresh(); }); };
-    root.querySelector('#menu-audit-btn').onclick = () => { dropdown.classList.add('hidden'); openAuditDrawer(); };
-    root.querySelector('#menu-pause-btn').onclick = () => toggleGlobalPause(() => { renderTopbar(rootId, opts); if (options.onRefresh) options.onRefresh(); });
-    root.querySelector('#menu-logout-btn').onclick = logOut;
+    const tbTheme = document.getElementById('tb-theme');
+    if (tbTheme) tbTheme.onclick = () => toggleTheme(() => renderTopbar(rootId));
   }
 
-  const PLATFORM_META = {};
-  PLATFORMS.forEach(function (p) { PLATFORM_META[p.id] = Object.assign({}, p, { limit: PLATFORM_LIMITS[p.id] || 3000 }); });
+  applyTheme(loadState().theme);
+
   const API = {
     PLATFORMS,
-    PLATFORM_LIMITS, PLATFORM_META,
+    PLATFORM_LIMITS,
+    PLATFORM_IMAGE_LIMITS,
+    AI_OPTIMAL_SLOTS,
     PERMISSION_LABELS,
     AUTONOMY_CATEGORIES,
-    loadState,
     getState: loadState,
+    loadState,
     saveState,
     applyTheme,
-    uid,
-    escapeHtml, esc: escapeHtml,
-    computeIdempotencyKey,
     connectedCount,
+    toast,
     addAudit,
     addNotification,
-    showToast,
-    renderTopbar,
+    computeEffectiveImageLimit,
+    getNextOptimalSlotISO,
+    adaptWithAI,
+    makeSampleImageDataUrl,
     openModal,
     closeModal,
-    openDrawer,
-    closeDrawer,
-    openNotificationsModal,
-    openAccountsModal,
-    openManageAccountModal,
-    openManageModal: openManageAccountModal,
-    openSetupModal: openManageAccountModal,
+    openSetupModal,
+    openManageModal,
     openProfileModal,
+    openAccountsModal,
     openRulesDrawer,
     openAuditDrawer,
+    openNotificationsModal,
     toggleTheme,
     toggleGlobalPause,
-    logOut
-  };
-API.subscribe = function (fn) { if (typeof fn === 'function') _listeners.push(fn); return () => { const i = _listeners.indexOf(fn); if (i >= 0) _listeners.splice(i, 1); }; };
-API.openSetupModal = function (pid, onDone) {
-  const p = PLATFORMS.find(x => x.id === pid);
-  if (!p) return;
-  const st = loadState();
-  const acc = st.accounts[pid] || {};
-  let step = 1, h = acc.handle || '', n = acc.displayName || p.name + ' Account', perms = (acc.permissions && acc.permissions.length) ? acc.permissions.slice() : PERMISSION_LABELS.map(x => x.key);
-  function draw() {
-    const hdr = '<div class="muted small" style="margin-bottom:8px;">Step ' + step + ' of 3</div>';
-    let body = '';
-    if (step === 1) body = hdr + '<label class="field-label">Handle<input class="input" id="s-h" value="' + escapeHtml(h) + '" placeholder="@handle"></label><label class="field-label" style="margin-top:8px;">Label<input class="input" id="s-n" value="' + escapeHtml(n) + '"></label><div class="modal-actions"><button class="btn ghost" id="s-c">Cancel</button><button class="btn primary" id="s-1">Continue to Verification →</button></div>';
-    else if (step === 2) body = hdr + '<p class="muted">Verify <strong>' + escapeHtml(h || '@' + p.id) + '</strong> on ' + escapeHtml(p.name) + '.</p><label class="field-label">Verification Code<input class="input" id="s-code" value="482910"></label><div class="modal-actions"><button class="btn ghost" id="s-b2">← Back</button><button class="btn primary" id="s-2">Verify & Continue →</button></div>';
-    else body = hdr + '<div class="perm-list">' + PERMISSION_LABELS.map(pm => '<label class="check-row"><input type="checkbox" class="s-p" value="' + pm.key + '"' + (perms.includes(pm.key) ? ' checked' : '') + '> <span><strong>' + pm.label + '</strong>' + '</span></label>').join('') + '</div><div class="modal-actions"><button class="btn ghost" id="s-b3">← Back</button><button class="btn primary" id="s-3">Connect & Grant Full Access</button></div>';
-    openModal('Connect ' + p.name, body);
-    const g = id => document.getElementById(id);
-    if (g('s-c')) g('s-c').onclick = closeModal;
-    if (g('s-1')) g('s-1').onclick = () => { h = g('s-h').value.trim() || '@' + p.id; n = g('s-n').value.trim() || p.name; step = 2; draw(); };
-    if (g('s-b2')) g('s-b2').onclick = () => { step = 1; draw(); };
-    if (g('s-2')) g('s-2').onclick = () => { step = 3; draw(); };
-    if (g('s-b3')) g('s-b3').onclick = () => { step = 2; draw(); };
-    if (g('s-3')) g('s-3').onclick = () => { perms = Array.from(document.querySelectorAll('.s-p:checked')).map(el => el.value); const c = loadState(); c.accounts[pid] = { connected: true, handle: h, displayName: n, permissions: perms, connectedAt: new Date().toISOString() }; saveState(c); addAudit('account_connected', p.name, 'Connected ' + h); closeModal(); showToast(p.name + ' connected'); if (typeof onDone === 'function') onDone(); };
-  }
-  draw();
-};
-
-  const SAMPLE_IDS = new Set(['med_1', 'med_2', 'med_3', 'tpl_1', 'tpl_2', 'hg_1', 'hg_2']);
-  API.isSampleItem = function (item) {
-    return !!(item && (item.isSample === true || SAMPLE_IDS.has(item.id)));
-  };
-  API.clearSampleItems = function (st) {
-    const target = st || loadState();
-    if (Array.isArray(target.mediaLibrary)) {
-      target.mediaLibrary = target.mediaLibrary.filter(x => !API.isSampleItem(x));
-    }
-    if (Array.isArray(target.templates)) {
-      target.templates = target.templates.filter(x => !API.isSampleItem(x));
-    }
-    if (Array.isArray(target.hashtagGroups)) {
-      target.hashtagGroups = target.hashtagGroups.filter(x => !API.isSampleItem(x));
-    }
-    saveState(target);
-    return target;
+    logOut,
+    renderTopbar
   };
 
-  window.App = API;
-  window.SocialAgent = API;
+  window.SocialAgent = window.SA = window.App = API;
 })();
