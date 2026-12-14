@@ -342,7 +342,7 @@ func AuthMiddleware(api huma.API, authenticator Authenticator) func(ctx huma.Con
 			writeUnauthorized(api, ctx, "invalid or expired token")
 			return
 		}
-		if SessionOriginRejected(principal, ctx.Header("Origin"), ctx.Host(), requestScheme(ctx)) {
+		if cookieAuth && SessionOriginRejected(principal, ctx.Header("Origin"), ctx.Host(), requestScheme(ctx)) {
 			_ = huma.WriteErr(api, ctx, http.StatusForbidden, "cross-site session request rejected")
 			return
 		}
@@ -382,7 +382,7 @@ func OptionalAuthMiddleware(api huma.API, authenticator Authenticator) func(ctx 
 			next(ctx)
 			return
 		}
-		if SessionOriginRejected(principal, ctx.Header("Origin"), ctx.Host(), requestScheme(ctx)) {
+		if cookieAuth && SessionOriginRejected(principal, ctx.Header("Origin"), ctx.Host(), requestScheme(ctx)) {
 			next(ctx)
 			return
 		}
@@ -571,7 +571,7 @@ func BearerMiddleware(authenticator Authenticator, operationID ...string) echo.M
 				}
 				return echoUnauthorized(c, "invalid or expired token")
 			}
-			if SessionOriginRejected(principal, c.Request().Header.Get("Origin"), c.Request().Host, c.Scheme()) {
+			if cookieAuth && SessionOriginRejected(principal, c.Request().Header.Get("Origin"), c.Request().Host, c.Scheme()) {
 				return c.JSON(http.StatusForbidden, map[string]string{string(errorKey): "cross-site session request rejected"})
 			}
 			if !PrincipalCanAccessREST(principal, operationID...) {
