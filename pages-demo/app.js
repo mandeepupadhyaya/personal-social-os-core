@@ -12,7 +12,8 @@
 
   const PLATFORM_LIMITS = { li: 3000, x: 280, ig: 2200, th: 500, fb: 63206 };
   const PLATFORM_IMAGE_LIMITS = { x: 4, ig: 10, li: 9, th: 10, fb: 10 };
-
+  const BACKEND_PLATFORM_MAP = { li: 'linkedin', x: 'x', ig: 'instagram', th: 'threads', fb: 'facebook' };
+  const FRONTEND_PLATFORM_MAP = { linkedin: 'li', x: 'x', instagram: 'ig', threads: 'th', facebook: 'fb' };
   const AI_OPTIMAL_SLOTS = {
     li: { label: 'Tue & Thu · 9:30 AM · 48h interval', intervalHours: 48, hour: 9, minute: 30, days: [2, 4] },
     x:  { label: 'Daily · 1:00 PM · 12h interval', intervalHours: 12, hour: 13, minute: 0, days: [0, 1, 2, 3, 4, 5, 6] },
@@ -438,9 +439,10 @@
     const state = loadState();
     accounts.forEach(function (acc) {
       if (!acc || !acc.platform) return;
-      const existing = state.accounts[acc.platform] || {};
+      const localPid = FRONTEND_PLATFORM_MAP[acc.platform] || acc.platform;
+      const existing = state.accounts[localPid] || {};
       const uname = (acc.account_username || '').replace(/^@/, '');
-      state.accounts[acc.platform] = Object.assign({}, existing, {
+      state.accounts[ localPid] =Object.assign({}, existing, {
         connected: true,
         handle: uname ? ('@' + uname) : (existing.handle || ''),
         displayName: acc.alias || uname || existing.displayName || '',
@@ -456,8 +458,9 @@
     if (!p) return;
     try {
       const { token, workspaceId } = await ensureBackendSession();
+      const backendPlatform = BACKEND_PLATFORM_MAP[platformId] || platformId;
       const res = await fetch(
-        BACKEND_API_BASE + '/accounts/' + encodeURIComponent(platformId) + '/auth-url?workspace_id=' + encodeURIComponent(workspaceId),
+        BACKEND_API_BASE + '/accounts/' + encodeURIComponent(backendPlatform) + '/auth-url?workspace_id=' + encodeURIComponent(workspaceId),
         { headers: { 'Authorization': 'Bearer ' + token } }
       );
       const data = await res.json().catch(() => ({}));
