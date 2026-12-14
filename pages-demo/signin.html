@@ -1,0 +1,549 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Social Media Agent — Sign In</title>
+  <script>
+    (function () {
+      try {
+        var raw = localStorage.getItem('social_media_agent_v2');
+        if (raw) {
+          var s = JSON.parse(raw);
+          if (s && s.theme === 'dark') document.documentElement.dataset.theme = 'dark';
+          if (s && s.sessionActive === true && s.auth && s.auth.signedIn === true) {
+            window.location.replace('workspace.html');
+          }
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="styles.css?v=20261214e">
+  <style>
+    .auth-card {
+      max-width: 460px;
+      width: 100%;
+      text-align: left;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 36px 34px 30px;
+      box-shadow: var(--shadow-sm);
+    }
+    .auth-card .eyebrow {
+      margin-bottom: 10px;
+    }
+    .auth-card .display-title {
+      font-size: clamp(1.7rem, 3.2vw, 2.15rem);
+      line-height: 1.15;
+      margin-bottom: 10px;
+    }
+    .auth-card .welcome-subtitle {
+      margin: 0 0 24px;
+      font-size: 0.96rem;
+      line-height: 1.5;
+    }
+    .auth-btn-full {
+      width: 100%;
+      justify-content: center;
+      gap: 10px;
+      padding: 12px 18px;
+      font-size: 0.95rem;
+    }
+    .auth-btn-secondary {
+      width: 100%;
+      justify-content: center;
+      padding: 11px 16px;
+      font-size: 0.92rem;
+      background: var(--surface-subtle);
+      color: var(--text);
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      cursor: pointer;
+      font-weight: 500;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .auth-btn-secondary:hover {
+      background: var(--surface-hover);
+    }
+    .auth-divider {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin: 22px 0;
+      color: var(--text-muted);
+      font-size: 0.8rem;
+      letter-spacing: 0.02em;
+    }
+    .auth-divider::before,
+    .auth-divider::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+    .auth-field {
+      margin-bottom: 16px;
+    }
+    .auth-label {
+      display: block;
+      font-size: 0.84rem;
+      font-weight: 500;
+      color: var(--text-secondary);
+      margin-bottom: 6px;
+    }
+    .auth-input {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 11px 13px;
+      font-size: 0.95rem;
+      font-family: inherit;
+      color: var(--text);
+      background: var(--bg);
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .auth-input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+    .auth-username-wrap {
+      display: flex;
+      align-items: center;
+      background: var(--bg);
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      overflow: hidden;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .auth-username-wrap:focus-within {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+    .auth-at-prefix {
+      padding: 11px 0 11px 13px;
+      color: var(--text-muted);
+      font-size: 0.95rem;
+      user-select: none;
+    }
+    .auth-username-wrap input {
+      border: none;
+      background: transparent;
+      padding: 11px 13px 11px 4px;
+      flex: 1;
+      min-width: 0;
+      font-size: 0.95rem;
+      font-family: inherit;
+      color: var(--text);
+      outline: none;
+    }
+    .auth-inline-panel {
+      margin-top: 14px;
+      padding: 16px;
+      border-radius: 12px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+    }
+    .auth-preview-notice {
+      font-size: 0.82rem;
+      line-height: 1.45;
+      color: var(--accent-text);
+      background: var(--accent-bg);
+      border: 1px solid var(--accent-soft);
+      border-radius: 8px;
+      padding: 9px 12px;
+      margin-bottom: 12px;
+    }
+    .auth-preview-code {
+      font-family: var(--font-mono);
+      font-weight: 600;
+      letter-spacing: 0.12em;
+    }
+    .auth-inline-actions {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 10px;
+      font-size: 0.82rem;
+    }
+    .auth-link-btn {
+      background: none;
+      border: none;
+      padding: 0;
+      color: var(--text-secondary);
+      font-size: 0.82rem;
+      cursor: pointer;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+    .auth-link-btn:hover {
+      color: var(--text);
+    }
+    .auth-error {
+      margin-top: 10px;
+      font-size: 0.84rem;
+      color: var(--danger);
+      display: none;
+    }
+    .auth-error.visible {
+      display: block;
+    }
+    .auth-email-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--accent-bg);
+      color: var(--accent-text);
+      border: 1px solid var(--accent-soft);
+      font-size: 0.84rem;
+      font-weight: 500;
+      margin-bottom: 20px;
+      word-break: break-all;
+    }
+    .auth-back-row {
+      margin-top: 20px;
+      text-align: center;
+    }
+    .auth-back-link {
+      font-size: 0.86rem;
+      color: var(--text-muted);
+      text-decoration: none;
+      transition: color 0.15s ease;
+    }
+    .auth-back-link:hover {
+      color: var(--text);
+    }
+    .auth-hidden {
+      display: none !important;
+    }
+    .auth-btn-row {
+      display: flex;
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .auth-btn-row > button {
+      flex: 1;
+    }
+    .auth-hint {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      margin-top: 5px;
+    }
+  </style>
+</head>
+<body>
+  <main class="welcome-viewport">
+    <div style="width: 100%; max-width: 460px;">
+      <section class="auth-card" aria-label="Sign in">
+        <div id="step-signin">
+          <div class="eyebrow">STEP 1 OF 2 &middot; SIGN IN</div>
+          <h1 class="display-title">Sign in to Social Media Agent.</h1>
+          <p class="welcome-subtitle">Continue with your Google account or verify your email with a one-time code.</p>
+
+          <button type="button" id="btn-google" class="btn btn-primary auth-btn-full">
+            <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="#FFFFFF" d="M21.35 11.1H12v2.98h5.35c-.23 1.48-1.72 4.35-5.35 4.35-3.22 0-5.85-2.67-5.85-5.93s2.63-5.93 5.85-5.93c1.83 0 3.06.78 3.76 1.45l2.56-2.47C16.68 4.02 14.54 3.1 12 3.1 7.03 3.1 3 7.13 3 12.1s4.03 9 9 9c5.2 0 8.65-3.65 8.65-8.8 0-.59-.06-1.04-.15-1.2z"/>
+            </svg>
+            <span>Continue with Google</span>
+          </button>
+
+          <div id="google-confirm-panel" class="auth-inline-panel auth-hidden">
+            <div class="auth-field" style="margin-bottom: 10px;">
+              <label class="auth-label" for="google-email-input">Confirm your Google account email</label>
+              <input type="email" id="google-email-input" class="auth-input" placeholder="you@gmail.com" autocomplete="email">
+            </div>
+            <div class="auth-btn-row">
+              <button type="button" id="btn-google-cancel" class="auth-btn-secondary">Cancel</button>
+              <button type="button" id="btn-google-confirm" class="btn btn-primary" style="justify-content: center;">Confirm &rarr;</button>
+            </div>
+            <div id="google-error" class="auth-error"></div>
+          </div>
+
+          <div class="auth-divider">or continue with email</div>
+
+          <div id="email-entry-panel">
+            <div class="auth-field">
+              <label class="auth-label" for="otp-email-input">Email address</label>
+              <input type="email" id="otp-email-input" class="auth-input" placeholder="you@example.com" autocomplete="email">
+            </div>
+            <button type="button" id="btn-send-otp" class="auth-btn-secondary">Send OTP</button>
+            <div id="email-error" class="auth-error"></div>
+          </div>
+
+          <div id="otp-verify-panel" class="auth-inline-panel auth-hidden">
+            <div class="auth-preview-notice">
+              Static preview mode (live auth backend not yet connected): your 6-digit code for <strong id="otp-target-email"></strong> is <span id="otp-preview-code" class="auth-preview-code"></span>.
+            </div>
+            <div class="auth-field" style="margin-bottom: 12px;">
+              <label class="auth-label" for="otp-code-input">6-digit verification code</label>
+              <input type="text" id="otp-code-input" class="auth-input" inputmode="numeric" maxlength="6" placeholder="123456" autocomplete="one-time-code">
+            </div>
+            <button type="button" id="btn-verify-otp" class="btn btn-primary auth-btn-full">Verify &amp; Continue &rarr;</button>
+            <div class="auth-inline-actions">
+              <button type="button" id="btn-resend-otp" class="auth-link-btn">Resend code</button>
+              <button type="button" id="btn-change-email" class="auth-link-btn">Change email</button>
+            </div>
+            <div id="otp-error" class="auth-error"></div>
+          </div>
+        </div>
+
+        <div id="step-profile" class="auth-hidden">
+          <div class="eyebrow">STEP 2 OF 2 &middot; YOUR PROFILE</div>
+          <h1 class="display-title">Set your name and username.</h1>
+          <p class="welcome-subtitle">Choose how your profile appears inside Social Media Agent.</p>
+
+          <div class="auth-email-badge" id="verified-email-badge"></div>
+
+          <form id="profile-form" novalidate>
+            <div class="auth-field">
+              <label class="auth-label" for="profile-name-input">Full Name</label>
+              <input type="text" id="profile-name-input" class="auth-input" placeholder="Alex Rivera" required autocomplete="name">
+            </div>
+
+            <div class="auth-field">
+              <label class="auth-label" for="profile-username-input">Username</label>
+              <div class="auth-username-wrap">
+                <span class="auth-at-prefix">@</span>
+                <input type="text" id="profile-username-input" placeholder="alex.rivera" required autocomplete="username">
+              </div>
+              <div class="auth-hint">Lowercase letters, numbers, underscores, and dots (min 3 characters).</div>
+            </div>
+
+            <button type="submit" class="btn btn-primary auth-btn-full" style="margin-top: 8px;">Continue to Account Setup &rarr;</button>
+            <div id="profile-error" class="auth-error"></div>
+          </form>
+        </div>
+      </section>
+
+      <div class="auth-back-row">
+        <a href="index.html" class="auth-back-link">&larr; Back to Welcome</a>
+      </div>
+    </div>
+  </main>
+
+  <script src="app.js?v=20261214e"></script>
+  <script>
+    (function () {
+      var STORAGE_KEY = 'social_media_agent_v2';
+      var authMethod = 'email_otp';
+      var verifiedEmail = '';
+      var generatedOtp = '';
+
+      var stepSignin = document.getElementById('step-signin');
+      var stepProfile = document.getElementById('step-profile');
+
+      var btnGoogle = document.getElementById('btn-google');
+      var googlePanel = document.getElementById('google-confirm-panel');
+      var googleEmailInput = document.getElementById('google-email-input');
+      var btnGoogleCancel = document.getElementById('btn-google-cancel');
+      var btnGoogleConfirm = document.getElementById('btn-google-confirm');
+      var googleError = document.getElementById('google-error');
+
+      var emailEntryPanel = document.getElementById('email-entry-panel');
+      var otpEmailInput = document.getElementById('otp-email-input');
+      var btnSendOtp = document.getElementById('btn-send-otp');
+      var emailError = document.getElementById('email-error');
+
+      var otpVerifyPanel = document.getElementById('otp-verify-panel');
+      var otpTargetEmail = document.getElementById('otp-target-email');
+      var otpPreviewCode = document.getElementById('otp-preview-code');
+      var otpCodeInput = document.getElementById('otp-code-input');
+      var btnVerifyOtp = document.getElementById('btn-verify-otp');
+      var btnResendOtp = document.getElementById('btn-resend-otp');
+      var btnChangeEmail = document.getElementById('btn-change-email');
+      var otpError = document.getElementById('otp-error');
+
+      var verifiedEmailBadge = document.getElementById('verified-email-badge');
+      var profileForm = document.getElementById('profile-form');
+      var profileNameInput = document.getElementById('profile-name-input');
+      var profileUsernameInput = document.getElementById('profile-username-input');
+      var profileError = document.getElementById('profile-error');
+
+      function showError(el, msg) {
+        if (!msg) {
+          el.textContent = '';
+          el.classList.remove('visible');
+        } else {
+          el.textContent = msg;
+          el.classList.add('visible');
+        }
+      }
+
+      function isValidEmail(email) {
+        return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+      }
+
+      function generateOtp() {
+        return String(Math.floor(100000 + Math.random() * 900000));
+      }
+
+      function loadStateSafe() {
+        if (window.SocialAgent && typeof window.SocialAgent.getState === 'function') {
+          try {
+            return window.SocialAgent.getState() || {};
+          } catch (e) {}
+        }
+        try {
+          var raw = localStorage.getItem(STORAGE_KEY);
+          return raw ? JSON.parse(raw) : {};
+        } catch (e) {
+          return {};
+        }
+      }
+
+      function saveStateSafe(state) {
+        if (window.SocialAgent && typeof window.SocialAgent.saveState === 'function') {
+          try {
+            window.SocialAgent.saveState(state);
+            return;
+          } catch (e) {}
+        }
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (e) {}
+      }
+
+      function cleanUsername(val) {
+        return String(val || '').toLowerCase().replace(/[^a-z0-9_.]/g, '');
+      }
+
+      function goToStep2(email, method) {
+        verifiedEmail = email;
+        authMethod = method;
+        verifiedEmailBadge.textContent = email;
+
+        var existing = loadStateSafe();
+        if (existing && existing.profile) {
+          if (existing.profile.name && !profileNameInput.value) {
+            profileNameInput.value = existing.profile.name;
+          }
+          if (existing.profile.username && !profileUsernameInput.value) {
+            profileUsernameInput.value = cleanUsername(existing.profile.username);
+          }
+        }
+        if (!profileUsernameInput.value && email.indexOf('@') > 0) {
+          profileUsernameInput.value = cleanUsername(email.split('@')[0]);
+        }
+
+        stepSignin.classList.add('auth-hidden');
+        stepProfile.classList.remove('auth-hidden');
+        profileNameInput.focus();
+      }
+
+      btnGoogle.addEventListener('click', function () {
+        showError(googleError, '');
+        googlePanel.classList.remove('auth-hidden');
+        googleEmailInput.focus();
+      });
+
+      btnGoogleCancel.addEventListener('click', function () {
+        showError(googleError, '');
+        googlePanel.classList.add('auth-hidden');
+      });
+
+      btnGoogleConfirm.addEventListener('click', function () {
+        var email = googleEmailInput.value.trim();
+        if (!isValidEmail(email)) {
+          showError(googleError, 'Please enter a valid Google email address.');
+          return;
+        }
+        showError(googleError, '');
+        goToStep2(email, 'google');
+      });
+
+      function startOtpFlow() {
+        var email = otpEmailInput.value.trim();
+        if (!isValidEmail(email)) {
+          showError(emailError, 'Please enter a valid email address.');
+          return;
+        }
+        showError(emailError, '');
+        showError(otpError, '');
+        generatedOtp = generateOtp();
+        otpTargetEmail.textContent = email;
+        otpPreviewCode.textContent = generatedOtp;
+        otpCodeInput.value = '';
+        emailEntryPanel.classList.add('auth-hidden');
+        otpVerifyPanel.classList.remove('auth-hidden');
+        otpCodeInput.focus();
+      }
+
+      btnSendOtp.addEventListener('click', startOtpFlow);
+
+      btnResendOtp.addEventListener('click', function () {
+        generatedOtp = generateOtp();
+        otpPreviewCode.textContent = generatedOtp;
+        otpCodeInput.value = '';
+        showError(otpError, '');
+        otpCodeInput.focus();
+      });
+
+      btnChangeEmail.addEventListener('click', function () {
+        showError(otpError, '');
+        otpVerifyPanel.classList.add('auth-hidden');
+        emailEntryPanel.classList.remove('auth-hidden');
+        otpEmailInput.focus();
+      });
+
+      btnVerifyOtp.addEventListener('click', function () {
+        var entered = otpCodeInput.value.replace(/\s+/g, '');
+        if (!/^\d{6}$/.test(entered)) {
+          showError(otpError, 'Please enter the 6-digit verification code.');
+          return;
+        }
+        if (entered !== generatedOtp) {
+          showError(otpError, 'That code does not match. Please check and try again.');
+          return;
+        }
+        showError(otpError, '');
+        goToStep2(otpEmailInput.value.trim(), 'email_otp');
+      });
+
+      profileUsernameInput.addEventListener('input', function () {
+        var cleaned = cleanUsername(profileUsernameInput.value);
+        if (profileUsernameInput.value !== cleaned) {
+          profileUsernameInput.value = cleaned;
+        }
+      });
+
+      profileForm.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var name = profileNameInput.value.trim();
+        var username = cleanUsername(profileUsernameInput.value.trim());
+        profileUsernameInput.value = username;
+
+        if (!name) {
+          showError(profileError, 'Please enter your full name.');
+          profileNameInput.focus();
+          return;
+        }
+        if (username.length < 3) {
+          showError(profileError, 'Username must be at least 3 characters.');
+          profileUsernameInput.focus();
+          return;
+        }
+        showError(profileError, '');
+
+        var state = loadStateSafe();
+        state.auth = {
+          signedIn: true,
+          method: authMethod,
+          email: verifiedEmail,
+          verifiedAt: new Date().toISOString()
+        };
+        state.profile = Object.assign({}, state.profile || {}, {
+          name: name,
+          username: username,
+          email: verifiedEmail
+        });
+        saveStateSafe(state);
+        window.location.href = 'setup.html';
+      });
+    })();
+  </script>
+</body>
+</html>
