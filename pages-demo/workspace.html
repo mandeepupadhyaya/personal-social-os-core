@@ -3,326 +3,991 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Workspace – Social Media Agent</title>
+  <title>Workspace — Social Media Agent</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <script>
     (function () {
       try {
         var raw = localStorage.getItem('social_media_agent_v2');
         var s = raw ? JSON.parse(raw) : null;
         if (s && s.theme === 'dark') document.documentElement.dataset.theme = 'dark';
-        if (!s || s.sessionActive !== true) { window.location.replace('index.html'); return; }
-      } catch (e) { window.location.replace('index.html'); }
+      } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=20261214">
+  <link rel="stylesheet" href="styles.css?v=20261214c">
 </head>
 <body>
-  <div id="topbar-root"></div>
-  <main id="workspace-root"></main>
-  <script src="app.js?v=20261214b"></script>
+  <div id="workspace-app"></div>
+  <script src="app.js?v=20261214c"></script>
   <script>
-  (function () {
-    const A = window.App;
-    let currentView = 'write', scheduleTab = 'upcoming', libraryTab = 'media', libraryFilter = 'All';
-    let expandedPostId = null, preflightOpen = false, activePopover = null, previewTab = 'li', threadOpen = false;
-    const esc = (s) => A.escapeHtml(String(s == null ? '' : s));
-    const initials = (n) => (n || 'U').trim().split(/\s+/).slice(0, 2).map(w => w[0].toUpperCase()).join('') || 'U';
-    const words = (t) => (t || '').trim() ? (t || '').trim().split(/\s+/).length : 0;
-    const fmtDate = (iso) => { if (!iso) return 'Unscheduled'; const d = new Date(iso); return isNaN(d) ? iso : d.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); };
-    const presetTime = (kind) => {
-      const d = new Date();
-      if (kind === 'today') { d.setHours(19, 0, 0, 0); if (d < new Date()) d.setDate(d.getDate() + 1); }
-      else { d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); }
-      return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-    };
-    function ensureDraft(st) {
-      if (!st.draft) st.draft = {};
-      const d = st.draft;
-      if (!d.category) d.category = 'Update';
-      if (d.title == null) d.title = '';
-      if (d.body == null) d.body = '';
-      if (!d.destinations) d.destinations = {};
-      A.PLATFORMS.forEach(p => { if (!d.destinations[p.id]) d.destinations[p.id] = { text: '', comment: '', skipped: false }; });
-      if (!d.scheduledAt) { d.scheduledAt = presetTime('today'); d.schedulePreset = 'today'; }
-      return d;
-    }
-    function renderTop() {
-      const sw = (v) => { currentView = v; activePopover = null; render(); };
-      A.renderTopbar('topbar-root', { activeView: currentView, onSwitchView: sw, onViewChange: sw, onRefresh: render });
-    }
-    function adaptForPlatform(pl, title, body, cat) {
-      const base = [title, body].filter(Boolean).join('\n\n').trim();
-      if (!base) return '';
-      if (pl === 'x') return (title ? title + ' — ' : '') + body.slice(0, 220) + (body.length > 220 ? '…' : '');
-      if (pl === 'th') return (title ? title + '\n' : '') + body.slice(0, 460);
-      if (pl === 'ig') return base + '\n\n#' + cat.toLowerCase() + ' #buildinpublic';
-      return base;
-    }
-    function getPreflight(st, d) {
-      const active = A.PLATFORMS.filter(p => !d.destinations[p.id].skipped && st.accounts[p.id] && st.accounts[p.id].connected);
-      const hasBody = (d.title + d.body).trim().length > 0;
-      const withinLim = active.every(p => (d.destinations[p.id].text || d.body || '').length <= A.PLATFORM_LIMITS[p.id]);
-      return [
-        { label: 'Connected destination', ok: active.length > 0 },
-        { label: 'Post content ready', ok: hasBody },
-        { label: 'Within character limits', ok: withinLim },
-        { label: 'Schedule time set', ok: !!d.scheduledAt },
-        { label: 'Approval checked', ok: !!d.approved }
-      ];
-    }
-    function render() {
-      const root = document.getElementById('workspace-root');
-      try { renderTop(); } catch (e) { console.error(e); }
-      try {
-        const st = A.loadState();
-        ensureDraft(st);
-        renderTop();
-        if (currentView === 'write') renderWrite(root, st);
-        else if (currentView === 'schedule') renderSchedule(root, st);
-        else renderLibrary(root, st);
-      } catch (err) {
-        root.innerHTML = '<div class="view-container"><div class="card" style="padding:24px"><h3>Workspace render error</h3><p class="muted">' + esc(err && err.message ? err.message : err) + '</p><button class="btn btn-sm" onclick="location.reload()">Reload</button></div></div>';
-        console.error(err);
+    (function () {
+      const A = window.App;
+      let space = 'write';
+      let libraryTab = 'achievements';
+      let sidebarOpen = false;
+      let popoverOpen = false;
+      let savedLabel = 'Saved';
+      let expandedQueueId = null;
+
+      const initState = A.getState();
+      const defaultTargets = A.PLATFORMS.filter(p => initState.accounts[p.id]?.connected).map(p => p.id);
+
+      const draft = {
+        category: 'Achievement',
+        headline: 'Shipped Option 2 Monochrome Workspace with AI Auto-Scheduling',
+        body: 'Redesigned our publishing flow around a crisp Swiss-grid monochrome workspace with dynamic multi-platform image limits and optimal interval scheduling.',
+        targetPlatforms: defaultTargets.length ? defaultTargets : ['li', 'x', 'ig', 'th', 'fb'],
+        photos: [],
+        previewPlatform: (defaultTargets[0] || 'li'),
+        captions: {},
+        skipped: {},
+        autoComment: '',
+        showAutoComment: false,
+        scheduledFor: '',
+        dryRun: false,
+        approved: true
+      };
+
+      function esc(str) {
+        return String(str == null ? '' : str)
+          .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
       }
-    }
-        function renderWrite(root, st) {
-      const d = st.draft, conn = A.connectedCount(st), pl = previewTab, meta = A.PLATFORM_META[pl] || A.PLATFORMS[0];
-      const acc = (st.accounts && st.accounts[pl]) || {}, dest = d.destinations[pl] || {};
-      const cap = dest.text || adaptForPlatform(pl, d.title, d.body, d.category);
-      const lim = A.PLATFORM_LIMITS[pl] || 3000, pct = Math.min(100, Math.round((cap.length / lim) * 100));
-      const barCls = cap.length > lim ? 'over' : (pct >= 85 ? 'near' : '');
-      const checks = getPreflight(st, d), passCount = checks.filter(c => c.ok).length;
-      const media = (st.library && st.library.media || []).find(m => m.id === d.mediaId);
-      const spark = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg>';
-      const mediaPop = activePopover === 'media' ? '<div class="popover-menu">' + ((st.library && st.library.media || []).map(m => '<button class="popover-item" data-pick-media="' + esc(m.id) + '">' + esc(m.title) + '</button>').join('') || '<div class="muted" style="padding:8px">No media yet</div>') + '</div>' : '';
-      const tplPop = activePopover === 'tpl' ? '<div class="popover-menu">' + ((st.library && st.library.templates || []).map(t => '<button class="popover-item" data-pick-tpl="' + esc(t.id) + '">' + esc(t.name) + '</button>').join('') || '<div class="muted" style="padding:8px">No templates yet</div>') + '</div>' : '';
-      root.innerHTML = '<div class="view-container write-studio-wrap">'
-        + '<div class="workspace-status-line"><span class="status-pill-inline"><span class="status-dot-live' + (conn ? '' : ' off') + '"></span>' + conn + ' of ' + A.PLATFORMS.length + ' channels connected</span><button class="status-link" id="open-accts-btn">Manage channels →</button></div>'
-        + '<div class="write-grid">'
-        + '<section class="card composer-card">'
-        + '<div class="pill-row">' + A.AUTONOMY_CATEGORIES.map(c => '<button class="pill-tab' + (d.category === c ? ' active' : '') + '" data-cat="' + esc(c) + '">' + esc(c) + '</button>').join('') + '</div>'
-        + '<input id="post-title" class="composer-title" placeholder="Headline or core idea…" value="' + esc(d.title) + '">'
-        + '<textarea id="post-body" class="composer-body" style="resize:none" placeholder="Write your raw update, story, or link notes…">' + esc(d.body) + '</textarea>'
-        + (media ? '<div class="attached-chip">Attached: ' + esc(media.title) + ' <button class="btn-xs" id="clear-media-btn">×</button></div>' : '')
-        + '<div class="composer-toolbar">'
-        + '<div class="toolbar-left" style="position:relative">'
-        + '<button class="btn btn-ghost-icon" id="pop-media-btn">Media</button>' + mediaPop
-        + '<button class="btn btn-ghost-icon" id="pop-tpl-btn">Template</button>' + tplPop
-        + '<span class="muted" style="font-size:12px">' + words(d.body) + ' words</span></div>'
-        + '<div class="toolbar-right"><button class="btn btn-ai-adapt" id="ai-adapt-btn">' + spark + ' Adapt with AI</button><button class="btn btn-sm" id="save-idea-btn">Save to Ideas</button></div>'
-        + '</div></section>'
-        + '<section class="card preview-card"><div class="preview-social-card">'
-        + '<div class="platform-tabs">' + A.PLATFORMS.map(p => '<button class="platform-tab' + (p.id === pl ? ' active' : '') + (d.destinations[p.id].skipped ? ' skipped' : '') + '" data-pl="' + p.id + '">' + p.code + '</button>').join('')
-        + '<label class="toggle-row-pill" style="margin-left:auto"><span style="font-size:12px">Skip for this post</span><span class="switch switch-sm"><input type="checkbox" id="skip-pl-chk"' + (dest.skipped ? ' checked' : '') + '><span class="switch-slider"></span></span></label></div>'
-        + '<div class="preview-social-header"><div class="preview-author"><div class="preview-avatar">' + esc(initials(acc.displayName || meta.name)) + '</div><div class="preview-author-meta"><div class="preview-author-name">' + esc(acc.displayName || meta.name) + '</div>'
-        + (acc.connected ? '<div class="preview-author-handle">' + esc(acc.handle || '@' + pl) + '</div>' : '<button class="preview-connect-cta" id="connect-pl-btn">Not connected · Connect →</button>')
-        + '</div></div></div>'
-        + '<textarea id="dest-caption" class="dest-textarea-seamless" style="resize:none"' + (dest.skipped ? ' disabled' : '') + ' placeholder="Platform-adapted caption…">' + esc(cap) + '</textarea>'
-        + '<div class="char-progress-wrap"><div class="char-progress-track"><div class="char-progress-fill ' + barCls + '" style="width:' + pct + '%"></div></div><span class="muted" style="font-size:11px">' + cap.length + ' / ' + lim + '</span></div>'
-        + '<div class="thread-section"><button class="btn-xs" id="toggle-thread-btn">' + (threadOpen || dest.comment ? '− Auto-comment' : '+ Auto-comment') + '</button>'
-        + (threadOpen || dest.comment ? '<div class="thread-connector"><textarea id="dest-comment" class="thread-comment-box" style="resize:none" placeholder="Optional follow-up reply or link comment…">' + esc(dest.comment || '') + '</textarea></div>' : '') + '</div>'
-        + '<div class="preflight-wrap"><button class="preflight-pill" id="preflight-btn">Preflight ' + passCount + '/5</button>'
-        + (preflightOpen ? '<ul class="preflight-list">' + checks.map(c => '<li class="' + (c.ok ? 'ok' : 'warn') + '">' + (c.ok ? '✓ ' : '• ') + esc(c.label) + '</li>').join('') + '</ul>' : '') + '</div>'
-        + '<div class="quick-schedule-pills">'
-        + '<button class="quick-pill' + (d.schedulePreset === 'today' ? ' active' : '') + '" data-preset="today">Today 7 PM</button>'
-        + '<button class="quick-pill' + (d.schedulePreset === 'tomorrow' ? ' active' : '') + '" data-preset="tomorrow">Tomorrow 9 AM</button>'
-        + '<button class="quick-pill' + (d.schedulePreset === 'custom' ? ' active' : '') + '" data-preset="custom">Custom</button>'
-        + '<input type="datetime-local" id="sched-dt" class="input-sm" value="' + esc(d.scheduledAt) + '"></div>'
-        + '<div class="schedule-footer">'
-        + '<label class="toggle-row-pill"><span>Dry-Run</span><span class="switch switch-sm"><input type="checkbox" id="dry-run-chk"' + (d.dryRun ? ' checked' : '') + '><span class="switch-slider"></span></span></label>'
-        + '<label class="toggle-row-pill"><span>Approve</span><span class="switch switch-sm"><input type="checkbox" id="approve-chk"' + (d.approved ? ' checked' : '') + '><span class="switch-slider"></span></span></label>'
-        + '<button class="btn btn-primary" id="approve-sched-btn">Approve &amp; Schedule →</button>'
-        + '</div></div></section></div></div>';
-      const saveDraft = () => A.saveState(st);
-      root.querySelector('#open-accts-btn').onclick = () => A.openAccountsModal();
-      root.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { d.category = b.dataset.cat; saveDraft(); render(); });
-      root.querySelector('#post-title').oninput = (e) => { d.title = e.target.value; saveDraft(); };
-      root.querySelector('#post-body').oninput = (e) => { d.body = e.target.value; saveDraft(); };
-      root.querySelector('#pop-media-btn').onclick = () => { activePopover = activePopover === 'media' ? null : 'media'; render(); };
-      root.querySelector('#pop-tpl-btn').onclick = () => { activePopover = activePopover === 'tpl' ? null : 'tpl'; render(); };
-      root.querySelectorAll('[data-pick-media]').forEach(b => b.onclick = () => { d.mediaId = b.dataset.pickMedia; activePopover = null; saveDraft(); render(); });
-      root.querySelectorAll('[data-pick-tpl]').forEach(b => b.onclick = () => {
-        const t = (st.library && st.library.templates || []).find(x => x.id === b.dataset.pickTpl);
-        if (t) d.body = (d.body ? d.body + '\n\n' : '') + (t.body || t.content || '') + (t.hashtags ? '\n' + t.hashtags : '');
-        activePopover = null; saveDraft(); render();
-      });
-      const clr = root.querySelector('#clear-media-btn'); if (clr) clr.onclick = () => { d.mediaId = null; saveDraft(); render(); };
-      root.querySelector('#ai-adapt-btn').onclick = () => {
-        A.PLATFORMS.forEach(p => { d.destinations[p.id].text = adaptForPlatform(p.id, d.title, d.body, d.category); });
-        saveDraft(); A.showToast('Adapted captions for all platforms'); render();
-      };
-      root.querySelector('#save-idea-btn').onclick = () => {
-        if (!(d.title + d.body).trim()) return A.showToast('Write a title or note first');
-        st.ideas = st.ideas || [];
-        st.ideas.unshift({ id: A.uid('idea'), title: d.title || 'Untitled idea', body: d.body, category: d.category, createdAt: new Date().toISOString() });
-        saveDraft(); A.showToast('Saved to Ideas');
-      };
-      root.querySelectorAll('[data-pl]').forEach(b => b.onclick = () => { previewTab = b.dataset.pl; render(); });
-      root.querySelector('#skip-pl-chk').onchange = (e) => { dest.skipped = e.target.checked; saveDraft(); render(); };
-      const cbtn = root.querySelector('#connect-pl-btn'); if (cbtn) cbtn.onclick = () => A.openSetupModal(pl, render);
-      root.querySelector('#dest-caption').oninput = (e) => { dest.text = e.target.value; saveDraft(); };
-      root.querySelector('#toggle-thread-btn').onclick = () => { threadOpen = !threadOpen; render(); };
-      const cmt = root.querySelector('#dest-comment'); if (cmt) cmt.oninput = (e) => { dest.comment = e.target.value; saveDraft(); };
-      root.querySelector('#preflight-btn').onclick = () => { preflightOpen = !preflightOpen; render(); };
-      root.querySelectorAll('[data-preset]').forEach(b => b.onclick = () => {
-        d.schedulePreset = b.dataset.preset;
-        if (d.schedulePreset !== 'custom') d.scheduledAt = presetTime(d.schedulePreset);
-        saveDraft(); render();
-      });
-      root.querySelector('#sched-dt').onchange = (e) => { d.scheduledAt = e.target.value; d.schedulePreset = 'custom'; saveDraft(); render(); };
-      root.querySelector('#dry-run-chk').onchange = (e) => { d.dryRun = e.target.checked; saveDraft(); };
-      root.querySelector('#approve-chk').onchange = (e) => { d.approved = e.target.checked; saveDraft(); };
-      root.querySelector('#approve-sched-btn').onclick = () => {
-        if (!d.approved) return A.showToast('Please toggle Approve before scheduling');
-        if (!(d.title + d.body).trim()) return A.showToast('Add post content first');
-        const targets = A.PLATFORMS.filter(p => !d.destinations[p.id].skipped).map(p => p.id);
-        const key = A.computeIdempotencyKey(d.title + '|' + d.body + '|' + d.scheduledAt + '|' + targets.join(','));
-        st.scheduled = st.scheduled || [];
-        if (st.scheduled.some(x => x.idempotencyKey === key)) return A.showToast('Duplicate post blocked (idempotency key match)');
-        const destStatuses = {};
-        targets.forEach(id => { destStatuses[id] = { status: d.dryRun ? 'dry-run' : 'scheduled', caption: d.destinations[id].text || adaptForPlatform(id, d.title, d.body, d.category), checked: false }; });
-        const post = { id: A.uid('post'), idempotencyKey: key, title: d.title || 'Untitled post', body: d.body, category: d.category, scheduledAt: d.scheduledAt, dryRun: !!d.dryRun, destinations: destStatuses, createdAt: new Date().toISOString() };
-        st.scheduled.unshift(post);
-        A.addAudit(st, 'Scheduled "' + post.title + '" for ' + targets.join(', '));
-        d.title = ''; d.body = ''; d.approved = false; d.mediaId = null;
-        A.PLATFORMS.forEach(p => { d.destinations[p.id].text = ''; d.destinations[p.id].comment = ''; });
-        saveDraft(); A.showToast(post.dryRun ? 'Dry-run scheduled' : 'Approved & scheduled'); currentView = 'schedule'; render();
-      };
-        }
-        function renderSchedule(root, st) {
-      const sched = st.scheduled || [], ideas = st.ideas || [];
-      let listHtml = '';
-      if (scheduleTab === 'upcoming') {
-        listHtml = sched.length ? sched.map(p => {
-          const open = expandedPostId === p.id, dests = p.destinations || {}, keys = Object.keys(dests);
-          const unserved = A.PLATFORMS.filter(pl => !dests[pl.id]);
-          const rows = keys.map(pid => {
-            const ds = dests[pid], meta = (A.PLATFORM_META && A.PLATFORM_META[pid]) || { code: pid.toUpperCase() };
-            const act = ((ds && ds.status) === 'failed' || (ds && ds.status) === 'timeout')
-              ? (ds.checked ? '<button class="btn btn-xs" data-retry="' + esc(p.id) + ':' + pid + '">Safe retry</button>' : '<button class="btn btn-xs" data-check="' + esc(p.id) + ':' + pid + '">Check status first</button>')
-              : '';
-            return '<div class="dest-status-row"><span>' + esc(meta.code) + '</span><span class="status-pill status-' + esc((ds && ds.status)) + '">' + esc((ds && ds.status)) + '</span>' + act + '</div>';
+
+      function markSaved() {
+        savedLabel = 'Saved';
+        const el = document.getElementById('saved-status');
+        if (el) el.textContent = savedLabel;
+      }
+
+      function getCaption(pid) {
+        if (draft.captions[pid] !== undefined) return draft.captions[pid];
+        return A.adaptWithAI(draft.headline, draft.body, draft.category, pid);
+      }
+
+      function renderSidebar(s) {
+        const connectedHtml = A.PLATFORMS.map(p => {
+          const isConn = !!(s.accounts[p.id] && s.accounts[p.id].connected);
+          return `
+            <button type="button" class="connected-item" data-conn-platform="${p.id}">
+              <span class="status-dot ${isConn ? 'connected' : ''}"></span>
+              <span>${p.name}</span>
+              <span class="connected-action">${isConn ? 'Manage' : 'Setup'}</span>
+            </button>
+          `;
+        }).join('');
+
+        return `
+          <div class="sidebar-backdrop ${sidebarOpen ? 'open' : ''}" id="sidebar-backdrop"></div>
+          <aside class="sidebar ${sidebarOpen ? 'open' : ''}" id="app-sidebar">
+            <div class="sidebar-top">
+              <div class="sidebar-wordmark">SOCIAL MEDIA AGENT</div>
+              <button type="button" class="btn btn-ghost btn-icon sidebar-close-mobile" id="close-sidebar-btn" aria-label="Close sidebar">✕</button>
+            </div>
+            <nav class="sidebar-nav" aria-label="Primary">
+              <button type="button" class="nav-pill ${space === 'write' ? 'active' : ''}" data-nav="write">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                <span>Write</span>
+              </button>
+              <button type="button" class="nav-pill ${space === 'schedule' ? 'active' : ''}" data-nav="schedule">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+                <span>Schedule</span>
+                <span class="nav-count">${s.queue.length}</span>
+              </button>
+              <button type="button" class="nav-pill ${space === 'library' ? 'active' : ''}" data-nav="library">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+                <span>Library</span>
+                <span class="nav-count">${s.achievements.length}</span>
+              </button>
+            </nav>
+            <div class="sidebar-section">
+              <div class="sidebar-section-label">CONNECTED</div>
+              <div class="connected-list">${connectedHtml}</div>
+              <button type="button" class="btn btn-sm add-platform-btn" id="add-platform-btn">+ Add Platform</button>
+            </div>
+            <div class="sidebar-footer">
+              <div class="footer-popover ${popoverOpen ? 'open' : ''}" id="footer-popover">
+                <button type="button" class="popover-item" id="pop-theme">
+                  <span>Dark Mode</span>
+                  <span class="small muted">${s.theme === 'dark' ? 'On' : 'Off'}</span>
+                </button>
+                <button type="button" class="popover-item" id="pop-profile"><span>Profile</span></button>
+                <button type="button" class="popover-item" id="pop-accounts"><span>My Accounts</span></button>
+                <button type="button" class="popover-item" id="pop-rules"><span>Workspace Rules</span></button>
+                <button type="button" class="popover-item" id="pop-audit"><span>Audit Log</span></button>
+                <button type="button" class="popover-item" id="pop-pause">
+                  <span>Global Pause</span>
+                  <span class="small muted">${s.globalPause ? 'Paused' : 'Active'}</span>
+                </button>
+                <div class="popover-sep"></div>
+                <button type="button" class="popover-item danger" id="pop-logout"><span>Log out</span></button>
+              </div>
+              <button type="button" class="btn btn-ghost btn-icon" id="footer-menu-btn" aria-label="Workspace Menu">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+              </button>
+              <div class="footer-user">
+                <span class="avatar-chip">${esc(s.profile.initials || 'AR')}</span>
+                <span class="online-pill">
+                  <span class="online-dot ${s.globalPause ? 'paused' : ''}"></span>
+                  <span>${s.globalPause ? 'Paused' : 'Online'}</span>
+                </span>
+              </div>
+            </div>
+          </aside>
+        `;
+      }
+
+      function renderContextStrip(s) {
+        const label = space === 'write' ? 'Write' : (space === 'schedule' ? 'Schedule' : 'Library');
+        const unread = s.notifications.some(n => !n.read);
+        return `
+          <header class="context-strip">
+            <div class="context-left">
+              <button type="button" class="btn btn-ghost btn-icon mobile-menu-btn" id="open-sidebar-btn" aria-label="Open menu">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+              </button>
+              <div class="breadcrumb">
+                <span>Workspace</span>
+                <span>/</span>
+                <strong>${label}</strong>
+              </div>
+            </div>
+            <div class="context-right">
+              <span class="saved-indicator" id="saved-status">${savedLabel}</span>
+              <button type="button" class="btn btn-ghost btn-icon bell-btn" id="notif-bell-btn" aria-label="Notifications">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                <span class="bell-dot ${unread ? 'visible' : ''}"></span>
+              </button>
+            </div>
+          </header>
+        `;
+      }
+
+      function renderWriteSpace(s) {
+        const cats = A.AUTONOMY_CATEGORIES.map(c =>
+          `<button type="button" class="chip-pill ${draft.category === c ? 'active' : ''}" data-cat="${c}">${c}</button>`
+        ).join('');
+
+        const targetPills = A.PLATFORMS.map(p => {
+          const on = draft.targetPlatforms.includes(p.id);
+          return `<button type="button" class="chip-pill ${on ? 'active' : ''}" data-target-plat="${p.id}">${p.code}</button>`;
+        }).join('');
+
+        const lim = A.computeEffectiveImageLimit(draft.targetPlatforms);
+        const overPhotos = lim.max > 0 ? draft.photos.length > lim.max : draft.photos.length > 0;
+        const limitText = lim.max === 0
+          ? `Photos: ${draft.photos.length} / 0 (select a platform)`
+          : `Photos: ${draft.photos.length} / ${lim.max} max (limited by ${lim.limitingNames.join(', ')})`;
+
+        const thumbsHtml = draft.photos.map((ph, idx) => `
+          <div class="photo-thumb">
+            <img src="${ph.url}" alt="${esc(ph.name)}">
+            <button type="button" class="photo-remove" data-rm-photo="${idx}" aria-label="Remove photo">×</button>
+          </div>
+        `).join('');
+
+        const previewPid = draft.previewPlatform;
+        const previewPlat = A.PLATFORMS.find(p => p.id === previewPid) || A.PLATFORMS[0];
+        const previewAcc = s.accounts[previewPid] || {};
+        const caption = getCaption(previewPid);
+        const charMax = A.PLATFORM_LIMITS[previewPid] || 3000;
+        const charPct = Math.min(100, Math.round((caption.length / charMax) * 100));
+        const charOver = caption.length > charMax;
+        const isSkipped = !!draft.skipped[previewPid];
+
+        const activeTargets = draft.targetPlatforms.filter(id => !draft.skipped[id]);
+        const checks = [
+          { ok: activeTargets.length > 0, text: `${activeTargets.length} target platform(s) active` },
+          { ok: !charOver && caption.trim().length > 0, text: `Caption within ${previewPlat.name} limit (${caption.length}/${charMax})` },
+          { ok: !overPhotos, text: lim.max ? `Photos within ${lim.max} max (${draft.photos.length}/${lim.max})` : 'Select target platform' },
+          { ok: !s.globalPause, text: s.globalPause ? 'Global Pause is active' : 'Workspace publishing active' },
+          { ok: draft.dryRun || activeTargets.some(id => s.accounts[id]?.connected), text: draft.dryRun ? 'Dry-Run simulation mode' : 'Connected destination verified' }
+        ];
+        const allPass = checks.every(c => c.ok);
+
+        const previewTabs = A.PLATFORMS.map(p =>
+          `<button type="button" class="chip-pill ${previewPid === p.id ? 'active' : ''}" data-prev-plat="${p.id}">${p.code}</button>`
+        ).join('');
+
+        return `
+          <div class="write-grid">
+            <section class="card">
+              <div class="card-header">
+                <h2 class="card-title">Compose Post</h2>
+                <div class="pill-row">${cats}</div>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:12px;">
+                <div>
+                  <label class="field-label" for="w-headline">Headline</label>
+                  <input class="input" id="w-headline" value="${esc(draft.headline)}" placeholder="What did you ship or achieve?">
+                </div>
+                <div>
+                  <label class="field-label" for="w-body">Body</label>
+                  <textarea class="textarea" id="w-body" rows="6" placeholder="Write your core message once...">${esc(draft.body)}</textarea>
+                </div>
+              </div>
+
+              <div class="target-platforms-box">
+                <div class="uploader-header">
+                  <span class="small" style="font-weight:600;">Target Platforms &amp; Media</span>
+                  <span class="photo-counter-badge ${overPhotos ? 'over-limit' : ''}" id="photo-limit-badge">${limitText}</span>
+                </div>
+                <div class="pill-row" style="margin-bottom:10px;">${targetPills}</div>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <input type="file" id="photo-file-input" accept="image/*" multiple style="display:none;">
+                  <button type="button" class="btn btn-sm" id="add-photos-btn">+ Upload Photos</button>
+                  <button type="button" class="btn btn-sm" id="add-sample-photo-btn">+ Add sample original</button>
+                </div>
+                ${draft.photos.length ? `<div class="photo-thumb-grid">${thumbsHtml}</div>` : ''}
+              </div>
+
+              <div class="composer-toolbar">
+                <div class="toolbar-left">
+                  <button type="button" class="btn btn-sm" id="tb-add-photos">Add Photos</button>
+                  <button type="button" class="btn btn-sm" id="tb-template">Template</button>
+                  <button type="button" class="btn btn-sm" id="tb-save-lib">Save to Library</button>
+                </div>
+                <button type="button" class="btn btn-primary" id="adapt-ai-btn">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2Z"/></svg>
+                  <span>Adapt with AI</span>
+                </button>
+              </div>
+            </section>
+
+            <section class="card">
+              <div class="preview-platform-bar">
+                <div class="pill-row">${previewTabs}</div>
+                <label class="pill-switch">
+                  <input type="checkbox" id="skip-plat-switch" ${isSkipped ? 'checked' : ''}>
+                  <span class="pill-track"></span>
+                  <span>Skip for this post</span>
+                </label>
+              </div>
+
+              <div class="social-preview-card" style="${isSkipped ? 'opacity:0.5;' : ''}">
+                <div class="preview-author">
+                  <span class="avatar-chip">${esc(s.profile.initials || 'AR')}</span>
+                  <div>
+                    <div style="font-weight:600;font-size:13px;">${esc(previewAcc.displayName || s.profile.name)}</div>
+                    <div class="small muted">${esc(previewAcc.handle || previewPlat.placeholder)} · ${previewPlat.name}</div>
+                  </div>
+                </div>
+                <textarea class="preview-caption-input" id="preview-caption-input" rows="5">${esc(caption)}</textarea>
+                ${draft.photos.length ? `<div class="photo-thumb-grid">${draft.photos.slice(0, A.PLATFORM_IMAGE_LIMITS[previewPid] || 4).map(ph => `<div class="photo-thumb" style="width:52px;height:52px;"><img src="${ph.url}" alt=""></div>`).join('')}</div>` : ''}
+                <div class="char-bar-wrap">
+                  <div style="display:flex;justify-content:space-between;margin-bottom:4px;" class="small muted">
+                    <span>Characters</span>
+                    <span>${caption.length} / ${charMax}</span>
+                  </div>
+                  <div class="char-bar-track"><div class="char-bar-fill ${charOver ? 'over' : ''}" style="width:${charPct}%"></div></div>
+                </div>
+                <div style="margin-top:10px;padding-top:8px;border-top:1px solid var(--border);">
+                  <button type="button" class="btn btn-ghost btn-sm" id="toggle-autocomment-btn">+ Auto-comment</button>
+                  ${draft.showAutoComment ? `<input class="input" id="autocomment-input" style="margin-top:6px;" value="${esc(draft.autoComment)}" placeholder="Optional first comment link or context...">` : ''}
+                </div>
+              </div>
+
+              <div class="preflight-box">
+                <span class="preflight-badge ${allPass ? '' : 'warn'}">${allPass ? '✓ Preflight Ready (5/5)' : 'Preflight Attention Needed'}</span>
+                <ul class="preflight-list">
+                  ${checks.map(c => `<li><span>${c.ok ? '●' : '○'}</span><span>${esc(c.text)}</span></li>`).join('')}
+                </ul>
+              </div>
+
+              <div class="publish-controls">
+                <div class="schedule-row">
+                  <input type="datetime-local" class="input" id="schedule-dt-input" style="flex:1;min-width:190px;" value="${esc(draft.scheduledFor)}">
+                  <button type="button" class="btn btn-sm" id="use-ai-slot-btn">Use AI Optimal Slot</button>
+                </div>
+                <div class="publish-toggles">
+                  <div style="display:flex;gap:14px;flex-wrap:wrap;">
+                    <label class="pill-switch">
+                      <input type="checkbox" id="dry-run-switch" ${draft.dryRun ? 'checked' : ''}>
+                      <span class="pill-track"></span>
+                      <span>Dry-Run</span>
+                    </label>
+                    <label class="pill-switch emerald">
+                      <input type="checkbox" id="approve-switch" ${draft.approved ? 'checked' : ''}>
+                      <span class="pill-track"></span>
+                      <span>Approve</span>
+                    </label>
+                  </div>
+                  <button type="button" class="btn btn-primary" id="approve-schedule-btn">Approve &amp; Schedule →</button>
+                </div>
+              </div>
+            </section>
+          </div>
+        `;
+      }
+
+      function renderScheduleSpace(s) {
+        const slotsHtml = A.PLATFORMS.map(p => {
+          const cfg = A.AI_OPTIMAL_SLOTS[p.id];
+          return `
+            <div class="slot-pill-card">
+              <strong>${p.name}</strong>
+              <span class="muted">${cfg.label}</span>
+            </div>
+          `;
+        }).join('');
+
+        const queueHtml = s.queue.map(item => {
+          const isExp = expandedQueueId === item.id;
+          const destBadges = item.destinations.map(d => {
+            const p = A.PLATFORMS.find(x => x.id === d.platformId);
+            const label = d.status.replace('_', ' ');
+            return `<span class="dest-badge ${d.status}">${p ? p.code : d.platformId.toUpperCase()} · ${label}</span>`;
           }).join('');
-          const details = open ? '<div class="schedule-details"><div class="muted" style="font-size:12px;margin-bottom:8px">Source Post ID: <code>' + esc(p.id) + '</code></div>' + rows
-            + '<div class="row-actions" style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">'
-            + '<button class="btn btn-xs" data-sim-fail="' + esc(p.id) + '">Simulate Partial Failure</button>'
-            + (unserved.length ? '<button class="btn btn-xs" data-cross="' + esc(p.id) + '">Cross-post to unserved (' + unserved.length + ')</button>' : '')
-            + '</div></div>' : '';
-          return '<div class="card schedule-card"><div class="schedule-summary" data-toggle-post="' + esc(p.id) + '"><div><div class="schedule-title">' + esc(p.title) + '</div><div class="muted" style="font-size:12px">' + esc(fmtDate(p.scheduledAt)) + ' · ' + keys.length + ' destinations' + (p.dryRun ? ' · Dry-Run' : '') + '</div></div><span class="muted">' + (open ? '▲' : '▼') + '</span></div>' + details + '</div>';
-        }).join('') : '<div class="card empty-state"><p class="muted">No upcoming scheduled posts yet.</p></div>';
-      } else {
-        listHtml = ideas.length ? ideas.map(it => '<div class="card schedule-card"><div class="schedule-summary"><div><div class="schedule-title">' + esc(it.title) + '</div><div class="muted" style="font-size:12px">' + esc(it.category || 'Update') + '</div></div><div style="display:flex;gap:6px"><button class="btn btn-xs" data-use-idea="' + esc(it.id) + '">Load in Write →</button><button class="btn btn-xs" data-del-idea="' + esc(it.id) + '">Delete</button></div></div></div>').join('') : '<div class="card empty-state"><p class="muted">No saved ideas yet.</p></div>';
+
+          const unserved = A.PLATFORMS.filter(p => !item.destinations.some(d => d.platformId === p.id));
+
+          const expHtml = isExp ? `
+            <div class="queue-expanded">
+              <div class="small muted">Source Post ID: <span class="mono">${esc(item.sourcePostId)}</span> · Photos: ${item.photosCount || 0}</div>
+              ${item.destinations.map(d => {
+                const p = A.PLATFORMS.find(x => x.id === d.platformId);
+                return `
+                  <div class="check-row" style="flex-wrap:wrap;">
+                    <div style="min-width:180px;flex:1;">
+                      <div style="font-weight:600;font-size:12.5px;">${p ? p.name : d.platformId} — ${d.status}</div>
+                      <div class="small muted">${esc(d.error || d.caption || '')}</div>
+                    </div>
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                      ${d.status === 'failed' ? `
+                        <button type="button" class="btn btn-sm" data-check-status="${item.id}:${d.platformId}">${d.checkedStatus ? '✓ Status Checked' : 'Check status first'}</button>
+                        <button type="button" class="btn btn-sm btn-primary" data-safe-retry="${item.id}:${d.platformId}" ${d.checkedStatus ? '' : 'disabled'}>Safe Retry</button>
+                      ` : ''}
+                      ${d.status === 'awaiting_verification' ? `<button type="button" class="btn btn-sm btn-primary" data-verify-dest="${item.id}:${d.platformId}">Verify &amp; Publish</button>` : ''}
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button type="button" class="btn btn-sm" data-sim-fail="${item.id}">Simulate Partial Failure</button>
+                ${unserved.length ? `<button type="button" class="btn btn-sm" data-crosspost="${item.id}">Cross-post to remaining (${unserved.length})</button>` : ''}
+                <button type="button" class="btn btn-sm" data-skip-slot="${item.id}">Skip next slot</button>
+              </div>
+            </div>
+          ` : '';
+
+          return `
+            <article class="queue-card">
+              <div class="queue-card-top">
+                <div>
+                  <div style="font-weight:600;font-size:14px;">${esc(item.headline)}</div>
+                  <div class="small muted">${esc(item.category)} · ${new Date(item.scheduledFor).toLocaleString()} ${item.dryRun ? '· Dry-Run' : ''}</div>
+                </div>
+                <button type="button" class="btn btn-sm" data-toggle-q="${item.id}">${isExp ? 'Hide Details' : 'Inspect'}</button>
+              </div>
+              <div class="dest-row">${destBadges}</div>
+              ${expHtml}
+            </article>
+          `;
+        }).join('') || '<div class="card"><div class="small muted">No posts in queue yet.</div></div>';
+
+        return `
+          <section class="ai-scheduler-bar">
+            <div class="ai-bar-top">
+              <div>
+                <div style="font-weight:600;font-size:14px;">AI Performance-Based Auto-Scheduler</div>
+                <div class="small muted">Assigns optimal slots and enforces platform intervals automatically.</div>
+              </div>
+              <div class="ai-bar-controls">
+                <label class="pill-switch emerald">
+                  <input type="checkbox" id="ai-autosched-toggle" ${s.aiAutoSchedule ? 'checked' : ''}>
+                  <span class="pill-track"></span>
+                  <span>AI Auto-Schedule</span>
+                </label>
+                <label class="pill-switch">
+                  <input type="checkbox" id="verify-upload-toggle" ${s.verifyBeforeUpload ? 'checked' : ''}>
+                  <span class="pill-track"></span>
+                  <span>Verify before upload</span>
+                </label>
+                <button type="button" class="btn btn-primary" id="auto-sched-next-btn">Auto-Schedule Next Achievement</button>
+              </div>
+            </div>
+            <div class="optimal-slots-grid">${slotsHtml}</div>
+          </section>
+          <section class="queue-list">${queueHtml}</section>
+        `;
       }
-      root.innerHTML = '<div class="view-container"><div class="view-header"><div><h2>Schedule</h2><p class="muted">Review upcoming slots, inspect per-destination status, and recover safely.</p></div>'
-        + '<div style="display:flex;gap:8px;align-items:center"><div class="segmented"><button class="seg-btn' + (scheduleTab === 'upcoming' ? ' active' : '') + '" data-stab="upcoming">Upcoming (' + sched.length + ')</button><button class="seg-btn' + (scheduleTab === 'ideas' ? ' active' : '') + '" data-stab="ideas">Ideas (' + ideas.length + ')</button></div>'
-        + '<button class="btn btn-sm" id="skip-slot-btn">Skip next slot</button></div></div><div class="schedule-list">' + listHtml + '</div></div>';
-      root.querySelectorAll('[data-stab]').forEach(b => b.onclick = () => { scheduleTab = b.dataset.stab; render(); });
-      root.querySelector('#skip-slot-btn').onclick = () => {
-        if (!sched.length) return A.showToast('No scheduled slot to skip');
-        const next = sched[0];
-        const d = new Date(next.scheduledAt || Date.now()); d.setDate(d.getDate() + 1);
-        next.scheduledAt = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-        A.addAudit(st, 'Skipped next slot for "' + next.title + '"'); A.saveState(st); A.showToast('Moved next post to ' + fmtDate(next.scheduledAt)); render();
-      };
-      root.querySelectorAll('[data-toggle-post]').forEach(el => el.onclick = () => { expandedPostId = expandedPostId === el.dataset.togglePost ? null : el.dataset.togglePost; render(); });
-      root.querySelectorAll('[data-sim-fail]').forEach(b => b.onclick = () => {
-        const p = sched.find(x => x.id === b.dataset.simFail); if (!p) return;
-        const keys = Object.keys(p.destinations || {}); if (!keys.length) return;
-        const target = keys[keys.length - 1];
-        p.destinations[target].status = 'timeout'; p.destinations[target].checked = false;
-        A.saveState(st); A.showToast('Simulated timeout on ' + target.toUpperCase()); render();
-      });
-      root.querySelectorAll('[data-check]').forEach(b => b.onclick = () => {
-        const [pid, pl] = b.dataset.check.split(':'), p = sched.find(x => x.id === pid);
-        if (p && p.destinations[pl]) { p.destinations[pl].checked = true; A.saveState(st); A.showToast('Status verified: not published on ' + pl.toUpperCase() + '. Safe to retry.'); render(); }
-      });
-      root.querySelectorAll('[data-retry]').forEach(b => b.onclick = () => {
-        const [pid, pl] = b.dataset.retry.split(':'), p = sched.find(x => x.id === pid);
-        if (p && p.destinations[pl]) { p.destinations[pl].status = p.dryRun ? 'dry-run' : 'scheduled'; p.destinations[pl].checked = false; A.saveState(st); A.showToast('Retried ' + pl.toUpperCase() + ' safely'); render(); }
-      });
-      root.querySelectorAll('[data-cross]').forEach(b => b.onclick = () => {
-        const p = sched.find(x => x.id === b.dataset.cross); if (!p) return;
-        A.PLATFORMS.forEach(pl => { if (!p.destinations[pl.id]) p.destinations[pl.id] = { status: p.dryRun ? 'dry-run' : 'scheduled', caption: adaptForPlatform(pl.id, p.title, p.body, p.category), checked: false }; });
-        A.saveState(st); A.showToast('Cross-posted to unserved channels'); render();
-      });
-      root.querySelectorAll('[data-use-idea]').forEach(b => b.onclick = () => {
-        const it = ideas.find(x => x.id === b.dataset.useIdea); if (!it) return;
-        st.draft.title = it.title; st.draft.body = it.body || ''; st.draft.category = it.category || 'Update';
-        A.saveState(st); currentView = 'write'; render();
-      });
-      root.querySelectorAll('[data-del-idea]').forEach(b => b.onclick = () => {
-        st.ideas = ideas.filter(x => x.id !== b.dataset.delIdea); A.saveState(st); render();
-      });
-        }
-        function renderLibrary(root, st) {
-      const lib = st.library || { media: [], templates: [] }, media = lib.media || [], tpls = lib.templates || [];
-      const hasSamples = media.some(A.isSampleItem) || tpls.some(A.isSampleItem);
-      const filters = ['All', 'Favorites'].concat(A.AUTONOMY_CATEGORIES);
-      const matchFilter = (item) => libraryFilter === 'All' ? true : (libraryFilter === 'Favorites' ? !!item.favorite : (item.category === libraryFilter || item.tag === libraryFilter));
-      let gridHtml = '';
-      if (libraryTab === 'media') {
-        const items = media.filter(matchFilter);
-        gridHtml = items.length ? items.map(m => '<div class="card lib-card"><div class="lib-card-head"><span class="lib-title">' + esc(m.title) + '</span>'
-          + (A.isSampleItem(m) ? '<span class="sample-badge">SAMPLE</span>' : '')
-          + '<button class="btn-xs" data-fav-m="' + esc(m.id) + '">' + (m.favorite ? '★' : '☆') + '</button></div>'
-          + '<div class="muted" style="font-size:12px">' + esc(m.category || m.type || 'Image') + (m.notes ? ' · ' + esc(m.notes) : '') + '</div>'
-          + '<div class="lib-card-actions"><button class="btn btn-xs" data-use-m="' + esc(m.id) + '">Use in Write →</button></div></div>').join('')
-          : '<div class="card empty-state"><p class="muted">No media items match this filter.</p></div>';
-      } else {
-        const items = tpls.filter(matchFilter);
-        gridHtml = items.length ? items.map(t => '<div class="card lib-card"><div class="lib-card-head"><span class="lib-title">' + esc(t.name) + '</span>'
-          + (A.isSampleItem(t) ? '<span class="sample-badge">SAMPLE</span>' : '')
-          + '<button class="btn-xs" data-fav-t="' + esc(t.id) + '">' + (t.favorite ? '★' : '☆') + '</button></div>'
-          + '<p class="muted" style="font-size:12px;margin:6px 0">' + esc((t.body || t.content || '').slice(0, 120)) + '</p>'
-          + (t.hashtags ? '<div class="muted" style="font-size:11px">' + esc(t.hashtags) + '</div>' : '')
-          + '<div class="lib-card-actions"><button class="btn btn-xs" data-use-t="' + esc(t.id) + '">Use in Write →</button></div></div>').join('')
-          : '<div class="card empty-state"><p class="muted">No templates match this filter.</p></div>';
+
+      function renderLibrarySpace(s) {
+        const achHtml = s.achievements.map(a => {
+          const pillCls = a.status === 'Ready for AI Auto-Upload' ? 'ready' : (a.status === 'Awaiting Verification' ? 'verify' : '');
+          return `
+            <article class="achievement-card">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                <span class="status-pill ${pillCls}">${esc(a.status)}</span>
+                <span class="small muted">${a.photos ? a.photos.length : 0} photo(s)</span>
+              </div>
+              <div style="font-weight:600;font-size:14px;">${esc(a.headline)}</div>
+              <div class="small secondary" style="flex:1;">${esc(a.body)}</div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;padding-top:6px;border-top:1px solid var(--border);">
+                <button type="button" class="btn btn-sm btn-primary" data-queue-ach="${a.id}">Queue with AI</button>
+                <button type="button" class="btn btn-sm" data-open-ach="${a.id}">Open in Write</button>
+                <button type="button" class="btn btn-sm btn-danger" data-del-ach="${a.id}">Delete</button>
+              </div>
+            </article>
+          `;
+        }).join('') || '<div class="card"><div class="small muted">No achievements recorded yet.</div></div>';
+
+        const tplHtml = s.templates.map(t => `
+          <article class="achievement-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <span class="status-pill">${esc(t.category)}</span>
+              <span class="small muted">${esc(t.hashtags)}</span>
+            </div>
+            <div style="font-weight:600;font-size:14px;">${esc(t.title)}</div>
+            <div class="small secondary">${esc(t.body)}</div>
+            <button type="button" class="btn btn-sm btn-primary" data-use-tpl="${t.id}">Use in Write</button>
+          </article>
+        `).join('');
+
+        return `
+          <div class="library-explainer">
+            <div class="small secondary">Record your achievements here without scheduling. When the optimal time arrives, the AI agent will upload them automatically and notify you (or ask for your verification first).</div>
+            <button type="button" class="btn btn-primary" id="record-ach-btn">+ Record Achievement</button>
+          </div>
+          <div class="tab-strip">
+            <button type="button" class="chip-pill ${libraryTab === 'achievements' ? 'active' : ''}" data-lib-tab="achievements">Achievements Vault</button>
+            <button type="button" class="chip-pill ${libraryTab === 'templates' ? 'active' : ''}" data-lib-tab="templates">Templates &amp; Hashtags</button>
+          </div>
+          <div class="achievement-grid">${libraryTab === 'achievements' ? achHtml : tplHtml}</div>
+        `;
       }
-      root.innerHTML = '<div class="view-container"><div class="view-header"><div><h2>Library</h2><p class="muted">Save your real photos, screenshots, and reusable caption templates once—attach them in Write without re-uploading.</p></div>'
-        + '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">'
-        + '<div class="segmented"><button class="seg-btn' + (libraryTab === 'media' ? ' active' : '') + '" data-ltab="media">Original Media (' + media.length + ')</button><button class="seg-btn' + (libraryTab === 'templates' ? ' active' : '') + '" data-ltab="templates">Templates &amp; Hashtags (' + tpls.length + ')</button></div>'
-        + (hasSamples ? '<button class="btn btn-sm" id="clear-samples-btn">Clear samples</button>' : '')
-        + '<button class="btn btn-primary btn-sm" id="add-lib-btn">' + (libraryTab === 'media' ? '+ Add original media' : '+ New template') + '</button>'
-        + '</div></div>'
-        + '<div class="pill-row" style="margin-bottom:14px">' + filters.map(f => '<button class="pill-tab' + (libraryFilter === f ? ' active' : '') + '" data-lfilt="' + esc(f) + '">' + esc(f) + '</button>').join('') + '</div>'
-        + '<div class="library-grid">' + gridHtml + '</div></div>';
-      root.querySelectorAll('[data-ltab]').forEach(b => b.onclick = () => { libraryTab = b.dataset.ltab; render(); });
-      root.querySelectorAll('[data-lfilt]').forEach(b => b.onclick = () => { libraryFilter = b.dataset.lfilt; render(); });
-      const cs = root.querySelector('#clear-samples-btn');
-      if (cs) cs.onclick = () => { A.clearSampleItems(st); A.saveState(st); A.showToast('Sample items cleared'); render(); };
-      root.querySelector('#add-lib-btn').onclick = () => {
-        if (libraryTab === 'media') {
-          A.openModal('Add Original Media', '<div class="form-stack"><label>Title<input id="m-title" class="input" placeholder="e.g. Launch screenshot"></label><label>Category<select id="m-cat" class="input">' + A.AUTONOMY_CATEGORIES.map(c => '<option>' + esc(c) + '</option>').join('') + '</select></label><label>Notes<input id="m-notes" class="input" placeholder="Alt text or context"></label><button class="btn btn-primary" id="m-save">Save Media</button></div>', () => {
-            document.getElementById('m-save').onclick = () => {
-              const title = document.getElementById('m-title').value.trim(); if (!title) return;
-              st.library = st.library || { media: [], templates: [] };
-              st.library.media.unshift({ id: A.uid('med'), title, category: document.getElementById('m-cat').value, notes: document.getElementById('m-notes').value.trim(), favorite: false });
-              A.saveState(st); A.closeModal(); render();
+
+      function openRecordAchievementModal() {
+        const s = A.getState();
+        const platChecks = A.PLATFORMS.map(p => `
+          <label class="chip-pill" style="cursor:pointer;">
+            <input type="checkbox" data-ach-plat="${p.id}" checked style="margin-right:4px;">${p.code}
+          </label>
+        `).join('');
+        A.openModal({
+          title: 'Record Achievement',
+          bodyHtml: `
+            <div>
+              <label class="field-label">Headline</label>
+              <input class="input" id="ach-headline" placeholder="What did you accomplish?">
+            </div>
+            <div>
+              <label class="field-label">Achievement details</label>
+              <textarea class="textarea" id="ach-body" rows="4" placeholder="Add context, metrics, or takeaways..."></textarea>
+            </div>
+            <div>
+              <label class="field-label">Optional Photos</label>
+              <input type="file" id="ach-photos" accept="image/*" multiple class="input">
+            </div>
+            <div>
+              <label class="field-label">Target Platforms</label>
+              <div class="pill-row">${platChecks}</div>
+            </div>
+            <label class="pill-switch emerald">
+              <input type="checkbox" id="ach-autoupload" ${!s.verifyBeforeUpload ? 'checked' : ''}>
+              <span class="pill-track"></span>
+              <span>Allow AI Auto-Upload when ready</span>
+            </label>
+          `,
+          footerHtml: `
+            <button type="button" class="btn" id="ach-cancel">Cancel</button>
+            <button type="button" class="btn btn-primary" id="ach-save">Save Achievement</button>
+          `
+        });
+        document.getElementById('ach-cancel').onclick = A.closeModal;
+        document.getElementById('ach-save').onclick = async () => {
+          const headline = document.getElementById('ach-headline').value.trim();
+          const body = document.getElementById('ach-body').value.trim();
+          if (!headline) { A.toast('Please enter a headline', true); return; }
+          const targetPlatforms = [];
+          document.querySelectorAll('[data-ach-plat]:checked').forEach(cb => targetPlatforms.push(cb.dataset.achPlat));
+          const allowAutoUpload = document.getElementById('ach-autoupload').checked;
+          const fileInput = document.getElementById('ach-photos');
+          const photos = [];
+          if (fileInput && fileInput.files) {
+            for (const f of Array.from(fileInput.files).slice(0, 4)) {
+              const url = await new Promise(res => {
+                const r = new FileReader();
+                r.onload = () => res(r.result);
+                r.readAsDataURL(f);
+              });
+              photos.push({ id: 'p-' + Date.now() + Math.random(), name: f.name, url });
+            }
+          }
+          const st = A.getState();
+          st.achievements.unshift({
+            id: 'ach-' + Date.now(),
+            headline,
+            body,
+            category: 'Achievement',
+            photos,
+            targetPlatforms: targetPlatforms.length ? targetPlatforms : ['li', 'x'],
+            allowAutoUpload,
+            status: allowAutoUpload ? 'Ready for AI Auto-Upload' : 'Awaiting Verification',
+            createdAt: new Date().toISOString()
+          });
+          A.saveState(st);
+          A.addAudit('Recorded Achievement', headline);
+          A.closeModal();
+          A.toast('Achievement saved to Library');
+          render();
+        };
+      }
+
+      function bindEvents() {
+        const s = A.getState();
+        document.querySelectorAll('[data-nav]').forEach(btn => {
+          btn.onclick = () => { space = btn.dataset.nav; sidebarOpen = false; popoverOpen = false; render(); };
+        });
+        document.querySelectorAll('[data-conn-platform]').forEach(btn => {
+          btn.onclick = () => {
+            const pid = btn.dataset.connPlatform;
+            if (A.getState().accounts[pid]?.connected) A.openManageModal(pid, render);
+            else A.openSetupModal(pid, render);
+          };
+        });
+        const addPlatBtn = document.getElementById('add-platform-btn');
+        if (addPlatBtn) addPlatBtn.onclick = () => A.openAccountsModal(render);
+
+        const openSide = document.getElementById('open-sidebar-btn');
+        if (openSide) openSide.onclick = () => { sidebarOpen = true; render(); };
+        const closeSide = document.getElementById('close-sidebar-btn');
+        if (closeSide) closeSide.onclick = () => { sidebarOpen = false; render(); };
+        const sideBg = document.getElementById('sidebar-backdrop');
+        if (sideBg) sideBg.onclick = () => { sidebarOpen = false; render(); };
+
+        const menuBtn = document.getElementById('footer-menu-btn');
+        if (menuBtn) menuBtn.onclick = (e) => { e.stopPropagation(); popoverOpen = !popoverOpen; render(); };
+
+        const popTheme = document.getElementById('pop-theme');
+        if (popTheme) popTheme.onclick = () => { popoverOpen = false; A.toggleTheme(render); };
+        const popProf = document.getElementById('pop-profile');
+        if (popProf) popProf.onclick = () => { popoverOpen = false; A.openProfileModal(render); };
+        const popAcc = document.getElementById('pop-accounts');
+        if (popAcc) popAcc.onclick = () => { popoverOpen = false; A.openAccountsModal(render); };
+        const popRules = document.getElementById('pop-rules');
+        if (popRules) popRules.onclick = () => { popoverOpen = false; A.openRulesDrawer(render); };
+        const popAudit = document.getElementById('pop-audit');
+        if (popAudit) popAudit.onclick = () => { popoverOpen = false; A.openAuditDrawer(); };
+        const popPause = document.getElementById('pop-pause');
+        if (popPause) popPause.onclick = () => { popoverOpen = false; A.toggleGlobalPause(render); };
+        const popOut = document.getElementById('pop-logout');
+        if (popOut) popOut.onclick = () => A.logOut();
+
+        const bellBtn = document.getElementById('notif-bell-btn');
+        if (bellBtn) bellBtn.onclick = () => A.openNotificationsModal(render);
+
+        if (space === 'write') {
+          document.querySelectorAll('[data-cat]').forEach(btn => {
+            btn.onclick = () => { draft.category = btn.dataset.cat; render(); };
+          });
+          const hl = document.getElementById('w-headline');
+          if (hl) hl.oninput = () => { draft.headline = hl.value; markSaved(); };
+          const bd = document.getElementById('w-body');
+          if (bd) bd.oninput = () => { draft.body = bd.value; markSaved(); };
+
+          document.querySelectorAll('[data-target-plat]').forEach(btn => {
+            btn.onclick = () => {
+              const pid = btn.dataset.targetPlat;
+              if (draft.targetPlatforms.includes(pid)) {
+                draft.targetPlatforms = draft.targetPlatforms.filter(x => x !== pid);
+              } else {
+                draft.targetPlatforms.push(pid);
+              }
+              const lim = A.computeEffectiveImageLimit(draft.targetPlatforms);
+              if (lim.max > 0 && draft.photos.length > lim.max) {
+                A.toast(`${lim.limitingNames.join(', ')} limits photos to ${lim.max}. Remove ${draft.photos.length - lim.max} photo(s) before scheduling.`, true);
+              }
+              if (draft.targetPlatforms.length && !draft.targetPlatforms.includes(draft.previewPlatform)) {
+                draft.previewPlatform = draft.targetPlatforms[0];
+              }
+              render();
             };
           });
-        } else {
-          A.openModal('New Template', '<div class="form-stack"><label>Template Name<input id="t-name" class="input" placeholder="e.g. Weekly Build Log"></label><label>Category<select id="t-cat" class="input">' + A.AUTONOMY_CATEGORIES.map(c => '<option>' + esc(c) + '</option>').join('') + '</select></label><label>Caption Body<textarea id="t-body" class="input" rows="4" placeholder="Reusable structure…"></textarea></label><label>Hashtags<input id="t-tags" class="input" placeholder="#buildinpublic"></label><button class="btn btn-primary" id="t-save">Save Template</button></div>', () => {
-            document.getElementById('t-save').onclick = () => {
-              const name = document.getElementById('t-name').value.trim(); if (!name) return;
-              st.library = st.library || { media: [], templates: [] };
-              st.library.templates.unshift({ id: A.uid('tpl'), name, category: document.getElementById('t-cat').value, body: document.getElementById('t-body').value.trim(), hashtags: document.getElementById('t-tags').value.trim(), favorite: false });
-              A.saveState(st); A.closeModal(); render();
+
+          const fileInput = document.getElementById('photo-file-input');
+          const triggerUpload = () => fileInput && fileInput.click();
+          const addBtn = document.getElementById('add-photos-btn');
+          if (addBtn) addBtn.onclick = triggerUpload;
+          const tbAdd = document.getElementById('tb-add-photos');
+          if (tbAdd) tbAdd.onclick = triggerUpload;
+
+          if (fileInput) {
+            fileInput.onchange = async () => {
+              const lim = A.computeEffectiveImageLimit(draft.targetPlatforms);
+              if (!lim.max) { A.toast('Select at least one target platform first.', true); fileInput.value = ''; return; }
+              const files = Array.from(fileInput.files || []);
+              if (draft.photos.length + files.length > lim.max) {
+                A.toast(`Cannot exceed ${lim.max} photos (limited by ${lim.limitingNames.join(', ')}).`, true);
+                fileInput.value = '';
+                return;
+              }
+              for (const f of files) {
+                const url = await new Promise(res => {
+                  const r = new FileReader();
+                  r.onload = () => res(r.result);
+                  r.readAsDataURL(f);
+                });
+                draft.photos.push({ id: 'ph-' + Date.now() + Math.random(), name: f.name, url });
+              }
+              fileInput.value = '';
+              render();
+            };
+          }
+
+          const sampleBtn = document.getElementById('add-sample-photo-btn');
+          if (sampleBtn) sampleBtn.onclick = () => {
+            const lim = A.computeEffectiveImageLimit(draft.targetPlatforms);
+            if (!lim.max) { A.toast('Select at least one target platform first.', true); return; }
+            if (draft.photos.length >= lim.max) {
+              A.toast(`Blocked: ${lim.limitingNames.join(', ')} caps images at ${lim.max}.`, true);
+              return;
+            }
+            const colors = ['#18181B', '#27272A', '#3F3F46', '#09090B'];
+            const idx = draft.photos.length + 1;
+            draft.photos.push({
+              id: 'ph-' + Date.now(),
+              name: `original-${idx}.svg`,
+              url: A.makeSampleImageDataUrl(`Original #${idx}`, colors[idx % colors.length])
+            });
+            render();
+          };
+
+          document.querySelectorAll('[data-rm-photo]').forEach(btn => {
+            btn.onclick = () => { draft.photos.splice(Number(btn.dataset.rmPhoto), 1); render(); };
+          });
+
+          const adaptBtn = document.getElementById('adapt-ai-btn');
+          if (adaptBtn) adaptBtn.onclick = () => {
+            A.PLATFORMS.forEach(p => {
+              draft.captions[p.id] = A.adaptWithAI(draft.headline, draft.body, draft.category, p.id);
+            });
+            A.toast('Adapted captions for all platforms');
+            render();
+          };
+
+          const tplBtn = document.getElementById('tb-template');
+          if (tplBtn) tplBtn.onclick = () => { space = 'library'; libraryTab = 'templates'; render(); };
+
+          const saveLibBtn = document.getElementById('tb-save-lib');
+          if (saveLibBtn) saveLibBtn.onclick = () => {
+            if (!draft.headline.trim()) { A.toast('Enter a headline first', true); return; }
+            const st = A.getState();
+            st.achievements.unshift({
+              id: 'ach-' + Date.now(),
+              headline: draft.headline.trim(),
+              body: draft.body.trim(),
+              category: draft.category,
+              photos: draft.photos.slice(),
+              targetPlatforms: draft.targetPlatforms.slice(),
+              allowAutoUpload: !st.verifyBeforeUpload,
+              status: st.verifyBeforeUpload ? 'Awaiting Verification' : 'Ready for AI Auto-Upload',
+              createdAt: new Date().toISOString()
+            });
+            A.saveState(st);
+            A.toast('Saved to Library Achievements Vault');
+            render();
+          };
+
+          document.querySelectorAll('[data-prev-plat]').forEach(btn => {
+            btn.onclick = () => { draft.previewPlatform = btn.dataset.prevPlat; render(); };
+          });
+
+          const skipSw = document.getElementById('skip-plat-switch');
+          if (skipSw) skipSw.onchange = () => { draft.skipped[draft.previewPlatform] = skipSw.checked; render(); };
+
+          const capInput = document.getElementById('preview-caption-input');
+          if (capInput) capInput.oninput = () => { draft.captions[draft.previewPlatform] = capInput.value; markSaved(); };
+
+          const acBtn = document.getElementById('toggle-autocomment-btn');
+          if (acBtn) acBtn.onclick = () => { draft.showAutoComment = !draft.showAutoComment; render(); };
+          const acInput = document.getElementById('autocomment-input');
+          if (acInput) acInput.oninput = () => { draft.autoComment = acInput.value; };
+
+          const dtInput = document.getElementById('schedule-dt-input');
+          if (dtInput) dtInput.onchange = () => { draft.scheduledFor = dtInput.value; };
+
+          const aiSlotBtn = document.getElementById('use-ai-slot-btn');
+          if (aiSlotBtn) aiSlotBtn.onclick = () => {
+            const iso = A.getNextOptimalSlotISO(draft.previewPlatform);
+            const d = new Date(iso);
+            const local = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+            draft.scheduledFor = local;
+            A.toast('Applied AI optimal posting slot');
+            render();
+          };
+
+          const drySw = document.getElementById('dry-run-switch');
+          if (drySw) drySw.onchange = () => { draft.dryRun = drySw.checked; render(); };
+          const appSw = document.getElementById('approve-switch');
+          if (appSw) appSw.onchange = () => { draft.approved = appSw.checked; render(); };
+
+          const pubBtn = document.getElementById('approve-schedule-btn');
+          if (pubBtn) pubBtn.onclick = () => {
+            const lim = A.computeEffectiveImageLimit(draft.targetPlatforms);
+            if (lim.max > 0 && draft.photos.length > lim.max) {
+              A.toast(`Reduce photos to ${lim.max} (limited by ${lim.limitingNames.join(', ')})`, true);
+              return;
+            }
+            const targets = draft.targetPlatforms.filter(id => !draft.skipped[id]);
+            if (!targets.length) { A.toast('Select at least one active platform', true); return; }
+            if (!draft.approved) { A.toast('Toggle Approve on before scheduling', true); return; }
+            const schedISO = draft.scheduledFor ? new Date(draft.scheduledFor).toISOString() : A.getNextOptimalSlotISO(targets[0]);
+            const st = A.getState();
+            st.queue.unshift({
+              id: 'q-' + Date.now(),
+              sourcePostId: 'src-' + Math.floor(1000 + Math.random() * 9000),
+              headline: draft.headline || 'Untitled Post',
+              category: draft.category,
+              scheduledFor: schedISO,
+              dryRun: draft.dryRun,
+              photosCount: draft.photos.length,
+              destinations: targets.map(pid => ({
+                platformId: pid,
+                status: st.verifyBeforeUpload ? 'awaiting_verification' : 'scheduled',
+                caption: getCaption(pid),
+                checkedStatus: false
+              }))
+            });
+            A.saveState(st);
+            A.addAudit('Scheduled multi-platform post', `${targets.length} destination(s)`);
+            A.addNotification('Post scheduled', `"${draft.headline}" queued for ${targets.length} platform(s).`);
+            A.toast('Approved & scheduled');
+            space = 'schedule';
+            render();
+          };
+        }
+
+        if (space === 'schedule') {
+          const aiToggle = document.getElementById('ai-autosched-toggle');
+          if (aiToggle) aiToggle.onchange = () => {
+            const st = A.getState(); st.aiAutoSchedule = aiToggle.checked; A.saveState(st);
+            A.toast(st.aiAutoSchedule ? 'AI Auto-Schedule enabled' : 'AI Auto-Schedule paused');
+          };
+          const verToggle = document.getElementById('verify-upload-toggle');
+          if (verToggle) verToggle.onchange = () => {
+            const st = A.getState(); st.verifyBeforeUpload = verToggle.checked; A.saveState(st);
+            A.toast(st.verifyBeforeUpload ? 'Verify before upload ON' : 'Auto-upload without manual verification');
+          };
+          const nextAchBtn = document.getElementById('auto-sched-next-btn');
+          if (nextAchBtn) nextAchBtn.onclick = () => {
+            const st = A.getState();
+            const ach = st.achievements.find(a => a.status !== 'Scheduled');
+            if (!ach) { A.toast('No unscheduled achievements in Library', true); return; }
+            const targets = ach.targetPlatforms?.length ? ach.targetPlatforms : ['li', 'x'];
+            const slotISO = A.getNextOptimalSlotISO(targets[0]);
+            ach.status = 'Scheduled';
+            st.queue.unshift({
+              id: 'q-' + Date.now(),
+              sourcePostId: 'src-' + Math.floor(1000 + Math.random() * 9000),
+              headline: ach.headline,
+              category: ach.category || 'Achievement',
+              scheduledFor: slotISO,
+              dryRun: false,
+              photosCount: ach.photos ? ach.photos.length : 0,
+              destinations: targets.map(pid => ({
+                platformId: pid,
+                status: st.verifyBeforeUpload ? 'awaiting_verification' : 'published',
+                caption: A.adaptWithAI(ach.headline, ach.body, ach.category, pid),
+                checkedStatus: false
+              }))
+            });
+            A.saveState(st);
+            A.addNotification(
+              st.verifyBeforeUpload ? 'Achievement awaiting verification' : 'Achievement auto-uploaded',
+              `"${ach.headline}" ${st.verifyBeforeUpload ? 'held for verification' : 'uploaded at AI optimal slot'}.`
+            );
+            A.toast('Auto-scheduled next achievement');
+            render();
+          };
+
+          document.querySelectorAll('[data-toggle-q]').forEach(btn => {
+            btn.onclick = () => {
+              expandedQueueId = expandedQueueId === btn.dataset.toggleQ ? null : btn.dataset.toggleQ;
+              render();
+            };
+          });
+          document.querySelectorAll('[data-sim-fail]').forEach(btn => {
+            btn.onclick = () => {
+              const st = A.getState();
+              const item = st.queue.find(q => q.id === btn.dataset.simFail);
+              if (item && item.destinations.length) {
+                item.destinations[item.destinations.length - 1].status = 'failed';
+                item.destinations[item.destinations.length - 1].error = 'Simulated partial delivery timeout (504)';
+                item.destinations[item.destinations.length - 1].checkedStatus = false;
+                A.saveState(st);
+                A.toast('Simulated partial failure');
+                render();
+              }
+            };
+          });
+          document.querySelectorAll('[data-check-status]').forEach(btn => {
+            btn.onclick = () => {
+              const [qid, pid] = btn.dataset.checkStatus.split(':');
+              const st = A.getState();
+              const item = st.queue.find(q => q.id === qid);
+              const dest = item?.destinations.find(d => d.platformId === pid);
+              if (dest) {
+                dest.checkedStatus = true;
+                dest.error = 'Verified: not published remotely. Safe to retry.';
+                A.saveState(st);
+                A.toast('Remote status checked: safe to retry');
+                render();
+              }
+            };
+          });
+          document.querySelectorAll('[data-safe-retry]').forEach(btn => {
+            btn.onclick = () => {
+              const [qid, pid] = btn.dataset.safeRetry.split(':');
+              const st = A.getState();
+              const item = st.queue.find(q => q.id === qid);
+              const dest = item?.destinations.find(d => d.platformId === pid);
+              if (dest && dest.checkedStatus) {
+                dest.status = 'scheduled';
+                delete dest.error;
+                A.saveState(st);
+                A.toast('Re-queued safely');
+                render();
+              }
+            };
+          });
+          document.querySelectorAll('[data-verify-dest]').forEach(btn => {
+            btn.onclick = () => {
+              const [qid, pid] = btn.dataset.verifyDest.split(':');
+              const st = A.getState();
+              const item = st.queue.find(q => q.id === qid);
+              const dest = item?.destinations.find(d => d.platformId === pid);
+              if (dest) { dest.status = 'published'; A.saveState(st); A.toast('Verified & published'); render(); }
+            };
+          });
+          document.querySelectorAll('[data-crosspost]').forEach(btn => {
+            btn.onclick = () => {
+              const st = A.getState();
+              const item = st.queue.find(q => q.id === btn.dataset.crosspost);
+              if (item) {
+                A.PLATFORMS.forEach(p => {
+                  if (!item.destinations.some(d => d.platformId === p.id)) {
+                    item.destinations.push({ platformId: p.id, status: 'scheduled', caption: item.headline, checkedStatus: false });
+                  }
+                });
+                A.saveState(st);
+                A.toast('Cross-posted to remaining platforms');
+                render();
+              }
+            };
+          });
+          document.querySelectorAll('[data-skip-slot]').forEach(btn => {
+            btn.onclick = () => {
+              const st = A.getState();
+              const item = st.queue.find(q => q.id === btn.dataset.skipSlot);
+              if (item) {
+                const pid = item.destinations[0]?.platformId || 'li';
+                item.scheduledFor = A.getNextOptimalSlotISO(pid, item.scheduledFor);
+                A.saveState(st);
+                A.toast('Moved to next AI optimal slot');
+                render();
+              }
             };
           });
         }
-      };
-      root.querySelectorAll('[data-fav-m]').forEach(b => b.onclick = () => { const m = media.find(x => x.id === b.dataset.favM); if (m) { m.favorite = !m.favorite; A.saveState(st); render(); } });
-      root.querySelectorAll('[data-fav-t]').forEach(b => b.onclick = () => { const t = tpls.find(x => x.id === b.dataset.favT); if (t) { t.favorite = !t.favorite; A.saveState(st); render(); } });
-      root.querySelectorAll('[data-use-m]').forEach(b => b.onclick = () => { st.draft.mediaId = b.dataset.useM; A.saveState(st); currentView = 'write'; render(); });
-      root.querySelectorAll('[data-use-t]').forEach(b => b.onclick = () => {
-        const t = tpls.find(x => x.id === b.dataset.useT);
-        if (t) st.draft.body = (st.draft.body ? st.draft.body + '\n\n' : '') + (t.body || t.content || '') + (t.hashtags ? '\n' + t.hashtags : '');
-        A.saveState(st); currentView = 'write'; render();
+
+        if (space === 'library') {
+          const recBtn = document.getElementById('record-ach-btn');
+          if (recBtn) recBtn.onclick = openRecordAchievementModal;
+          document.querySelectorAll('[data-lib-tab]').forEach(btn => {
+            btn.onclick = () => { libraryTab = btn.dataset.libTab; render(); };
+          });
+          document.querySelectorAll('[data-queue-ach]').forEach(btn => {
+            btn.onclick = () => {
+              const st = A.getState();
+              const ach = st.achievements.find(a => a.id === btn.dataset.queueAch);
+              if (!ach) return;
+              const targets = ach.targetPlatforms?.length ? ach.targetPlatforms : ['li', 'x'];
+              ach.status = 'Scheduled';
+              st.queue.unshift({
+                id: 'q-' + Date.now(),
+                sourcePostId: 'src-' + Math.floor(1000 + Math.random() * 9000),
+                headline: ach.headline,
+                category: ach.category || 'Achievement',
+                scheduledFor: A.getNextOptimalSlotISO(targets[0]),
+                dryRun: false,
+                photosCount: ach.photos ? ach.photos.length : 0,
+                destinations: targets.map(pid => ({
+                  platformId: pid,
+                  status: st.verifyBeforeUpload ? 'awaiting_verification' : 'scheduled',
+                  caption: A.adaptWithAI(ach.headline, ach.body, ach.category, pid),
+                  checkedStatus: false
+                }))
+              });
+              A.saveState(st);
+              A.toast('Queued with AI optimal slot');
+              space = 'schedule';
+              render();
+            };
+          });
+          document.querySelectorAll('[data-open-ach]').forEach(btn => {
+            btn.onclick = () => {
+              const ach = A.getState().achievements.find(a => a.id === btn.dataset.openAch);
+              if (!ach) return;
+              draft.headline = ach.headline;
+              draft.body = ach.body;
+              draft.category = ach.category || 'Achievement';
+              draft.photos = (ach.photos || []).slice();
+              draft.targetPlatforms = (ach.targetPlatforms || ['li', 'x']).slice();
+              draft.captions = {};
+              space = 'write';
+              render();
+            };
+          });
+          document.querySelectorAll('[data-del-ach]').forEach(btn => {
+            btn.onclick = () => {
+              const st = A.getState();
+              st.achievements = st.achievements.filter(a => a.id !== btn.dataset.delAch);
+              A.saveState(st);
+              A.toast('Achievement deleted');
+              render();
+            };
+          });
+          document.querySelectorAll('[data-use-tpl]').forEach(btn => {
+            btn.onclick = () => {
+              const tpl = A.getState().templates.find(t => t.id === btn.dataset.useTpl);
+              if (!tpl) return;
+              draft.category = tpl.category;
+              draft.headline = tpl.headline;
+              draft.body = tpl.body + '\n\n' + tpl.hashtags;
+              draft.captions = {};
+              space = 'write';
+              render();
+            };
+          });
+        }
+      }
+
+      function render() {
+        const s = A.getState();
+        A.applyTheme(s.theme);
+        const bodyHtml = space === 'write'
+          ? renderWriteSpace(s)
+          : (space === 'schedule' ? renderScheduleSpace(s) : renderLibrarySpace(s));
+        document.getElementById('workspace-app').innerHTML = `
+          <div class="app-shell">
+            ${renderSidebar(s)}
+            <div class="main-area">
+              ${renderContextStrip(s)}
+              <main class="workspace-content">${bodyHtml}</main>
+            </div>
+          </div>
+        `;
+        bindEvents();
+      }
+
+      document.addEventListener('click', () => {
+        if (popoverOpen) { popoverOpen = false; render(); }
       });
-    }
-    A.subscribe(render);
-    render();
-  })();
+
+      render();
+    })();
   </script>
 </body>
 </html>
