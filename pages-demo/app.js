@@ -208,13 +208,14 @@
     }
   }
 
+ const listeners = []; function subscribe(fn) { listeners.push(fn); return () => { const i = listeners.indexOf(fn); if (i >= 0) listeners.splice(i, 1); }; } function escapeHtml(str) { return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
   function saveState(s) {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
     } catch (e) {
       // ignore storage quota errors
     }
-    applyTheme(s.theme);
+    applyTheme(s.theme); listeners.forEach(fn => { try { fn(s); } catch (e) {} });
     return s;
   }
 
@@ -644,7 +645,7 @@
     AUTONOMY_CATEGORIES,
     getState: loadState,
     loadState,
-    saveState,
+    saveState, subscribe, escapeHtml,
     applyTheme,
     connectedCount,
     toast,
