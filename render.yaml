@@ -1,0 +1,42 @@
+services:
+  - type: web
+    name: social-media-agent-api
+    runtime: docker
+    plan: free
+    branch: docs/reader-feedback-and-agent-prompts
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: PORT
+        value: "8080"
+      - key: OPENPOST_PORT
+        value: "8080"
+      - key: OPENPOST_EDITION
+        value: "selfhost"
+      - key: OPENPOST_DATABASE_DRIVER
+        value: "sqlite"
+      - key: OPENPOST_DATABASE_PATH
+        value: "file:/tmp/openpost.db?cache=shared&mode=rwc"
+      - key: OPENPOST_EXTRA_CORS_ORIGINS
+        value: "https://mandeepupadhyaya.github.io"
+      - key: OPENPOST_APP_URL
+        sync: false
+      - key: X_CLIENT_ID
+        sync: false
+      - key: X_CLIENT_SECRET
+        sync: false
+      - key: X_REDIRECT_URI
+        sync: false
+      - key: LINKEDIN_CLIENT_ID
+        sync: false
+      - key: LINKEDIN_CLIENT_SECRET
+        sync: false
+      - key: LINKEDIN_REDIRECT_URI
+        sync: false
+      - key: THREADS_CLIENT_ID
+        sync: false
+      - key: THREADS_CLIENT_SECRET
+        sync: false
+      - key: THREADS_REDIRECT_URI
+        sync: false
+      - key: OPENPOST_PROVIDER_APPS
+        sync: false
