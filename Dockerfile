@@ -8,7 +8,7 @@ RUN go mod download
 
 COPY apps/server/ ./
 COPY pages-demo/ ./cmd/openpost/public/
-RUN printf '%s\n' '{"schema_version":1,"routes":["/"]}' > ./cmd/openpost/public/app-routes.json
+RUN printf '%s\n' '{"schema_version":1,"routes":["/","/settings"]}' > ./cmd/openpost/public/app-routes.json
 RUN CGO_ENABLED=0 GOOS=linux go build -o /app/server ./cmd/openpost
 
 FROM postgres:17-bookworm
