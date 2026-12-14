@@ -1,6 +1,7 @@
 (function () {
   const STORAGE_KEY = 'social_media_agent_v2';
-
+  const BACKEND_API_BASE = 'https://' + 'social-media-agent-api-4aur' + '.onrender.' + 'com/api/v1';
+  
   const PLATFORMS = [
     { id: 'li', code: 'LI', name: 'LinkedIn', prefix: 'linkedin.com/in/', placeholder: '@alexrivera' },
     { id: 'x', code: 'X', name: 'X', prefix: 'x.com/', placeholder: '@alexrivera' },
@@ -348,56 +349,135 @@
     };
   }
 
-  function openSetupModal(platformId, onDone) {
+    async function ensureBackendSession() {
+    const state = loadState();
+    if (state.backend && state.backend.token && state.backend.workspaceId) {
+      return { token: state.backend.token, workspaceId: state.backend.workspaceId };
+    }
+    const email = (state.auth && state.auth.email) || (state.profile && state.profile.email) || '';
+    if (!email) {
+      toast('Please sign in first to connect your accounts.', true);
+      throw new Error('Not signed in');
+    }
+    const seed = (state.auth && state.auth.sub) ? String(state.auth.sub) : String(email).toLowerCase();
+    let hash = 5381;
+    for (let i = 0; i < seed.length; i++) {
+      hash = ((hash << 5) + hash) + seed.charCodeAt(i);
+      hash = hash & 0xffffffff;
+    }
+    const cleanSeed = seed.replace(/[^a-zA-Z0-9]/g, '');
+    const password = ('SaOs_' + Math.abs(hash).toString(36) + '_' + cleanSeed + '_2026!').padEnd(18, 'X9').slice(0, 32);
+    const rawName = (email.split('@')[0] || 'user').replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+    const username = ((rawName || 'user') + Math.abs(hash).toString(36)).replace(/[^a-zA-Z0-9]/g, '').slice(0, 24);
+    let authRes = await fetch(BACKEND_API_BASE + '/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password })
+    });
+    if (authRes.status === 401) {
+      authRes = await fetch(BACKEND_API_BASE + '/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, username, password })
+      });
+    }
+    if (!authRes.ok) {
+      const errBody = await authRes.json().catch(() => ({}));
+      throw new Error(errBody.detail || errBody.error || errBody.message || ('Auth failed (' + authRes.status + ')'));
+    }
+    const authData = await authRes.json();
+    const token = authData.access_token || authData.token || (authData.data && (authData.data.access_token || authData.data.token));
+    if (!token) {
+      throw new Error('No access token returned from backend');
+    }
+    const wsRes = await fetch(BACKEND_API_BASE + '/workspaces', {
+      headers: { 'Authorization': 'Bearer ' + token }
+    });
+    if (!wsRes.ok) {
+      const errBody = await wsRes.json().catch(() => ({}));
+      throw new Error(errBody.detail || errBody.error || errBody.message || ('Failed to load workspaces (' + wsRes.status + ')'));
+    }
+    const wsData = await wsRes.json();
+    const workspaces = Array.isArray(wsData) ? wsData : (wsData.workspaces || wsData.items || wsData.data || []);
+    let workspaceId = workspaces.length > 0 ? workspaces[0].id : null;
+    if (!workspaceId) {
+      const createWsRes = await fetch(BACKEND_API_BASE + '/workspaces', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ' + token
+        },
+        body: JSON.stringify({ name: 'Personal Workspace' })
+      });
+      if (!createWsRes.ok) {
+        const errBody = await createWsRes.json().catch(() => ({}));
+        throw new Error(errBody.detail || errBody.error || errBody.message || ('Failed to create workspace (' + createWsRes.status + ')'));
+      }
+      const createdWs = await createWsRes.json();
+      workspaceId = createdWs.id || (createdWs.workspace && createdWs.workspace.id) || (createdWs.data && createdWs.data.id);
+    }
+    if (!workspaceId) {
+      throw new Error('Could not determine workspaceId');
+    }
+    state.backend = { token, workspaceId };
+    saveState(state);
+    return { token, workspaceId };
+    }
+  
+  async function syncBackendAccounts() {
+    const { token, workspaceId } = await ensureBackendSession();
+    const res = await fetch(BACKEND_API_BASE + '/accounts?workspace_id=' + encodeURIComponent(workspaceId), {
+      headers: { 'Authorization': 'Bearer ' + token }
+    });
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => ({}));
+      throw new Error(errBody.detail || errBody.error || errBody.message || ('Failed to sync accounts (' + res.status + ')'));
+    }
+    const data = await res.json();
+    const accounts = Array.isArray(data) ? data : (data.accounts || data.items || data.data || []);
+    const state = loadState();
+    accounts.forEach(function (acc) {
+      if (!acc || !acc.platform) return;
+      const existing = state.accounts[acc.platform] || {};
+      const uname = (acc.account_username || '').replace(/^@/, '');
+      state.accounts[acc.platform] = Object.assign({}, existing, {
+        connected: true,
+        handle: uname ? ('@' + uname) : (existing.handle || ''),
+        displayName: acc.alias || uname || existing.displayName || '',
+        backendAccountId: acc.id
+      });
+    });
+    saveState(state);
+    return accounts;
+  }
+
+  async function openSetupModal(platformId, onDone) {
     const p = PLATFORMS.find(x => x.id === platformId);
     if (!p) return;
-    const s = loadState();
-    const acc = s.accounts[platformId];
-    const permsHtml = PERMISSION_LABELS.map(pm => `
-      <label class="check-row">
-        <span class="small">${pm.label}</span>
-        <input type="checkbox" data-perm="${pm.key}" ${acc.permissions[pm.key] ? 'checked' : ''}>
-      </label>
-    `).join('');
-    openModal({
-      title: `Connect ${p.name}`,
-      bodyHtml: `
-        <div>
-          <label class="field-label">Account Handle</label>
-          <input class="input" id="sa-setup-handle" value="${acc.handle || ''}" placeholder="${p.placeholder}">
-        </div>
-        <div>
-          <label class="field-label">Display Name</label>
-          <input class="input" id="sa-setup-name" value="${acc.displayName || s.profile.name}" placeholder="${s.profile.name}">
-        </div>
-        <div>
-          <label class="field-label">Agent Permissions</label>
-          <div style="display:grid;gap:6px;">${permsHtml}</div>
-        </div>
-      `,
-      footerHtml: `
-        <button type="button" class="btn" id="sa-setup-cancel">Cancel</button>
-        <button type="button" class="btn btn-primary" id="sa-setup-save">Connect ${p.name}</button>
-      `
-    });
-    document.getElementById('sa-setup-cancel').onclick = closeModal;
-    document.getElementById('sa-setup-save').onclick = () => {
-      const handle = document.getElementById('sa-setup-handle').value.trim() || p.placeholder;
-      const displayName = document.getElementById('sa-setup-name').value.trim() || s.profile.name;
-      const st = loadState();
-      st.accounts[platformId].connected = true;
-      st.accounts[platformId].handle = handle.startsWith('@') ? handle : '@' + handle;
-      st.accounts[platformId].displayName = displayName;
-      document.querySelectorAll('[data-perm]').forEach(cb => {
-        st.accounts[platformId].permissions[cb.dataset.perm] = cb.checked;
-      });
-      saveState(st);
-      addAudit(`Connected ${p.name}`, `Handle ${st.accounts[platformId].handle}`);
-      closeModal();
-      toast(`${p.name} connected`);
-      if (onDone) onDone();
-    };
+    try {
+      const { token, workspaceId } = await ensureBackendSession();
+      const res = await fetch(
+        BACKEND_API_BASE + '/accounts/' + encodeURIComponent(platformId) + '/auth-url?workspace_id=' + encodeURIComponent(workspaceId),
+        { headers: { 'Authorization': 'Bearer ' + token } }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const msg = data.detail || data.error || data.message || ('OAuth failed (' + res.status + ')');
+        toast(p.name + ' OAuth error: ' + msg + ' — please configure ' + p.name + ' OAuth app keys on Render.', true);
+        return;
+      }
+      if (data && data.url) {
+        window.location.href = data.url;
+        return;
+      }
+      toast(p.name + ' OAuth URL not returned by backend — please configure ' + p.name + ' OAuth app keys on Render.', true);
+    } catch (err) {
+      if (err && err.message !== 'Not signed in') {
+        toast((err && err.message) ? err.message : ('Failed to start ' + p.name + ' OAuth'), true);
+      }
+    }
   }
+  
 
   function openManageModal(platformId, onDone) {
     const p = PLATFORMS.find(x => x.id === platformId);
@@ -667,8 +747,17 @@
     toggleTheme,
     toggleGlobalPause,
     logOut,
-    renderTopbar
+    renderTopbar,
+    ensureBackendSession,
+    syncBackendAccounts
   };
 
   window.SocialAgent = window.SA = window.App = API;
+
+  try {
+    const _initState = loadState();
+    if (_initState.auth && _initState.auth.signedIn) {
+      syncBackendAccounts().catch(function () {});
+    }
+  } catch (_) {}
 })();
