@@ -19,6 +19,7 @@
     })();
   </script>
   <link rel="stylesheet" href="styles.css?v=20261214e">
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
   <style>
     .auth-card {
       max-width: 460px;
@@ -251,18 +252,7 @@
             <span>Continue with Google</span>
           </button>
 
-          <div id="google-confirm-panel" class="auth-inline-panel auth-hidden">
-            <div class="auth-field" style="margin-bottom: 10px;">
-              <label class="auth-label" for="google-email-input">Confirm your Google account email</label>
-              <input type="email" id="google-email-input" class="auth-input" placeholder="you@gmail.com" autocomplete="email">
-            </div>
-            <div class="auth-btn-row">
-              <button type="button" id="btn-google-cancel" class="auth-btn-secondary">Cancel</button>
-              <button type="button" id="btn-google-confirm" class="btn btn-primary" style="justify-content: center;">Confirm &rarr;</button>
-            </div>
-            <div id="google-error" class="auth-error"></div>
-          </div>
-
+      <div id="google-error" class="auth-error" style="margin-top: 10px;"></div>
           <div class="auth-divider">or continue with email</div>
 
           <div id="email-entry-panel">
@@ -337,10 +327,10 @@
       var stepProfile = document.getElementById('step-profile');
 
       var btnGoogle = document.getElementById('btn-google');
-      var googlePanel = document.getElementById('google-confirm-panel');
-      var googleEmailInput = document.getElementById('google-email-input');
-      var btnGoogleCancel = document.getElementById('btn-google-cancel');
-      var btnGoogleConfirm = document.getElementById('btn-google-confirm');
+      var verifiedPicture = '';
+var verifiedSub = '';
+var GOOGLE_CLIENT_ID = '972969872640-toqhenvjh95940m3i73s48li2v0gb3i0.apps.googleusercontent.com';
+var GOOGLE_SCOPES = 'openid email profile';
       var googleError = document.getElementById('google-error');
 
       var emailEntryPanel = document.getElementById('email-entry-panel');
@@ -411,9 +401,11 @@
         return String(val || '').toLowerCase().replace(/[^a-z0-9_.]/g, '');
       }
 
-      function goToStep2(email, method) {
+      function goToStep2(email, method, googleProfile) {
         verifiedEmail = email;
         authMethod = method;
+verifiedPicture = (googleProfile && googleProfile.picture) || '';
+verifiedSub = (googleProfile && googleProfile.sub) || '';
         verifiedEmailBadge.textContent = email;
 
         var existing = loadStateSafe();
@@ -425,6 +417,8 @@
             profileUsernameInput.value = cleanUsername(existing.profile.username);
           }
         }
+if (googleProfile && googleProfile.name) { profileNameInput.value = googleProfile.name; }
+if (!profileUsernameInput.value) { profileUsernameInput.value = cleanUsername((googleProfile && googleProfile.name) ? googleProfile.name : (email.indexOf('@') > 0 ? email.split('@')[0] : email)) || 'user'; }
         if (!profileUsernameInput.value && email.indexOf('@') > 0) {
           profileUsernameInput.value = cleanUsername(email.split('@')[0]);
         }
@@ -434,26 +428,112 @@
         profileNameInput.focus();
       }
 
-      btnGoogle.addEventListener('click', function () {
-        showError(googleError, '');
-        googlePanel.classList.remove('auth-hidden');
-        googleEmailInput.focus();
-      });
+      function setGoogleBtnBusy(busy) {
+  btnGoogle.disabled = !!busy;
+  btnGoogle.style.opacity = busy ? '0.7' : '';
+}
 
-      btnGoogleCancel.addEventListener('click', function () {
-        showError(googleError, '');
-        googlePanel.classList.add('auth-hidden');
-      });
+function fetchGoogleUserInfo(accessToken) {
+  setGoogleBtnBusy(true);
+  showError(googleError, '');
+  fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+    headers: { 'Authorization': 'Bearer ' + accessToken }
+  }).then(function (res) {
+    if (!res.ok) throw new Error('Google userinfo request failed (' + res.status + ')');
+    return res.json();
+  }).then(function (info) {
+    setGoogleBtnBusy(false);
+    if (!info || !info.email) {
+      showError(googleError, 'Google did not return a verified email address. Please try again.');
+      return;
+    }
+    goToStep2(info.email, 'google', {
+      name: info.name || '',
+      picture: info.picture || '',
+      sub: info.sub || ''
+    });
+  }).catch(function (err) {
+    setGoogleBtnBusy(false);
+    showError(googleError, (err && err.message) ? err.message : 'Unable to verify your Google account. Please try again.');
+  });
+}
 
-      btnGoogleConfirm.addEventListener('click', function () {
-        var email = googleEmailInput.value.trim();
-        if (!isValidEmail(email)) {
-          showError(googleError, 'Please enter a valid Google email address.');
-          return;
+function redirectToGoogleOAuth() {
+  var redirectUri = window.location.origin + window.location.pathname;
+  var url = 'https://accounts.google.com/o/oauth2/v2/auth'
+    + '?client_id=' + encodeURIComponent(GOOGLE_CLIENT_ID)
+    + '&redirect_uri=' + encodeURIComponent(redirectUri)
+    + '&response_type=token'
+    + '&scope=' + encodeURIComponent(GOOGLE_SCOPES)
+    + '&prompt=select_account';
+  window.location.assign(url);
+}
+
+(function handleGoogleHashRedirect() {
+  if (!window.location.hash || window.location.hash.length < 2) return;
+  var params = new URLSearchParams(window.location.hash.slice(1));
+  var accessToken = params.get('access_token');
+  var oauthError = params.get('error');
+  if (accessToken || oauthError) {
+    try { history.replaceState(null, document.title, window.location.pathname + window.location.search); } catch (e) {}
+  }
+  if (oauthError) {
+    var desc = params.get('error_description');
+    showError(googleError, oauthError === 'access_denied' ? 'Google sign-in was cancelled. Please select an account to continue.' : (desc || ('Google sign-in failed: ' + oauthError)));
+    return;
+  }
+  if (accessToken) {
+    fetchGoogleUserInfo(accessToken);
+  }
+})();
+
+btnGoogle.addEventListener('click', function () {
+  showError(googleError, '');
+  if (window.google && google.accounts && google.accounts.oauth2 && typeof google.accounts.oauth2.initTokenClient === 'function') {
+    try {
+      var tokenClient = google.accounts.oauth2.initTokenClient({
+        client_id: GOOGLE_CLIENT_ID,
+        scope: GOOGLE_SCOPES,
+        prompt: 'select_account',
+        callback: function (resp) {
+          if (!resp) {
+            showError(googleError, 'Google sign-in did not complete. Please try again.');
+            return;
+          }
+          if (resp.error) {
+            if (resp.error === 'popup_failed_to_open') {
+              redirectToGoogleOAuth();
+              return;
+            }
+            if (resp.error === 'popup_closed' || resp.error === 'access_denied') {
+              showError(googleError, 'Google sign-in was cancelled. Please select an account and allow access to continue.');
+              return;
+            }
+            showError(googleError, resp.error_description || ('Google sign-in error: ' + resp.error));
+            return;
+          }
+          if (resp.access_token) {
+            fetchGoogleUserInfo(resp.access_token);
+          } else {
+            showError(googleError, 'No access token returned by Google. Please try again.');
+          }
+        },
+        error_callback: function (err) {
+          if (err && err.type === 'popup_closed') {
+            showError(googleError, 'Google sign-in was cancelled. Please try again.');
+            return;
+          }
+          redirectToGoogleOAuth();
         }
-        showError(googleError, '');
-        goToStep2(email, 'google');
       });
+      tokenClient.requestAccessToken({ prompt: 'select_account' });
+    } catch (e) {
+      redirectToGoogleOAuth();
+    }
+  } else {
+    redirectToGoogleOAuth();
+  }
+});
 
       function startOtpFlow() {
         var email = otpEmailInput.value.trim();
@@ -533,12 +613,16 @@
           signedIn: true,
           method: authMethod,
           email: verifiedEmail,
-          verifiedAt: new Date().toISOString()
+          verifiedAt: new Date().toISOString(),
+sub: verifiedSub,
+picture: verifiedPicture
         };
         state.profile = Object.assign({}, state.profile || {}, {
           name: name,
           username: username,
-          email: verifiedEmail
+          email: verifiedEmail,
+picture: verifiedPicture || (state.profile && state.profile.picture) || '',
+sub: verifiedSub || (state.profile && state.profile.sub) || ''
         });
         saveStateSafe(state);
         window.location.href = 'setup.html';
