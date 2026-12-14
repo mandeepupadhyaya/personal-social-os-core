@@ -18,7 +18,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=20261214">
 </head>
 <body>
   <div id="topbar-root"></div>
@@ -40,13 +40,14 @@
     </div>
   </main>
 
-  <script src="app.js"></script>
+  <script src="app.js?v=20261214"></script>
   <script>
     (function () {
       var SA = window.SocialAgent;
 
       function render() {
-        var state = SA.getState();
+        try {
+          var state = SA.getState();
         if (state.sessionActive === true) {
           window.location.replace('workspace.html');
           return;
@@ -96,7 +97,8 @@
           statusText.textContent = 'Connect at least 1 account to continue.';
           cta.style.display = 'none';
         }
-      }
+      } catch (err) { var g = document.getElementById('platform-grid'); if (g) g.innerHTML = '<div class="empty-state"><strong>Unable to render setup:</strong> ' + SA.escapeHtml(String(err && err.message ? err.message : err)) + '</div>'; }
+     }
 
       document.getElementById('open-workspace-btn').onclick = function () {
         var state = SA.getState();
