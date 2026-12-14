@@ -173,6 +173,7 @@
   }
 
   function saveState(state) {
+    if (!state || typeof state !== 'object') return;
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   }
 
@@ -558,7 +559,7 @@
 
     root.querySelectorAll('[data-view]').forEach(btn => {
       btn.onclick = () => {
-        if (typeof options.onViewChange === 'function') options.onViewChange(btn.dataset.view);
+        (options.onSwitchView || options.onViewChange)?.(btn.dataset.view);
       };
     });
 
@@ -618,7 +619,7 @@
   };
 const _listeners = [];
 const _origSave = saveState;
-saveState = function (st) { _origSave(st); _listeners.forEach(fn => { try { fn(st); } catch (_) {} }); };
+saveState = function (st) { if (!st || typeof st !== 'object') return; _origSave(st); _listeners.forEach(fn => { try { fn(st); } catch (_) {} }); };
 API.saveState = saveState;
 API.subscribe = function (fn) { if (typeof fn === 'function') _listeners.push(fn); return () => { const i = _listeners.indexOf(fn); if (i >= 0) _listeners.splice(i, 1); }; };
 API.openSetupModal = function (pid, onDone) {
