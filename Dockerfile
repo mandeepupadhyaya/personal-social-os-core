@@ -10,11 +10,17 @@ COPY apps/server/ ./
 COPY pages-demo/ ./cmd/openpost/public/
 RUN CGO_ENABLED=0 GOOS=linux go build -o /app/server ./cmd/openpost
 
-FROM debian:bookworm-slim
+FROM postgres:17-bookworm
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates tzdata && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 
 COPY --from=builder /app/server /app/server
+
+RUN mkdir -p /data/media && chown -R postgres:postgres /data /app
+
+ENV OPENPOST_MEDIA_PATH=/data/media
+
+USER postgres
 
 EXPOSE 8080
 ENTRYPOINT ["/app/server"]
