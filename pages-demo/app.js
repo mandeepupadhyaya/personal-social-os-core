@@ -600,6 +600,29 @@
     return response.json();
   }
 
+  async function approvePublication(publicationId, reason) {
+    const { workspaceId } = await ensureBackendSession();
+    const state = loadState();
+    const userId = (state.auth && (state.auth.sub || state.auth.email)) || (state.profile && state.profile.email) || 'liftx-workspace-user';
+    const response = await apiFetch('/api/v1/personal-os/posts/' + encodeURIComponent(publicationId) + '/approve', {
+      method: 'POST',
+      body: JSON.stringify({
+        workspace_id: workspaceId,
+        user_id: String(userId),
+        reason: reason || 'Approved by user in LiftX workspace',
+        caller: 'human_web'
+      })
+    });
+    return response.json();
+  }
+
+  async function getPublication(publicationId) {
+    const response = await apiFetch('/publications/' + encodeURIComponent(publicationId), {
+      method: 'GET'
+    });
+    return response.json();
+  }
+
   async function publishPublication(publicationId, expectedRevision, scheduledAtISO) {
     // The API stores scheduled_at on the Publication (sent during create/update); its schedule action only enqueues that saved time.
     const action = typeof scheduledAtISO === 'string' && scheduledAtISO.trim() ? 'schedule' : 'publish-now';
@@ -946,7 +969,7 @@
     logOut,
     renderTopbar,
     ensureBackendSession,
-    syncBackendAccounts, apiFetch, wakeBackend, createPublication, upsertPublicationRenditions, publishPublication, uploadMedia
+    syncBackendAccounts, apiFetch, wakeBackend, createPublication, upsertPublicationRenditions, approvePublication, getPublication, publishPublication, uploadMedia
   };
 
   window.SocialAgent = window.SA = window.App = API;

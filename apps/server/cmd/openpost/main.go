@@ -620,7 +620,7 @@ func main() {
 	tokenManager.SetNotifications(notificationService)
 	accountPreflightService := accountpreflightservice.NewService(db, tokenManager, notificationService)
 	publishSvc.SetNotificationService(notificationService)
-	personalOSSandboxMode := !strings.EqualFold(strings.TrimSpace(os.Getenv("PERSONAL_OS_SANDBOX_MODE")), "false")
+	personalOSSandboxMode := strings.EqualFold(strings.TrimSpace(os.Getenv("PERSONAL_OS_SANDBOX_MODE")), "true")
 	personalOSCoordinator := personalos.NewPipelineCoordinator(personalos.PipelineConfig{
 		SandboxMode: personalOSSandboxMode,
 	}, nil, personalos.NewNotifierFromEnv(personalOSSandboxMode))

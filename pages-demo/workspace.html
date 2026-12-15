@@ -17,11 +17,11 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=20261216d">
+  <link rel="stylesheet" href="styles.css?v=20261216e">
 </head>
 <body>
   <div id="workspace-app"></div>
-  <script src="app.js?v=20261216d"></script>
+  <script src="app.js?v=20261216e"></script>
   <script>
     (function () {
       const A = window.App;
@@ -366,7 +366,8 @@
                       <div style="font-weight:600;font-size:12.5px;">${p ? p.name : d.platformId} — ${d.status}</div>
                       <div class="small muted">${esc(d.error || d.caption || '')}</div>
                     </div>
-                    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                      ${d.externalUrl ? `<a class="btn btn-sm" href="${esc(d.externalUrl)}" target="_blank" rel="noopener noreferrer">View Live Post ↗</a>` : ''}
                       ${d.status === 'failed' ? `
                         <button type="button" class="btn btn-sm" data-check-status="${item.id}:${d.platformId}">${d.checkedStatus ? '✓ Status Checked' : 'Check status first'}</button>
                         <button type="button" class="btn btn-sm btn-primary" data-safe-retry="${item.id}:${d.platformId}" ${d.checkedStatus ? '' : 'disabled'}>Safe Retry</button>
@@ -377,6 +378,7 @@
                 `;
               }).join('')}
               <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                ${!String(item.id).startsWith('q-') ? `<button type="button" class="btn btn-sm" data-refresh-pub="${item.id}">Refresh Live Status</button>` : ''}
                 <button type="button" class="btn btn-sm" data-sim-fail="${item.id}">Simulate Partial Failure</button>
                 ${unserved.length ? `<button type="button" class="btn btn-sm" data-crosspost="${item.id}">Cross-post to remaining (${unserved.length})</button>` : ''}
                 <button type="button" class="btn btn-sm" data-skip-slot="${item.id}">Skip next slot</button>
@@ -757,6 +759,37 @@
           const schedBtn = document.getElementById('approve-schedule-btn');
           const postNowBtn = document.getElementById('post-now-btn');
 
+          function mapRenditionToDest(r, fallbackPid) {
+            const pMap = { linkedin: 'li', x: 'x', instagram: 'ig', threads: 'th', facebook: 'fb' };
+            const pid = pMap[(r.platform || '').toLowerCase()] || fallbackPid || r.platform;
+            return {
+              platformId: pid,
+              status: r.status || 'queued',
+              caption: r.body || '',
+              externalUrl: r.external_url || '',
+              error: r.error_message || '',
+              checkedStatus: false
+            };
+          }
+
+          async function pollPublicationOutcome(publicationId, maxWaitMs) {
+            const deadline = Date.now() + (maxWaitMs || 18000);
+            let latest = null;
+            while (Date.now() < deadline) {
+              await new Promise(resolve => setTimeout(resolve, 1500));
+              try {
+                latest = await A.getPublication(publicationId);
+                const rends = Array.isArray(latest && latest.renditions) ? latest.renditions : [];
+                if (rends.length && rends.every(r => r.status === 'published' || r.status === 'failed')) {
+                  return latest;
+                }
+              } catch (e) {
+                // keep polling until deadline
+              }
+            }
+            return latest;
+          }
+
           async function executePublish(mode) {
             const isSchedule = mode === 'schedule';
             const lim = A.computeEffectiveImageLimit(draft.targetPlatforms);
@@ -772,6 +805,28 @@
               return;
             }
             const st = A.getState();
+            if (draft.dryRun) {
+              st.queue.unshift({
+                id: 'q-' + Date.now(),
+                sourcePostId: 'dry-' + Math.floor(1000 + Math.random() * 9000),
+                headline: draft.headline || 'Untitled Post',
+                category: draft.category,
+                scheduledFor: (isSchedule && draft.scheduledFor) ? new Date(draft.scheduledFor).toISOString() : new Date().toISOString(),
+                dryRun: true,
+                photosCount: draft.photos.length,
+                destinations: targets.map(pid => ({
+                  platformId: pid,
+                  status: 'scheduled',
+                  caption: getCaption(pid),
+                  checkedStatus: false
+                }))
+              });
+              A.saveState(st);
+              A.toast('Dry-Run simulated locally (nothing posted live).');
+              space = 'schedule';
+              render();
+              return;
+            }
             const connectedTargets = targets.filter(pid => st.accounts[pid] && st.accounts[pid].backendAccountId);
             const accounts = connectedTargets.map(pid => st.accounts[pid].backendAccountId);
             if (!accounts.length) { A.toast('Connect and verify an account before publishing', true); return; }
@@ -795,7 +850,7 @@
                 title: draft.headline || 'LiftX publication',
                 media
               }));
-              A.toast(isSchedule ? 'Scheduling post…' : `Posting now to ${connectedTargets.length} platform(s)…`);
+              A.toast(isSchedule ? 'Scheduling post…' : `Sending to ${connectedTargets.length} platform(s)…`);
               const publication = await A.createPublication({
                 workspace_id: st.backend && st.backend.workspaceId,
                 title: draft.headline || 'LiftX publication',
@@ -809,7 +864,21 @@
               const publicationId = publication.id || (publication.publication && publication.publication.id);
               const revision = publication.revision || (publication.publication && publication.publication.revision) || 1;
               if (!publicationId) throw new Error('Backend did not return a publication ID');
+              await A.approvePublication(publicationId, isSchedule ? 'Approved for scheduled publish in LiftX' : 'Approved for immediate publish in LiftX');
               await A.publishPublication(publicationId, revision, schedISO);
+              let destinations = connectedTargets.map(pid => ({
+                platformId: pid,
+                status: isSchedule ? 'scheduled' : 'publishing',
+                caption: getCaption(pid),
+                checkedStatus: false
+              }));
+              if (!isSchedule) {
+                A.toast('Publishing in background — waiting for platform confirmation…');
+                const finalPub = await pollPublicationOutcome(publicationId, 18000);
+                if (finalPub && Array.isArray(finalPub.renditions) && finalPub.renditions.length) {
+                  destinations = finalPub.renditions.map((r, idx) => mapRenditionToDest(r, connectedTargets[idx]));
+                }
+              }
               st.queue.unshift({
                 id: publicationId,
                 sourcePostId: publicationId,
@@ -818,17 +887,33 @@
                 scheduledFor: schedISO || new Date().toISOString(),
                 dryRun: false,
                 photosCount: draft.photos.length,
-                destinations: connectedTargets.map(pid => ({
-                  platformId: pid,
-                  status: isSchedule ? 'scheduled' : 'published',
-                  caption: getCaption(pid),
-                  checkedStatus: false
-                }))
+                destinations
               });
               A.saveState(st);
-              A.addAudit(isSchedule ? 'Scheduled publication' : 'Published publication', `${connectedTargets.length} destination(s)`);
-              A.addNotification(isSchedule ? 'Publication scheduled' : 'Publication published', `"${draft.headline}" sent to ${connectedTargets.length} platform(s).`);
-              A.toast(isSchedule ? 'Scheduled successfully' : `Posted live to ${connectedTargets.length} platform(s)!`);
+              if (isSchedule) {
+                A.addAudit('Scheduled publication', `${connectedTargets.length} destination(s)`);
+                A.addNotification('Publication scheduled', `"${draft.headline}" scheduled for ${connectedTargets.length} platform(s).`);
+                A.toast('Scheduled successfully');
+              } else {
+                const pubCount = destinations.filter(d => d.status === 'published').length;
+                const failDests = destinations.filter(d => d.status === 'failed');
+                if (failDests.length) {
+                  const errSummary = failDests.map(d => `${d.platformId.toUpperCase()}: ${d.error || 'failed'}`).join(' | ');
+                  A.addAudit('Publish failed', errSummary);
+                  A.addNotification('Publish issue', errSummary);
+                  A.toast(`Published ${pubCount}/${destinations.length}. Failed — ${errSummary}`, true);
+                  expandedQueueId = publicationId;
+                } else if (pubCount === destinations.length) {
+                  A.addAudit('Published live', `${pubCount} destination(s)`);
+                  A.addNotification('Published live', `"${draft.headline}" confirmed live on ${pubCount} platform(s).`);
+                  A.toast(`Confirmed live on ${pubCount} platform(s)!`);
+                  expandedQueueId = publicationId;
+                } else {
+                  A.addAudit('Queued for publishing', `${destinations.length} destination(s)`);
+                  A.toast('Queued on server — click Refresh Live Status in Schedule in a few seconds.');
+                  expandedQueueId = publicationId;
+                }
+              }
               space = 'schedule';
               render();
             } catch (err) {
@@ -842,7 +927,7 @@
           if (schedBtn) schedBtn.onclick = () => executePublish('schedule');
           if (postNowBtn) postNowBtn.onclick = () => executePublish('now');
 
-          ['compose-headline', 'compose-body', 'preview-caption-input'].forEach(id => {
+          ['w-headline', 'w-body', 'preview-caption-input'].forEach(id => {
             const el = document.getElementById(id);
             if (el) {
               el.addEventListener('keydown', (e) => {
@@ -903,6 +988,33 @@
             btn.onclick = () => {
               expandedQueueId = expandedQueueId === btn.dataset.toggleQ ? null : btn.dataset.toggleQ;
               render();
+            };
+          });
+          document.querySelectorAll('[data-refresh-pub]').forEach(btn => {
+            btn.onclick = async () => {
+              const pubId = btn.dataset.refreshPub;
+              try {
+                A.toast('Checking live status from server…');
+                const pub = await A.getPublication(pubId);
+                const st = A.getState();
+                const item = st.queue.find(q => q.id === pubId);
+                const pMap = { linkedin: 'li', x: 'x', instagram: 'ig', threads: 'th', facebook: 'fb' };
+                if (item && pub && Array.isArray(pub.renditions)) {
+                  item.destinations = pub.renditions.map(r => ({
+                    platformId: pMap[(r.platform || '').toLowerCase()] || r.platform,
+                    status: r.status || 'queued',
+                    caption: r.body || '',
+                    externalUrl: r.external_url || '',
+                    error: r.error_message || '',
+                    checkedStatus: false
+                  }));
+                  A.saveState(st);
+                  A.toast('Live status updated');
+                  render();
+                }
+              } catch (err) {
+                A.toast(err.message || 'Failed to refresh status', true);
+              }
             };
           });
           document.querySelectorAll('[data-sim-fail]').forEach(btn => {
