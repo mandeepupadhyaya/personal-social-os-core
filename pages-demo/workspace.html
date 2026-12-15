@@ -16,11 +16,11 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=20261215a">
+  <link rel="stylesheet" href="styles.css?v=20261215b">
 </head>
 <body>
   <div id="workspace-app"></div>
-  <script src="app.js?v=20261215a"></script>
+  <script src="app.js?v=20261215b"></script>
   <script>
     (function () {
       const A = window.App;
@@ -549,10 +549,28 @@
           btn.onclick = () => { space = btn.dataset.nav; sidebarOpen = false; popoverOpen = false; render(); };
         });
         document.querySelectorAll('[data-conn-platform]').forEach(btn => {
-          btn.onclick = () => {
+          btn.onclick = async event => {
+            event.stopPropagation();
             const pid = btn.dataset.connPlatform;
             if (A.getState().accounts[pid]?.connected) A.openManageModal(pid, render);
-            else A.openSetupModal(pid, render);
+            else {
+              if (btn.dataset.busy === 'true') return;
+              btn.dataset.busy = 'true';
+              btn.setAttribute('aria-busy', 'true');
+              const label = btn.querySelector('.connected-action');
+              if (label) label.textContent = 'Opening…';
+              const platform = A.PLATFORMS.find(item => item.id === pid);
+              A.toast('Starting ' + (platform ? platform.name : 'platform') + ' authorization…');
+              try {
+                await A.openSetupModal(pid, render);
+              } finally {
+                if (document.body.contains(btn)) {
+                  delete btn.dataset.busy;
+                  btn.removeAttribute('aria-busy');
+                  render();
+                }
+              }
+            }
           };
         });
         const addPlatBtn = document.getElementById('add-platform-btn');
