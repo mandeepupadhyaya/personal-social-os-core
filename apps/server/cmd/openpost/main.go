@@ -627,7 +627,9 @@ func main() {
 	personalOSCoordinator.Repo = personalos.NewRepository(db.DB)
 	personalOSCoordinator.AI = ai.NewProviderFromEnv(ai.DefaultGeminiModel, true)
 	personalOSGateway := personalos.NewAgentPublishGateway(nil)
-	publishSvc.SetPersonalOSCoordinator(personalOSCoordinator)
+	if personalOSSandboxMode || strings.EqualFold(strings.TrimSpace(os.Getenv("PERSONAL_OS_ENFORCE_APPROVAL")), "true") {
+		publishSvc.SetPersonalOSCoordinator(personalOSCoordinator)
+	}
 	publishSvc.SetRepostScheduler(repostService)
 	engagementService := engagementservice.NewService(db, tokenManager, notificationService)
 	engagementService.SetXDailyReadBudget(cfg.XEngagementDailyReadBudget)
