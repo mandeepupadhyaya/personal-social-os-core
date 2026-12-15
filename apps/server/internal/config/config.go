@@ -1322,6 +1322,9 @@ func oauthRedirectFromFrontend(primary, alias, frontend, path string) string {
 // because they are generated on first start.
 func (c *Config) ValidateConfiguredSecrets() error {
 	if c.Edition == EditionCloud {
+		if strings.TrimSpace(c.JWTSecret) == "" && WeakSecretReason(c.EncryptionKey) == "" {
+			return validateSecrets(deriveJWTSecret(c.EncryptionKey), c.EncryptionKey, false)
+		}
 		return validateBootstrapSecrets(c.JWTSecret, c.EncryptionKey)
 	}
 	return validateSecrets(c.JWTSecret, c.EncryptionKey, true)

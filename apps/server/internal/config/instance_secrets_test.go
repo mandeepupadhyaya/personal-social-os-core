@@ -46,6 +46,38 @@ func TestGeneratedSecretsPersistAcrossRestarts(t *testing.T) {
 	require.Equal(t, first.EncryptionKey, second.EncryptionKey)
 }
 
+func TestCloudJWTSecretDerivesStablyFromEncryptionKey(t *testing.T) {
+	t.Setenv("OPENPOST_EDITION", EditionCloud)
+	t.Setenv("OPENPOST_JWT_SECRET", "")
+	t.Setenv("OPENPOST_ENCRYPTION_KEY", "stable-encryption-key-with-at-least-32-chars")
+
+	first := Load()
+	require.NoError(t, first.ValidateConfiguredSecrets())
+	firstResolution, err := first.ResolveInstanceSecrets(t.TempDir(), nil)
+	require.NoError(t, err)
+	require.Equal(t, SecretGenerated, firstResolution.JWTSecret)
+	require.Len(t, first.JWTSecret, 64)
+	require.NotEqual(t, first.EncryptionKey, first.JWTSecret)
+
+	second := Load()
+	secondResolution, err := second.ResolveInstanceSecrets(t.TempDir(), nil)
+	require.NoError(t, err)
+	require.Equal(t, SecretGenerated, secondResolution.JWTSecret)
+	require.Equal(t, first.JWTSecret, second.JWTSecret)
+}
+
+func TestCloudExplicitJWTSecretTakesPrecedence(t *testing.T) {
+	t.Setenv("OPENPOST_EDITION", EditionCloud)
+	t.Setenv("OPENPOST_JWT_SECRET", "explicit-jwt-secret-with-at-least-32-characters")
+	t.Setenv("OPENPOST_ENCRYPTION_KEY", "stable-encryption-key-with-at-least-32-chars")
+
+	cfg := Load()
+	resolution, err := cfg.ResolveInstanceSecrets(t.TempDir(), nil)
+	require.NoError(t, err)
+	require.Equal(t, SecretFromEnvironment, resolution.JWTSecret)
+	require.Equal(t, "explicit-jwt-secret-with-at-least-32-characters", cfg.JWTSecret)
+}
+
 func TestEnvironmentSecretsWinWithoutRewritingTheGeneratedFile(t *testing.T) {
 	dataDir := t.TempDir()
 	_, err := Load().ResolveInstanceSecrets(dataDir, nil)
