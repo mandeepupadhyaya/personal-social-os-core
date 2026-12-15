@@ -158,7 +158,9 @@ func (x *XAdapter) exchangeToken(values url.Values) (*TokenResult, error) {
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	if x.consumerSecret != "" {
-		req.SetBasicAuth(x.consumerKey, x.consumerSecret)
+		// RFC 6749 §2.3.1 requires each credential to be form-encoded
+		// before it is used as the username/password in HTTP Basic auth.
+		req.SetBasicAuth(url.QueryEscape(x.consumerKey), url.QueryEscape(x.consumerSecret))
 	}
 	client := httpClient
 	resp, err := client.Do(req)

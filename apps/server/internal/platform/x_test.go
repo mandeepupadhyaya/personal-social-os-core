@@ -28,7 +28,7 @@ func TestXOAuth2PKCEAndBearerRequests(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "access-v2", "refresh_token": "refresh-v2", "expires_in": 3600, "token_type": "bearer"})
 	}))
 	defer tokenServer.Close()
-	adapter := NewXAdapter("client-id", "client-secret", "https://app.example/api/v1/accounts/x/callback")
+	adapter := NewXAdapter("client:id with space", "client-secret+with space", "https://app.example/api/v1/accounts/x/callback")
 	defer close(adapter.cleanupDone)
 	originalClient := httpClient
 	defer func() { httpClient = originalClient }()
@@ -44,8 +44,8 @@ func TestXOAuth2PKCEAndBearerRequests(t *testing.T) {
 	if got.AccessToken != "access-v2" || got.RefreshToken != "refresh-v2" || tokenForm.Get("code_verifier") != "verifier-1" {
 		t.Fatalf("unexpected exchange result: %#v form=%v", got, tokenForm)
 	}
-	if basicUser != "client-id" || basicPassword != "client-secret" || tokenForm.Has("client_id") {
-		t.Fatalf("confidential client credentials were not sent using raw Basic auth: basic=%q/%q form=%v", basicUser, basicPassword, tokenForm)
+	if basicUser != "client%3Aid+with+space" || basicPassword != "client-secret%2Bwith+space" || tokenForm.Has("client_id") {
+		t.Fatalf("confidential client credentials were not form-encoded for Basic auth: basic=%q/%q form=%v", basicUser, basicPassword, tokenForm)
 	}
 	if tokenForm.Get("redirect_uri") != "https://app.example/api/v1/accounts/x/callback" || tokenForm.Get("grant_type") != "authorization_code" {
 		t.Fatalf("unexpected token form: %v", tokenForm)
