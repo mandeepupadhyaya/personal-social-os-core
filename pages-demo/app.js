@@ -425,6 +425,69 @@
     return { token, workspaceId };
     }
   
+  async function apiFetch(path, options, attempt) {
+    const opts = Object.assign({}, options || {});
+    opts.headers = Object.assign({ 'Content-Type': 'application/json' }, opts.headers || {});
+    const state = loadState();
+    if (state.backend && state.backend.token && !opts.headers.Authorization) {
+      opts.headers.Authorization = 'Bearer ' + state.backend.token;
+    }
+    const tries = attempt || 0;
+    let res;
+    try {
+      res = await fetch(BACKEND_API_BASE + path, opts);
+    } catch (err) {
+      if (tries < 2) {
+        toast('Waking up server… retrying', false);
+        await new Promise(resolve => setTimeout(resolve, 1200 * (tries + 1)));
+        return apiFetch(path, options, tries + 1);
+      }
+      throw err;
+    }
+    if (res.status === 401 && tries === 0) {
+      const fresh = loadState();
+      if (fresh.backend) { delete fresh.backend.token; saveState(fresh); }
+      await ensureBackendSession();
+      return apiFetch(path, options, 1);
+    }
+    if (!res.ok) {
+      const body = await res.clone().json().catch(() => ({}));
+      const error = new Error(body.detail || body.message || ('Request failed (' + res.status + ')'));
+      error.status = res.status;
+      throw error;
+    }
+    return res;
+  }
+
+  async function createPublication(payload) {
+    const { token } = await ensureBackendSession();
+    const response = await apiFetch('/publications', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + token, 'Idempotency-Key': 'liftx-' + Date.now() + '-' + Math.random().toString(36).slice(2) },
+      body: JSON.stringify(payload)
+    });
+    return response.json();
+  }
+
+  async function upsertPublicationRenditions(publicationId, expectedRevision, renditions) {
+    const response = await apiFetch('/publications/' + encodeURIComponent(publicationId) + '/renditions', {
+      method: 'PUT',
+      headers: { 'Idempotency-Key': 'liftx-renditions-' + Date.now() },
+      body: JSON.stringify({ expected_revision: expectedRevision, renditions })
+    });
+    return response.json();
+  }
+
+  async function publishPublication(publicationId, expectedRevision, scheduledAt) {
+    const action = scheduledAt ? 'schedule' : 'publish-now';
+    const response = await apiFetch('/publications/' + encodeURIComponent(publicationId) + '/' + action, {
+      method: 'POST',
+      headers: { 'Idempotency-Key': 'liftx-action-' + Date.now() },
+      body: JSON.stringify({ expected_revision: expectedRevision, execution_intent: 'production' })
+    });
+    return response.json();
+  }
+
   async function syncBackendAccounts() {
     const { token, workspaceId } = await ensureBackendSession();
     const res = await fetch(BACKEND_API_BASE + '/accounts?workspace_id=' + encodeURIComponent(workspaceId), {
@@ -752,7 +815,7 @@
     logOut,
     renderTopbar,
     ensureBackendSession,
-    syncBackendAccounts
+    syncBackendAccounts, apiFetch, createPublication, upsertPublicationRenditions, publishPublication
   };
 
   window.SocialAgent = window.SA = window.App = API;
