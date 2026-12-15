@@ -11,14 +11,11 @@
         if (raw) {
           var s = JSON.parse(raw);
           if (s && s.theme === 'dark') document.documentElement.dataset.theme = 'dark';
-          if (s && s.sessionActive === true) {
-            window.location.replace('workspace.html');
-          }
         }
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=20261214e">
+  <link rel="stylesheet" href="styles.css?v=20261215a">
 </head>
 <body>
   <div id="topbar-root"></div>
@@ -40,7 +37,7 @@
     </div>
   </main>
 
-  <script src="app.js?v=20261214e"></script>
+  <script src="app.js?v=20261215a"></script>
   <script>
     (function () {
       var SA = window.SocialAgent;
@@ -48,10 +45,6 @@
       function render() {
         try {
           var state = SA.getState();
-        if (state.sessionActive === true) {
-          window.location.replace('workspace.html');
-          return;
-        }
         SA.renderTopbar('topbar-root', { showStatus: false });
 
         var grid = document.getElementById('platform-grid');
@@ -110,6 +103,18 @@
 
       SA.subscribe(render);
       render();
+      var callbackUrl = new URL(window.location.href);
+      var returnedFromOAuth = callbackUrl.searchParams.get('connected') === '1';
+      if (returnedFromOAuth) {
+        callbackUrl.searchParams.delete('connected');
+        window.history.replaceState({}, document.title, callbackUrl.pathname + callbackUrl.search + callbackUrl.hash);
+      }
+      SA.syncBackendAccounts().then(function () {
+        render();
+      }).catch(function (err) {
+        render();
+        SA.toast('Could not refresh connected accounts: ' + (err && err.message ? err.message : 'request failed'), true);
+      });
     })();
   </script>
 </body>
