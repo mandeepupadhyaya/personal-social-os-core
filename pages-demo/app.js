@@ -513,7 +513,9 @@
       }
       throw new Error('Server is still waking up — please try again in a few seconds.');
     }
-    if ((res.status === 502 || res.status === 503 || res.status === 504) && tries < maxColdStartTries) {
+    const ct = (res.headers.get('content-type') || '').toLowerCase();
+    const isJsonError = ct.includes('json');
+    if ((res.status === 502 || res.status === 503 || res.status === 504) && !isJsonError && tries < maxColdStartTries) {
       toast(`Waking up server… retrying (${tries + 1}/${maxColdStartTries})`, false);
       await new Promise(resolve => setTimeout(resolve, Math.min(6000, 2500 + tries * 1000)));
       return apiFetch(path, options, tries + 1);
