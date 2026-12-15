@@ -15,3 +15,11 @@ func TestOAuthDiagnosticNamesTheFailingExchangeStep(t *testing.T) {
 	require.Equal(t, "HTTP 400; code=1; trace=AoLviBHM8szOIIhx; step=long_lived_token_exchange", oauthProviderDiagnostic(err))
 	require.Equal(t, "HTTP 400; code=1; trace=AoLviBHM8szOIIhx", oauthProviderDiagnostic(rejected))
 }
+
+func TestOAuthDiagnosticIncludesSanitizedProviderOAuthError(t *testing.T) {
+	err := &platform.HTTPError{
+		StatusCode: 400, ProviderError: "invalid_grant",
+		ProviderErrorDescription: "authorization code expired",
+	}
+	require.Equal(t, "HTTP 400; provider_error=invalid_grant; provider_error_description=authorization code expired", oauthProviderDiagnostic(err))
+}

@@ -18,11 +18,13 @@ const metaUnavailableTargetCode = "meta:nonexistent:100:33"
 // HTTPError preserves bounded provider diagnostics without retaining response
 // bodies, post text, tokens, or request URLs.
 type HTTPError struct {
-	StatusCode int
-	Code       string
-	Subcode    string
-	TraceID    string
-	RetryAfter time.Duration
+	StatusCode               int
+	Code                     string
+	Subcode                  string
+	TraceID                  string
+	ProviderError            string
+	ProviderErrorDescription string
+	RetryAfter               time.Duration
 
 	// providerStatus is the status before a Meta mapping replaced StatusCode
 	// with a recovery status. It is zero while no mapping replaced it, and
@@ -55,17 +57,62 @@ func (e *HTTPError) Error() string {
 
 func NewHTTPError(statusCode int, headers http.Header, responseBody []byte) error {
 	code, subcode, traceID := providerErrorMetadata(responseBody)
+	providerError, providerErrorDescription := providerErrorDetails(responseBody)
 	retryAfter := parseRetryAfter(headers.Get("Retry-After"), time.Now().UTC())
 	if metaDelay := parseMetaUsageRetryAfter(headers); metaDelay > retryAfter {
 		retryAfter = metaDelay
 	}
 	return &HTTPError{
-		StatusCode: statusCode,
-		Code:       code,
-		Subcode:    subcode,
-		TraceID:    traceID,
-		RetryAfter: retryAfter,
+		StatusCode:               statusCode,
+		Code:                     code,
+		Subcode:                  subcode,
+		TraceID:                  traceID,
+		ProviderError:            providerError,
+		ProviderErrorDescription: providerErrorDescription,
+		RetryAfter:               retryAfter,
 	}
+}
+
+func providerErrorDetails(body []byte) (string, string) {
+	if len(body) == 0 || len(body) > 256*1024 {
+		return "", ""
+	}
+	var payload map[string]any
+	if json.Unmarshal(body, &payload) != nil {
+		return "", ""
+	}
+	if nested, ok := payload["error"].(map[string]any); ok {
+		payload = nested
+	}
+	errorName := providerErrorText(payload["error"])
+	if errorName == "" {
+		errorName = providerErrorText(payload["type"])
+	}
+	if !safeProviderCode.MatchString(errorName) {
+		errorName = ""
+	}
+	description := providerErrorText(payload["error_description"])
+	return errorName, description
+}
+
+func providerErrorText(value any) string {
+	text, ok := value.(string)
+	if !ok {
+		return ""
+	}
+	text = strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f {
+			return ' '
+		}
+		return r
+	}, text)
+	text = regexp.MustCompile(`(?i)(access_token|refresh_token|client_secret|code_verifier|authorization_code|token)\s*[:=]\s*[^\s&,;]+`).ReplaceAllString(text, "$1=[REDACTED]")
+	text = regexp.MustCompile(`(?i)bearer\s+[A-Za-z0-9._~+/-]+=*`).ReplaceAllString(text, "Bearer [REDACTED]")
+	text = strings.Join(strings.Fields(text), " ")
+	if len(text) > 240 {
+		text = text[:240]
+	}
+	return text
 }
 
 func providerErrorMetadata(body []byte) (string, string, string) {

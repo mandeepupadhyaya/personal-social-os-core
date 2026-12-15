@@ -129,7 +129,10 @@ func (x *XAdapter) ExchangeCode(_ context.Context, _ string, extra map[string]st
 	if code == "" || verifier == "" {
 		return nil, fmt.Errorf("missing X authorization code or PKCE verifier")
 	}
-	values := url.Values{"grant_type": {"authorization_code"}, "code": {code}, "redirect_uri": {x.redirectURI}, "code_verifier": {verifier}, "client_id": {x.consumerKey}}
+	values := url.Values{"grant_type": {"authorization_code"}, "code": {code}, "redirect_uri": {x.redirectURI}, "code_verifier": {verifier}}
+	if x.consumerSecret == "" {
+		values.Set("client_id", x.consumerKey)
+	}
 	return x.exchangeToken(values)
 }
 
@@ -141,7 +144,11 @@ func (x *XAdapter) RefreshToken(ctx context.Context, input RefreshTokenInput) (*
 	if input.RefreshToken == "" {
 		return nil, fmt.Errorf("X refresh token is required")
 	}
-	return x.exchangeToken(url.Values{"grant_type": {"refresh_token"}, "refresh_token": {input.RefreshToken}, "client_id": {x.consumerKey}})
+	values := url.Values{"grant_type": {"refresh_token"}, "refresh_token": {input.RefreshToken}}
+	if x.consumerSecret == "" {
+		values.Set("client_id", x.consumerKey)
+	}
+	return x.exchangeToken(values)
 }
 
 func (x *XAdapter) exchangeToken(values url.Values) (*TokenResult, error) {
@@ -151,7 +158,7 @@ func (x *XAdapter) exchangeToken(values url.Values) (*TokenResult, error) {
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	if x.consumerSecret != "" {
-		req.SetBasicAuth(url.QueryEscape(x.consumerKey), url.QueryEscape(x.consumerSecret))
+		req.SetBasicAuth(x.consumerKey, x.consumerSecret)
 	}
 	client := httpClient
 	resp, err := client.Do(req)
@@ -164,7 +171,20 @@ func (x *XAdapter) exchangeToken(values url.Values) (*TokenResult, error) {
 		return nil, err
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, NewHTTPError(resp.StatusCode, resp.Header, body)
+		err := NewHTTPError(resp.StatusCode, resp.Header, body)
+		var providerErr *HTTPError
+		if errors.As(err, &providerErr) {
+			for _, credential := range []string{x.consumerKey, x.consumerSecret, values.Get("code"), values.Get("code_verifier"), values.Get("refresh_token")} {
+				if credential == "" {
+					continue
+				}
+				providerErr.ProviderError = strings.ReplaceAll(providerErr.ProviderError, credential, "[REDACTED]")
+				providerErr.ProviderError = strings.ReplaceAll(providerErr.ProviderError, url.QueryEscape(credential), "[REDACTED]")
+				providerErr.ProviderErrorDescription = strings.ReplaceAll(providerErr.ProviderErrorDescription, credential, "[REDACTED]")
+				providerErr.ProviderErrorDescription = strings.ReplaceAll(providerErr.ProviderErrorDescription, url.QueryEscape(credential), "[REDACTED]")
+			}
+		}
+		return nil, err
 	}
 	var token struct {
 		Access  string `json:"access_token"`

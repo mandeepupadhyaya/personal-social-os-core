@@ -22,6 +22,7 @@ type selectionTestAdapter struct {
 	listCalls     int
 	selectCalls   int
 	listErr       error
+	singleOption  bool
 	onSelect      func()
 }
 
@@ -71,10 +72,14 @@ func (a *selectionTestAdapter) ListAccountSelections(_ context.Context, token *p
 	if token.AccessToken != "user-access-token" {
 		return nil, nil
 	}
-	return []platform.AccountSelectionOption{
+	options := []platform.AccountSelectionOption{
 		{ID: "page-1", DisplayName: "Main Page", Username: "main-page", Kind: "page"},
 		{ID: "page-2", DisplayName: "OpenPost Image Editor Page", Username: "studio", AvatarURL: "https://cdn.example/image-editor.png", Kind: "page"},
-	}, nil
+	}
+	if a.singleOption {
+		return options[1:], nil
+	}
+	return options, nil
 }
 
 func (a *selectionTestAdapter) SelectAccount(_ context.Context, token *platform.TokenResult, selectionID string) (*platform.SelectedAccount, error) {
@@ -138,6 +143,22 @@ func TestPendingAccountSelectionPreservesRefreshTokenExpiry(t *testing.T) {
 	require.InDelta(t, 7200, restored.RefreshExpiresIn, 2)
 	require.Equal(t, "w_member_social", restored.Extra["scope"])
 	require.NotContains(t, restored.Extra, pendingSelectionRefreshExpiresAtKey)
+}
+
+func TestOAuthCallbackAutoSavesSingleSelection(t *testing.T) {
+	adapter := &selectionTestAdapter{singleOption: true}
+	e, state, db := newOAuthCallbackRedirectTestServer(t, "linkedin", adapter)
+	rec := oauthSelectionRequest(t, e, "GET", "/api/v1/accounts/linkedin/callback?code=provider-code&state="+url.QueryEscape(state), nil, false)
+	result := rec.Result()
+	t.Cleanup(func() { _ = result.Body.Close() })
+	require.Equal(t, 307, rec.Code)
+	require.NotContains(t, result.Header.Get("Location"), "/accounts/callback")
+	require.Contains(t, result.Header.Get("Location"), "account_ids=")
+	require.Equal(t, 1, adapter.selectCalls)
+	var accounts []models.SocialAccount
+	require.NoError(t, db.NewSelect().Model(&accounts).Where("workspace_id = ? AND platform = ?", "ws-1", "linkedin").Scan(t.Context()))
+	require.Len(t, accounts, 1)
+	require.Equal(t, "page-2", accounts[0].AccountID)
 }
 
 func oauthSelectionRequest(t *testing.T, e *echo.Echo, method, path string, body any, authenticated bool) *httptest.ResponseRecorder {

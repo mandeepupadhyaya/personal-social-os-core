@@ -16,11 +16,11 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=20261215b">
+  <link rel="stylesheet" href="styles.css?v=20261215c">
 </head>
 <body>
   <div id="workspace-app"></div>
-  <script src="app.js?v=20261215b"></script>
+  <script src="app.js?v=20261215c"></script>
   <script>
     (function () {
       const A = window.App;
@@ -674,7 +674,7 @@
             const idx = draft.photos.length + 1;
             draft.photos.push({
               id: 'ph-' + Date.now(),
-              name: `original-${idx}.svg`,
+              name: `original-${idx}.png`,
               url: A.makeSampleImageDataUrl(`Original #${idx}`, colors[idx % colors.length])
             });
             render();
@@ -795,7 +795,7 @@
               const publicationId = publication.id || (publication.publication && publication.publication.id);
               const revision = publication.revision || (publication.publication && publication.publication.revision) || 1;
               if (!publicationId) throw new Error('Backend did not return a publication ID');
-              await A.publishPublication(publicationId, revision, Boolean(schedISO));
+              await A.publishPublication(publicationId, revision, schedISO);
               st.queue.unshift({
                 id: publicationId,
                 sourcePostId: publicationId,
