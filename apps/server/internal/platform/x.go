@@ -16,7 +16,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/dghubble/oauth1"
 	"github.com/openpost/backend/internal/providerlimits"
 )
 
@@ -27,16 +26,16 @@ type XAdapter struct {
 	redirectURI           string
 	apiBaseURL            string
 	uploadBaseURL         string
-	requestStore          XRequestStore
 	messagingQuota        XMessagingQuotaGate
 	messagingQuotaPending sync.Map
-	requestMeta           sync.Map
 	cleanupDone           chan struct{}
 }
 
+var xTokenEndpoint = "https://api.x.com/2/oauth2/token"
+
 const (
-	xDefaultAPIBaseURL               = "https://api.twitter.com"
-	xDefaultUploadBaseURL            = "https://upload.twitter.com"
+	xDefaultAPIBaseURL               = "https://api.x.com"
+	xDefaultUploadBaseURL            = "https://api.x.com"
 	XCapabilityStateSubscriptionType = "x_subscription_type"
 	XSubscriptionTypeUnknown         = "Unknown"
 	XSubscriptionTypeNone            = "None"
@@ -63,19 +62,6 @@ const (
 	xUserLookupMaxUsernames = 100
 )
 
-type XRequestStore interface {
-	Save(requestToken, requestSecret, workspaceID, userID, executionIntent string, createdAt time.Time) error
-	Consume(requestToken string, maxAge time.Duration) (XRequestMeta, bool, error)
-}
-
-type XRequestMeta struct {
-	Secret          string
-	WorkspaceID     string
-	UserID          string
-	ExecutionIntent string
-	CreatedAt       time.Time
-}
-
 func NewXAdapter(clientID, clientSecret, redirectURI string) *XAdapter {
 	x := &XAdapter{
 		consumerKey:    clientID,
@@ -92,13 +78,9 @@ func NewXAdapter(clientID, clientSecret, redirectURI string) *XAdapter {
 func (x *XAdapter) AuthorizationGrantDescriptor() AuthorizationGrantDescriptor {
 	return AuthorizationGrantDescriptor{
 		ProjectID:     x.consumerKey,
-		ExecutionMode: "oauth1",
-		Evidence:      map[string]string{"protocol": "oauth1", "exchange": "request_token_verifier"},
+		ExecutionMode: "oauth2",
+		Evidence:      map[string]string{"protocol": "oauth2", "proof_key": "pkce"},
 	}
-}
-
-func (x *XAdapter) SetRequestStore(store XRequestStore) {
-	x.requestStore = store
 }
 
 func (x *XAdapter) cleanupLoop() {
@@ -109,24 +91,9 @@ func (x *XAdapter) cleanupLoop() {
 		case <-x.cleanupDone:
 			return
 		case <-ticker.C:
-			x.purgeOldEntries()
+			continue
 		}
 	}
-}
-
-func (x *XAdapter) purgeOldEntries() {
-	now := time.Now()
-
-	x.requestMeta.Range(func(key, value any) bool {
-		meta, ok := value.(XRequestMeta)
-		if !ok {
-			return true
-		}
-		if now.Sub(meta.CreatedAt) > XOAuthRequestLifetime {
-			x.requestMeta.Delete(key)
-		}
-		return true
-	})
 }
 
 func (x *XAdapter) GenerateAuthURL(state string) (string, map[string]string) {
@@ -142,143 +109,77 @@ func (x *XAdapter) GenerateAuthURLWithError(userID, workspaceID string) (string,
 }
 
 func (x *XAdapter) GenerateAuthURLWithIntent(userID, workspaceID, executionIntent string) (string, error) {
-	callback := x.redirectURI
-
-	config := oauth1.Config{
-		ConsumerKey:    x.consumerKey,
-		ConsumerSecret: x.consumerSecret,
-		CallbackURL:    callback,
-		Endpoint: oauth1.Endpoint{
-			RequestTokenURL: "https://api.twitter.com/oauth/request_token",
-			AuthorizeURL:    "https://api.twitter.com/oauth/authorize",
-			AccessTokenURL:  "https://api.twitter.com/oauth/access_token",
-		},
-	}
-
-	requestToken, requestSecret, err := config.RequestToken()
-	if err != nil {
-		return "", fmt.Errorf("x oauth1 request token failed: %w", err)
-	}
-	meta := XRequestMeta{
-		Secret:          requestSecret,
-		WorkspaceID:     workspaceID,
-		UserID:          userID,
-		ExecutionIntent: executionIntent,
-		CreatedAt:       time.Now().UTC(),
-	}
-	if x.requestStore != nil {
-		if saveErr := x.requestStore.Save(requestToken, meta.Secret, meta.WorkspaceID, meta.UserID, meta.ExecutionIntent, meta.CreatedAt); saveErr != nil {
-			return "", fmt.Errorf("x oauth1 request token persist failed: %w", saveErr)
-		}
-	} else {
-		x.requestMeta.Store(requestToken, meta)
-	}
-
-	authURL, err := config.AuthorizationURL(requestToken)
-	if err != nil {
-		return "", fmt.Errorf("x oauth1 authorization url failed: %w", err)
-	}
-
-	return authURL.String(), nil
+	return "", fmt.Errorf("X PKCE authorization requires handler-managed state")
 }
 
-func (x *XAdapter) GetWorkspaceIDForRequestToken(requestToken string) (string, bool) {
-	meta, ok := x.GetRequestMetaForRequestToken(requestToken)
-	return meta.WorkspaceID, ok
-}
-
-func (x *XAdapter) GetRequestMetaForRequestToken(requestToken string) (XRequestMeta, bool) {
-	if x.requestStore != nil {
-		meta, ok, err := x.requestStore.Consume(requestToken, XOAuthRequestLifetime)
-		if err != nil || !ok {
-			return XRequestMeta{}, false
-		}
-		// Re-store for subsequent token exchange call in same request path.
-		x.requestMeta.Store(requestToken, meta)
-		return meta, true
-	}
-
-	metaRaw, ok := x.requestMeta.Load(requestToken)
-	if !ok {
-		return XRequestMeta{}, false
-	}
-	meta := metaRaw.(XRequestMeta)
-	return meta, true
+func (x *XAdapter) GenerateAuthURLWithPKCE(workspaceID, state, challenge string) (string, error) {
+	params := url.Values{}
+	params.Set("response_type", "code")
+	params.Set("client_id", x.consumerKey)
+	params.Set("redirect_uri", x.redirectURI)
+	params.Set("scope", "tweet.read tweet.write users.read media.write offline.access")
+	params.Set("state", state)
+	params.Set("code_challenge", challenge)
+	params.Set("code_challenge_method", "S256")
+	return "https://x.com/i/oauth2/authorize?" + params.Encode(), nil
 }
 
 func (x *XAdapter) ExchangeCode(_ context.Context, _ string, extra map[string]string) (*TokenResult, error) {
-	oauthToken := extra["oauth_token"]
-	oauthVerifier := extra["oauth_verifier"]
-	if oauthToken == "" || oauthVerifier == "" {
-		return nil, fmt.Errorf("missing oauth_token or oauth_verifier for X token exchange")
+	code, verifier := extra["code"], extra["code_verifier"]
+	if code == "" || verifier == "" {
+		return nil, fmt.Errorf("missing X authorization code or PKCE verifier")
 	}
-
-	var (
-		meta XRequestMeta
-		ok   bool
-	)
-
-	if x.requestStore != nil {
-		consumed, found, err := x.requestStore.Consume(oauthToken, XOAuthRequestLifetime)
-		if err != nil {
-			return nil, fmt.Errorf("x oauth1 request token lookup failed: %w", err)
-		}
-		if found {
-			meta = consumed
-			ok = true
-		} else if metaRaw, found := x.requestMeta.Load(oauthToken); found {
-			meta = metaRaw.(XRequestMeta)
-			x.requestMeta.Delete(oauthToken)
-			ok = true
-		}
-	} else {
-		metaRaw, found := x.requestMeta.Load(oauthToken)
-		if !found {
-			return nil, fmt.Errorf("missing request token secret for oauth_token")
-		}
-		meta = metaRaw.(XRequestMeta)
-		x.requestMeta.Delete(oauthToken)
-		ok = true
-	}
-
-	if !ok {
-		return nil, fmt.Errorf("missing request token secret for oauth_token")
-	}
-	requestSecret := meta.Secret
-
-	config := oauth1.Config{
-		ConsumerKey:    x.consumerKey,
-		ConsumerSecret: x.consumerSecret,
-		Endpoint: oauth1.Endpoint{
-			RequestTokenURL: "https://api.twitter.com/oauth/request_token",
-			AuthorizeURL:    "https://api.twitter.com/oauth/authorize",
-			AccessTokenURL:  "https://api.twitter.com/oauth/access_token",
-		},
-	}
-
-	accessToken, accessSecret, err := config.AccessToken(oauthToken, requestSecret, oauthVerifier)
-	if err != nil {
-		return nil, fmt.Errorf("x oauth1 access token exchange failed: %w", err)
-	}
-
-	combined := accessToken + "|" + accessSecret
-	resultExtra := map[string]string{}
-	if meta.WorkspaceID != "" {
-		resultExtra["_workspace_id"] = meta.WorkspaceID
-	}
-	if meta.UserID != "" {
-		resultExtra["_user_id"] = meta.UserID
-	}
-
-	return &TokenResult{
-		AccessToken: combined,
-		TokenType:   "OAuth1",
-		Extra:       resultExtra,
-	}, nil
+	values := url.Values{"grant_type": {"authorization_code"}, "code": {code}, "redirect_uri": {x.redirectURI}, "code_verifier": {verifier}, "client_id": {x.consumerKey}}
+	return x.exchangeToken(values)
 }
 
-func (x *XAdapter) RefreshToken(_ context.Context, _ RefreshTokenInput) (*TokenResult, error) {
-	return nil, fmt.Errorf("x oauth1 tokens do not support refresh")
+func (x *XAdapter) RefreshCapability() RefreshCapability {
+	return RefreshCapability{Supported: true, CredentialSource: RefreshCredentialRefreshToken}
+}
+
+func (x *XAdapter) RefreshToken(ctx context.Context, input RefreshTokenInput) (*TokenResult, error) {
+	if input.RefreshToken == "" {
+		return nil, fmt.Errorf("X refresh token is required")
+	}
+	return x.exchangeToken(url.Values{"grant_type": {"refresh_token"}, "refresh_token": {input.RefreshToken}, "client_id": {x.consumerKey}})
+}
+
+func (x *XAdapter) exchangeToken(values url.Values) (*TokenResult, error) {
+	req, err := http.NewRequest(http.MethodPost, xTokenEndpoint, strings.NewReader(values.Encode()))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	if x.consumerSecret != "" {
+		req.SetBasicAuth(url.QueryEscape(x.consumerKey), url.QueryEscape(x.consumerSecret))
+	}
+	client := httpClient
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("X token request failed: %w", err)
+	}
+	defer resp.Body.Close()
+	body, err := readProviderBody(resp)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, NewHTTPError(resp.StatusCode, resp.Header, body)
+	}
+	var token struct {
+		Access  string `json:"access_token"`
+		Refresh string `json:"refresh_token"`
+		Expires int    `json:"expires_in"`
+		Type    string `json:"token_type"`
+		Scope   string `json:"scope"`
+	}
+	if err := json.Unmarshal(body, &token); err != nil {
+		return nil, err
+	}
+	if token.Access == "" {
+		return nil, fmt.Errorf("X token response omitted access_token")
+	}
+	return &TokenResult{AccessToken: token.Access, RefreshToken: token.Refresh, ExpiresIn: token.Expires, TokenType: token.Type, Extra: map[string]string{"scope": token.Scope}}, nil
 }
 
 func (x *XAdapter) GetProfile(ctx context.Context, accessToken string) (*UserProfile, error) {
@@ -500,7 +401,7 @@ func (x *XAdapter) uploadMediaSimpleResult(ctx context.Context, accessToken stri
 		return ResumableMediaUploadState{}, fmt.Errorf("closing multipart writer: %w", closeErr)
 	}
 
-	respBody, err := x.doSignedRequest(ctx, accessToken, "POST", x.uploadURL("/1.1/media/upload.json"), &body, map[string]string{
+	respBody, err := x.doSignedRequest(ctx, accessToken, "POST", x.apiURL("/2/media/upload"), &body, map[string]string{
 		headerContentType: writer.FormDataContentType(),
 	})
 	if err != nil {
@@ -509,10 +410,14 @@ func (x *XAdapter) uploadMediaSimpleResult(ctx context.Context, accessToken stri
 
 	var result struct {
 		MediaIDString    string `json:"media_id_string"`
+		ID               string `json:"id"`
 		ExpiresAfterSecs int64  `json:"expires_after_secs"`
 	}
 	if err := json.Unmarshal(respBody, &result); err != nil {
 		return ResumableMediaUploadState{}, fmt.Errorf("decoding X media response: %w", err)
+	}
+	if result.MediaIDString == "" {
+		result.MediaIDString = result.ID
 	}
 	if result.MediaIDString == "" {
 		return ResumableMediaUploadState{}, fmt.Errorf("missing media_id_string in X response")
@@ -545,9 +450,7 @@ func (x *XAdapter) uploadMediaChunkedResumable(ctx context.Context, accessToken,
 		return "", err
 	}
 	mediaID := state.ProviderMediaID
-	finalizeValues := url.Values{}
-	finalizeValues.Set("command", "FINALIZE")
-	finalizeValues.Set("media_id", mediaID)
+	finalizeBody, _ := json.Marshal(map[string]string{"media_id": mediaID})
 
 	state.OpaqueState = "finalizing"
 	state.Status = MediaUploadUploaded
@@ -555,9 +458,7 @@ func (x *XAdapter) uploadMediaChunkedResumable(ctx context.Context, accessToken,
 	if err := checkpoint(state); err != nil {
 		return "", err
 	}
-	respBody, err := x.doSignedRequest(ctx, accessToken, "POST", x.uploadURL("/1.1/media/upload.json"), strings.NewReader(finalizeValues.Encode()), map[string]string{
-		headerContentType: contentTypeForm,
-	})
+	respBody, err := x.doSignedRequest(ctx, accessToken, "POST", x.apiURL("/2/media/upload/finalize"), bytes.NewReader(finalizeBody), map[string]string{headerContentType: contentTypeJSON})
 	if err != nil {
 		return "", fmt.Errorf("x FINALIZE: %w", err)
 	}
@@ -699,7 +600,7 @@ func (x *XAdapter) publish(ctx context.Context, accessToken string, req *Publish
 			if err != nil {
 				return "", fmt.Errorf("marshaling X media metadata: %w", err)
 			}
-			_, err = x.doSignedRequest(ctx, accessToken, "POST", x.uploadURL("/1.1/media/metadata/create.json"), bytes.NewReader(metaBody), map[string]string{
+			_, err = x.doSignedRequest(ctx, accessToken, "POST", x.apiURL("/2/media/metadata"), bytes.NewReader(metaBody), map[string]string{
 				headerContentType: contentTypeJSON,
 			})
 			if err != nil {
@@ -1058,17 +959,9 @@ func (x *XAdapter) doSignedRequest(ctx context.Context, combinedAccessToken, met
 }
 
 func (x *XAdapter) doSignedRequestObserved(ctx context.Context, combinedAccessToken, method, requestURL string, body io.Reader, headers map[string]string, observe func(int, http.Header) error) ([]byte, error) {
-	accessToken, accessSecret, err := splitXCombinedToken(combinedAccessToken)
-	if err != nil {
-		return nil, err
-	}
-
-	config := oauth1.NewConfig(x.consumerKey, x.consumerSecret)
-	token := oauth1.NewToken(accessToken, accessSecret)
-	client := config.Client(ctx, token)
+	client := httpClient
 	if observe != nil {
-		client.Timeout = 30 * time.Second
-		client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+		client = &http.Client{Transport: client.Transport, Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	}
 
 	req, err := http.NewRequestWithContext(ctx, method, requestURL, body)
@@ -1078,6 +971,7 @@ func (x *XAdapter) doSignedRequestObserved(ctx context.Context, combinedAccessTo
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
+	req.Header.Set("Authorization", "Bearer "+combinedAccessToken)
 
 	resp, err := client.Do(req)
 	if err != nil {
@@ -1115,9 +1009,8 @@ func (x *XAdapter) doSignedRequestObserved(ctx context.Context, combinedAccessTo
 }
 
 func splitXCombinedToken(combined string) (string, string, error) {
-	parts := strings.SplitN(combined, "|", 2)
-	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
-		return "", "", fmt.Errorf("x account requires OAuth 1.0a reconnect for media support")
+	if strings.TrimSpace(combined) == "" {
+		return "", "", fmt.Errorf("X bearer token is required")
 	}
-	return parts[0], parts[1], nil
+	return combined, "", nil
 }

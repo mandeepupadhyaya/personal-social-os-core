@@ -147,7 +147,7 @@ func (x *XAdapter) resumeMediaProcessing(ctx context.Context, token string, stat
 }
 
 func (x *XAdapter) mediaProcessingStatus(ctx context.Context, token, mediaID string) (*xMediaProcessingInfo, error) {
-	endpoint := x.uploadURL("/1.1/media/upload.json") + "?command=STATUS&media_id=" + url.QueryEscape(mediaID)
+	endpoint := x.apiURL("/2/media/upload") + "?media_id=" + url.QueryEscape(mediaID)
 	body, err := x.doSignedRequest(ctx, token, http.MethodGet, endpoint, nil, nil)
 	if err != nil {
 		return nil, fmt.Errorf("x media status: %w", err)
@@ -165,26 +165,23 @@ var _ ResumableMetadataMediaUploader = (*XAdapter)(nil)
 
 func (x *XAdapter) initChunkedMedia(ctx context.Context, accessToken, mimeType, mediaCategory string, totalBytes int64, checkpoint MediaUploadCheckpoint) (ResumableMediaUploadState, error) {
 	var state ResumableMediaUploadState
-	initValues := url.Values{}
-	initValues.Set("command", "INIT")
-	initValues.Set("total_bytes", strconv.FormatInt(totalBytes, 10))
-	initValues.Set("media_type", mimeType)
-	initValues.Set("media_category", mediaCategory)
-
-	respBody, err := x.doSignedRequest(ctx, accessToken, "POST", x.uploadURL("/1.1/media/upload.json"), strings.NewReader(initValues.Encode()), map[string]string{
-		headerContentType: contentTypeForm,
-	})
+	initBody, _ := json.Marshal(map[string]any{"media_type": mimeType, "total_bytes": totalBytes, "media_category": mediaCategory})
+	respBody, err := x.doSignedRequest(ctx, accessToken, "POST", x.apiURL("/2/media/upload/initialize"), bytes.NewReader(initBody), map[string]string{headerContentType: contentTypeJSON})
 	if err != nil {
 		return ResumableMediaUploadState{}, fmt.Errorf("x INIT failed: %w", err)
 	}
 
 	var initResp struct {
 		MediaIDString    string                `json:"media_id_string"`
+		ID               string                `json:"id"`
 		ExpiresAfterSecs int                   `json:"expires_after_secs"`
 		ProcessingInfo   *xMediaProcessingInfo `json:"processing_info"`
 	}
 	if unmarshalErr := json.Unmarshal(respBody, &initResp); unmarshalErr != nil {
 		return ResumableMediaUploadState{}, fmt.Errorf("decoding X INIT: %w", unmarshalErr)
+	}
+	if initResp.MediaIDString == "" {
+		initResp.MediaIDString = initResp.ID
 	}
 	if initResp.MediaIDString == "" {
 		return ResumableMediaUploadState{}, fmt.Errorf("missing media_id_string in X INIT")
@@ -239,7 +236,7 @@ func (x *XAdapter) appendMediaChunks(ctx context.Context, accessToken string, re
 		if err := checkpoint(state); err != nil {
 			return state, err
 		}
-		_, err := x.doSignedRequest(ctx, accessToken, "POST", x.uploadURL("/1.1/media/upload.json"), &body, map[string]string{
+		_, err := x.doSignedRequest(ctx, accessToken, "POST", x.apiURL("/2/media/upload/append"), &body, map[string]string{
 			headerContentType: writer.FormDataContentType(),
 		})
 		if err != nil {

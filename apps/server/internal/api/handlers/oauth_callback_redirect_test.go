@@ -15,6 +15,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/crypto"
+	"github.com/openpost/backend/internal/services/oauthstate"
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
@@ -129,28 +130,22 @@ func TestOAuthCallbackProviderCancellationPreservesWorkspaceScope(t *testing.T) 
 func TestXOAuthCallbackDenialPreservesWorkspaceScope(t *testing.T) {
 	t.Parallel()
 
-	db := createHandlerTestDB(t, (*models.XOAuthRequestToken)(nil))
+	db := createHandlerTestDB(t, (*models.AuthChallenge)(nil))
 	seedHandlerUsers(t, db, "user-1")
 	_, err := db.NewInsert().Model(&models.Workspace{ID: "ws-1", Name: "Launch"}).Exec(t.Context())
 	require.NoError(t, err)
-	_, err = db.NewInsert().Model(&models.XOAuthRequestToken{
-		RequestToken:  "denied-token",
-		RequestSecret: "request-secret",
-		WorkspaceID:   "ws-1",
-		UserID:        "user-1",
-	}).Exec(t.Context())
-	require.NoError(t, err)
-
 	xAdapter := platform.NewXAdapter("client-id", "client-secret", "https://app.openpost.test/api/v1/accounts/x/callback")
-	xAdapter.SetRequestStore(newXRequestStore(db, crypto.NewTokenEncryptor("0123456789abcdef0123456789abcdef")))
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
-	handler := NewOAuthHandler(db, crypto.NewTokenEncryptor("0123456789abcdef0123456789abcdef"), map[string]platform.Adapter{
+	stateStore := oauthstate.NewStore(db)
+	handler := NewOAuthHandler(db, nil, map[string]platform.Adapter{
 		"x": xAdapter,
 	}, testAuthenticator{}, false, "https://app.openpost.test")
 	handler.Callback(api)
 
-	rec := oauthSelectionRequest(t, e, http.MethodGet, "/api/v1/accounts/x/callback?denied=denied-token", nil, false)
+	state, err := stateStore.Create(t.Context(), oauthstate.Payload{UserID: "user-1", WorkspaceID: "ws-1", Platform: "x", ExecutionIntent: "production", CodeVerifier: "test-verifier"})
+	require.NoError(t, err)
+	rec := oauthSelectionRequest(t, e, http.MethodGet, "/api/v1/accounts/x/callback?error=access_denied&state="+url.QueryEscape(state), nil, false)
 	result := rec.Result()
 	t.Cleanup(func() { _ = result.Body.Close() })
 

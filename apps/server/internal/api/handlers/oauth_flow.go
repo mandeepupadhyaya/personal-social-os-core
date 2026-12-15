@@ -2,6 +2,9 @@ package handlers
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
 	"fmt"
 	"log"
 	"net/http"
@@ -194,7 +197,7 @@ func (h *OAuthHandler) generateProviderAuthURL(
 	intent providerreadiness.ExecutionIntent,
 ) (*GetAuthURLOutput, error) {
 	if input.Platform == "x" {
-		return generateXAuthURL(input, userID, adapter, intent)
+		return h.generateXAuthURL(ctx, input, userID, adapter, intent)
 	}
 	state, err := h.oauthStates.Create(ctx, oauthstate.Payload{
 		UserID: userID, WorkspaceID: input.WorkspaceID, Platform: input.Platform,
@@ -212,7 +215,8 @@ func (h *OAuthHandler) generateProviderAuthURL(
 	return resp, nil
 }
 
-func generateXAuthURL(
+func (h *OAuthHandler) generateXAuthURL(
+	ctx context.Context,
 	input *GetAuthURLInput,
 	userID string,
 	adapter platform.Adapter,
@@ -222,7 +226,18 @@ func generateXAuthURL(
 	if !ok {
 		return nil, huma.Error500InternalServerError("x adapter type mismatch")
 	}
-	authURL, err := xAdapter.GenerateAuthURLWithIntent(userID, input.WorkspaceID, string(intent))
+	verifierBytes := make([]byte, 32)
+	if _, err := rand.Read(verifierBytes); err != nil {
+		return nil, huma.Error500InternalServerError("failed to create X PKCE verifier")
+	}
+	verifier := base64.RawURLEncoding.EncodeToString(verifierBytes)
+	challengeBytes := sha256.Sum256([]byte(verifier))
+	payload := oauthstate.Payload{UserID: userID, WorkspaceID: input.WorkspaceID, Platform: "x", ExecutionIntent: string(intent), CodeVerifier: verifier}
+	state, err := h.oauthStates.Create(ctx, payload)
+	if err != nil {
+		return nil, huma.Error500InternalServerError("failed to create oauth state")
+	}
+	authURL, err := xAdapter.GenerateAuthURLWithPKCE(input.WorkspaceID, state, base64.RawURLEncoding.EncodeToString(challengeBytes[:]))
 	if err != nil {
 		log.Printf("[X OAuth] auth url generation failed: %v", err)
 		return nil, huma.Error400BadRequest("X authorization could not be started")
@@ -304,11 +319,6 @@ func (h *OAuthHandler) finishOAuthCallback(ctx context.Context, input *OAuthCall
 }
 
 func (h *OAuthHandler) oauthCallbackDenialResponse(ctx context.Context, input *OAuthCallbackInput) (*huma.StreamResponse, error) {
-	if input.Platform == "x" && input.Denied != "" {
-		input.OAuthToken = input.Denied
-		workspaceID := h.callbackErrorWorkspace(ctx, input)
-		return h.redirectWithOAuthFeedback("cancelled", "", workspaceID)
-	}
 	if input.Error != "" {
 		workspaceID := h.callbackErrorWorkspace(ctx, input)
 		if strings.EqualFold(input.Error, "access_denied") || strings.EqualFold(input.Error, "cancelled") {
@@ -317,7 +327,7 @@ func (h *OAuthHandler) oauthCallbackDenialResponse(ctx context.Context, input *O
 		return h.redirectWithOAuthFailure(input.Platform, "authorization_failed", nil, workspaceID)
 	}
 
-	if input.Code == "" && input.OAuthToken == "" {
+	if input.Code == "" {
 		return h.redirectWithOAuthFailure(input.Platform, "missing_code", nil)
 	}
 	return nil, nil
@@ -347,47 +357,36 @@ func (h *OAuthHandler) resolveOAuthCallbackSession(ctx context.Context, input *O
 			resp, err := h.redirectWithOAuthFailure(input.Platform, "provider_unavailable", err)
 			return nil, resp, err
 		}
-		extra["oauth_token"] = input.OAuthToken
-		extra["oauth_verifier"] = input.Verifier
 	}
-
+	statePayload, err := h.oauthStates.Consume(ctx, input.State)
+	if err != nil {
+		resp, err := h.redirectWithOAuthFailure(input.Platform, "invalid_state", nil)
+		return nil, resp, err
+	}
+	if statePayload.Platform != input.Platform {
+		resp, err := h.redirectWithOAuthFailure(input.Platform, "invalid_state", nil)
+		return nil, resp, err
+	}
+	userID = statePayload.UserID
+	workspaceID = statePayload.WorkspaceID
+	executionIntent = statePayload.ExecutionIntent
 	if input.Platform == "x" {
-		xAdapter, ok := adapter.(*platform.XAdapter)
-		if !ok {
-			resp, err := h.redirectWithOAuthFailure(input.Platform, "provider_unavailable", nil)
+		if input.Code == "" || statePayload.CodeVerifier == "" {
+			resp, err := h.redirectWithOAuthFailure(input.Platform, "invalid_state", nil, workspaceID)
 			return nil, resp, err
 		}
-		requestMeta, ok := xAdapter.GetRequestMetaForRequestToken(input.OAuthToken)
-		if !ok {
-			resp, err := h.redirectWithOAuthFailure(input.Platform, "invalid_state", nil)
-			return nil, resp, err
-		}
-		workspaceID = requestMeta.WorkspaceID
-		userID = requestMeta.UserID
-		executionIntent = requestMeta.ExecutionIntent
-	} else {
-		statePayload, err := h.oauthStates.Consume(ctx, input.State)
-		if err != nil {
-			resp, err := h.redirectWithOAuthFailure(input.Platform, "invalid_state", nil)
-			return nil, resp, err
-		}
-		if statePayload.Platform != input.Platform {
-			resp, err := h.redirectWithOAuthFailure(input.Platform, "invalid_state", nil)
-			return nil, resp, err
-		}
-		userID = statePayload.UserID
-		workspaceID = statePayload.WorkspaceID
-		executionIntent = statePayload.ExecutionIntent
-		switch input.Platform {
-		case mastodonProvider, pixelfedProvider:
-			input.ServerName = statePayload.ServerName
-			instanceRef = statePayload.ServerName
-		case "discord":
-			instanceRef = platform.ConnectionModeBot
-		case "instagram":
-			input.ServerName = statePayload.ServerName
-			instanceRef = statePayload.ServerName
-		}
+		extra["code"] = input.Code
+		extra["code_verifier"] = statePayload.CodeVerifier
+	}
+	switch input.Platform {
+	case mastodonProvider, pixelfedProvider:
+		input.ServerName = statePayload.ServerName
+		instanceRef = statePayload.ServerName
+	case "discord":
+		instanceRef = platform.ConnectionModeBot
+	case "instagram":
+		input.ServerName = statePayload.ServerName
+		instanceRef = statePayload.ServerName
 	}
 
 	if middleware.GetUserID(ctx) == "" || middleware.GetUserID(ctx) != userID {
@@ -430,21 +429,7 @@ func (h *OAuthHandler) resolveOAuthCallbackAdapter(ctx context.Context, input *O
 }
 
 func (h *OAuthHandler) callbackErrorWorkspace(ctx context.Context, input *OAuthCallbackInput) string {
-	if input.Platform == "x" {
-		adapter, err := h.getProvider(input.Platform, input.ServerName)
-		if err != nil {
-			return ""
-		}
-		xAdapter, ok := adapter.(*platform.XAdapter)
-		if !ok {
-			return ""
-		}
-		meta, ok := xAdapter.GetRequestMetaForRequestToken(input.OAuthToken)
-		if ok {
-			return meta.WorkspaceID
-		}
-		return ""
-	}
+	if input.Platform == "x" { payload, err := h.oauthStates.Consume(ctx, input.State); if err == nil && payload.Platform == "x" { return payload.WorkspaceID }; return "" }
 	payload, err := h.oauthStates.Consume(ctx, input.State)
 	if err != nil || payload.Platform != input.Platform {
 		return ""
