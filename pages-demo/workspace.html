@@ -724,40 +724,69 @@
           if (appSw) appSw.onchange = () => { draft.approved = appSw.checked; render(); };
 
           const pubBtn = document.getElementById('approve-schedule-btn');
-          if (pubBtn) pubBtn.onclick = () => {
+          if (pubBtn) pubBtn.onclick = async () => {
             const lim = A.computeEffectiveImageLimit(draft.targetPlatforms);
             if (lim.max > 0 && draft.photos.length > lim.max) {
-              A.toast(`Reduce photos to ${lim.max} (limited by ${lim.limitingNames.join(', ')})`, true);
+              A.toast(`Reduce photos to ${lim.max} (${lim.limitingNames.join(', ')}).`, true);
               return;
             }
             const targets = draft.targetPlatforms.filter(id => !draft.skipped[id]);
             if (!targets.length) { A.toast('Select at least one active platform', true); return; }
-            if (!draft.approved) { A.toast('Toggle Approve on before scheduling', true); return; }
-            const schedISO = draft.scheduledFor ? new Date(draft.scheduledFor).toISOString() : A.getNextOptimalSlotISO(targets[0]);
+            if (!draft.approved) { A.toast('Toggle Approve on before publishing', true); return; }
             const st = A.getState();
-            st.queue.unshift({
-              id: 'q-' + Date.now(),
-              sourcePostId: 'src-' + Math.floor(1000 + Math.random() * 9000),
-              headline: draft.headline || 'Untitled Post',
-              category: draft.category,
-              scheduledFor: schedISO,
-              dryRun: draft.dryRun,
-              photosCount: draft.photos.length,
-              destinations: targets.map(pid => ({
-                platformId: pid,
-                status: st.verifyBeforeUpload ? 'awaiting_verification' : 'scheduled',
-                caption: getCaption(pid),
-                checkedStatus: false
-              }))
-            });
-            A.saveState(st);
-            A.addAudit('Scheduled multi-platform post', `${targets.length} destination(s)`);
-            A.addNotification('Post scheduled', `"${draft.headline}" queued for ${targets.length} platform(s).`);
-            A.toast('Approved & scheduled');
-            space = 'schedule';
-            render();
+            const accounts = targets.map(pid => st.accounts[pid] && st.accounts[pid].backendAccountId).filter(Boolean);
+            if (!accounts.length) { A.toast('Connect and verify an account before publishing', true); return; }
+            const schedISO = draft.scheduledFor ? new Date(draft.scheduledFor).toISOString() : null;
+            const renditions = targets.map(pid => ({
+              social_account_id: st.accounts[pid].backendAccountId,
+              body: getCaption(pid),
+              title: draft.headline || 'LIFTX publication',
+              media: []
+            }));
+            try {
+              pubBtn.disabled = true;
+              A.toast(schedISO ? 'Creating scheduled publication…' : 'Publishing…');
+              const publication = await A.createPublication({
+                workspace_id: st.backend && st.backend.workspaceId,
+                title: draft.headline || 'LIFTX publication',
+                content_profile: 'post',
+                creation_preset: 'post',
+                source_text: draft.body || draft.headline || '',
+                scheduled_at: schedISO || undefined,
+                social_account_ids: accounts,
+                renditions
+              });
+              const publicationId = publication.id || (publication.publication && publication.publication.id);
+              const revision = publication.revision || (publication.publication && publication.publication.revision) || 1;
+              if (!publicationId) throw new Error('Backend did not return a publication ID');
+              await A.publishPublication(publicationId, revision, Boolean(schedISO));
+              st.queue.unshift({
+                id: publicationId,
+                sourcePostId: publicationId,
+                headline: draft.headline || 'Untitled Post',
+                category: draft.category,
+                scheduledFor: schedISO || new Date().toISOString(),
+                dryRun: false,
+                photosCount: draft.photos.length,
+                destinations: targets.map(pid => ({
+                  platformId: pid,
+                  status: schedISO ? 'scheduled' : 'published',
+                  caption: getCaption(pid),
+                  checkedStatus: false
+                }))
+              });
+              A.saveState(st);
+              A.addAudit(schedISO ? 'Scheduled publication' : 'Published publication', `${targets.length} destination(s)`);
+              A.addNotification(schedISO ? 'Publication scheduled' : 'Publication published', `"${draft.headline}" sent to ${targets.length} platform(s).`);
+              A.toast(schedISO ? 'Approved & scheduled' : 'Published now');
+              space = 'schedule';
+              render();
+            } catch (err) {
+              A.toast(err.message || 'Publication failed', true);
+            } finally {
+              pubBtn.disabled = false;
+            }
           };
-        }
 
         if (space === 'schedule') {
           const aiToggle = document.getElementById('ai-autosched-toggle');
