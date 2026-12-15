@@ -356,6 +356,32 @@
       return { token: state.backend.token, workspaceId: state.backend.workspaceId };
     }
     const email = (state.auth && state.auth.email) || (state.profile && state.profile.email) || '';
+    const googleCredential = (state.auth && (state.auth.idToken || state.auth.credential)) || state.googleCredential;
+    if (googleCredential) {
+      const googleRes = await fetch(BACKEND_API_BASE + '/auth/google', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ credential: googleCredential })
+      });
+      if (googleRes.ok) {
+        const googleData = await googleRes.json();
+        const googleToken = googleData.access_token || googleData.token || (googleData.data && (googleData.data.access_token || googleData.data.token));
+        if (googleToken) {
+          state.backend = { token: googleToken, workspaceId: googleData.workspace_id || (googleData.workspace && googleData.workspace.id) || null };
+          if (!state.backend.workspaceId) {
+            const wsRes = await fetch(BACKEND_API_BASE + '/workspaces', { headers: { Authorization: 'Bearer ' + googleToken } });
+            const wsData = await wsRes.json();
+            const workspaces = Array.isArray(wsData) ? wsData : (wsData.workspaces || wsData.items || wsData.data || []);
+            state.backend.workspaceId = workspaces[0] && workspaces[0].id;
+          }
+          if (state.backend.workspaceId) { saveState(state); return state.backend; }
+        }
+      } else if (googleRes.status !== 404 && googleRes.status !== 501) {
+        const googleBody = await googleRes.json().catch(() => ({}));
+        throw new Error(googleBody.detail || 'Google sign-in verification failed');
+      }
+    }
+
     if (!email) {
       toast('Please sign in first to connect your accounts.', true);
       throw new Error('Not signed in');
@@ -457,6 +483,37 @@
       throw error;
     }
     return res;
+  }
+
+  async function uploadMedia(file, options) {
+    const { workspaceId } = await ensureBackendSession();
+    const opts = options || {};
+    const session = await apiFetch('/media/upload-session', {
+      method: 'POST',
+      headers: { 'Idempotency-Key': 'liftx-media-' + Date.now() },
+      body: JSON.stringify({
+        workspace_id: workspaceId,
+        filename: file.name,
+        size: file.size,
+        mime_type: file.type || 'application/octet-stream',
+        source: 'upload',
+        retention_class: opts.retention_class || 'temporary',
+        alt_text: opts.alt_text || ''
+      })
+    }).then(r => r.json());
+    if (!session.deduped) {
+      const upload = session.upload || {};
+      const uploadResponse = await fetch(upload.url, {
+        method: upload.method || 'PUT',
+        headers: upload.headers || {},
+        body: file
+      });
+      if (!uploadResponse.ok) throw new Error('Media upload failed (' + uploadResponse.status + ')');
+    }
+    return apiFetch('/media/upload-session/' + encodeURIComponent(session.media_id) + '/complete', {
+      method: 'POST',
+      body: JSON.stringify({ workspace_id: workspaceId })
+    }).then(r => r.json());
   }
 
   async function createPublication(payload) {
@@ -815,7 +872,7 @@
     logOut,
     renderTopbar,
     ensureBackendSession,
-    syncBackendAccounts, apiFetch, createPublication, upsertPublicationRenditions, publishPublication
+    syncBackendAccounts, apiFetch, createPublication, upsertPublicationRenditions, publishPublication, uploadMedia
   };
 
   window.SocialAgent = window.SA = window.App = API;
