@@ -1,16 +1,65 @@
 package platform
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
 )
 
+func TestXOAuth2PKCEAndBearerRequests(t *testing.T) {
+	var tokenForm url.Values
+	tokenServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/2/oauth2/token" || r.Method != http.MethodPost {
+			t.Fatalf("unexpected token request %s %s", r.Method, r.URL.Path)
+		}
+		if err := r.ParseForm(); err != nil {
+			t.Fatal(err)
+		}
+		tokenForm = r.PostForm
+		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "access-v2", "refresh_token": "refresh-v2", "expires_in": 3600, "token_type": "bearer"})
+	}))
+	defer tokenServer.Close()
+	adapter := NewXAdapter("client-id", "client-secret", "https://app.example/api/v1/accounts/x/callback")
+	defer close(adapter.cleanupDone)
+	originalClient := httpClient
+	defer func() { httpClient = originalClient }()
+	httpClient = tokenServer.Client()
+	// Exercise the production exchange body through an endpoint override.
+	original := xTokenEndpoint
+	xTokenEndpoint = tokenServer.URL + "/2/oauth2/token"
+	defer func() { xTokenEndpoint = original }()
+	got, err := adapter.ExchangeCode(context.Background(), "code-1", map[string]string{"code": "code-1", "code_verifier": "verifier-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.AccessToken != "access-v2" || got.RefreshToken != "refresh-v2" || tokenForm.Get("code_verifier") != "verifier-1" {
+		t.Fatalf("unexpected exchange result: %#v form=%v", got, tokenForm)
+	}
+
+	apiServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer access-v2" {
+			t.Errorf("unexpected auth header %q", r.Header.Get("Authorization"))
+		}
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"data":{"id":"1"}}`))
+	}))
+	defer apiServer.Close()
+	adapter.apiBaseURL = apiServer.URL
+	if _, err := adapter.doSignedRequest(context.Background(), got.AccessToken, http.MethodGet, apiServer.URL+"/2/users/me", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestXIncrementalCommentsSendSinceIDAndBoundedNextToken(t *testing.T) {
+	originalClient := httpClient
+	t.Cleanup(func() { httpClient = originalClient })
 	requestCount := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requestCount++
@@ -36,6 +85,7 @@ func TestXIncrementalCommentsSendSinceIDAndBoundedNextToken(t *testing.T) {
 		_, _ = w.Write([]byte(`{"data":[{"id":"101","text":"Reply","author_id":"reader","conversation_id":"post-1"}],"meta":{"newest_id":"101","next_token":"opaque-page-2"}}`))
 	}))
 	defer server.Close()
+	httpClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) { return server.Client().Transport.RoundTrip(req) })}
 	adapter := NewXAdapter("consumer-key", "consumer-secret", "")
 	defer close(adapter.cleanupDone)
 	adapter.apiBaseURL = server.URL
@@ -78,9 +128,11 @@ func TestBuildXTweetPayloadRejectsMutuallyExclusiveAttachments(t *testing.T) {
 }
 
 func TestXResumableProcessingStopsAtPersistedExpiry(t *testing.T) {
+	originalClient := httpClient
+	t.Cleanup(func() { httpClient = originalClient })
 	polls := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet || r.URL.Query().Get("command") != "STATUS" {
+		if r.Method != http.MethodGet || r.URL.Query().Get("media_id") != "media-1" {
 			t.Error("processing resume must only read the existing upload")
 		}
 		polls++
@@ -92,9 +144,10 @@ func TestXResumableProcessingStopsAtPersistedExpiry(t *testing.T) {
 		_, _ = io.WriteString(w, `{"processing_info":{"state":"succeeded"}}`)
 	}))
 	defer server.Close()
+	httpClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) { return server.Client().Transport.RoundTrip(req) })}
 	adapter := NewXAdapter("", "", "")
 	defer close(adapter.cleanupDone)
-	adapter.uploadBaseURL = server.URL
+	adapter.apiBaseURL = server.URL
 	state := ResumableMediaUploadState{ProviderMediaID: "media-1", Status: MediaUploadUploaded, OpaqueState: "processing", TotalBytes: 3, UploadedBytes: 3, SessionExpiresAt: time.Now().UTC().Add(200 * time.Millisecond)}
 	req := UploadMediaRequest{MimeType: "video/mp4", Size: 3, OpenReaderAt: func(int64) (io.ReadCloser, error) { return io.NopCloser(strings.NewReader("abc")), nil }}
 	_, err := adapter.UploadMediaResumable(t.Context(), "access|secret", "account", req, state, func(ResumableMediaUploadState) error { return nil })
@@ -105,11 +158,14 @@ func TestXResumableProcessingStopsAtPersistedExpiry(t *testing.T) {
 }
 
 func TestXPublicationMapsDeveloperCredits(t *testing.T) {
+	originalClient := httpClient
+	t.Cleanup(func() { httpClient = originalClient })
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(402)
 		_, _ = w.Write([]byte(`{"title":"CreditsDepleted","detail":"private account"}`))
 	}))
 	defer server.Close()
+	httpClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) { return server.Client().Transport.RoundTrip(req) })}
 	adapter := NewXAdapter("", "", "")
 	defer close(adapter.cleanupDone)
 	adapter.apiBaseURL = server.URL
@@ -123,6 +179,8 @@ func TestXPublicationMapsDeveloperCredits(t *testing.T) {
 func TestXResumableUploadReadsLazyStoredMedia(t *testing.T) {
 	for _, mimeType := range []string{"image/png", "video/mp4"} {
 		t.Run(mimeType, func(t *testing.T) {
+			originalClient := httpClient
+			t.Cleanup(func() { httpClient = originalClient })
 			var uploaded []byte
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
@@ -146,9 +204,10 @@ func TestXResumableUploadReadsLazyStoredMedia(t *testing.T) {
 				_, _ = io.WriteString(w, `{"media_id_string":"media-1","expires_after_secs":3600}`)
 			}))
 			defer server.Close()
+			httpClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) { return server.Client().Transport.RoundTrip(req) })}
 			adapter := NewXAdapter("", "", "")
 			defer close(adapter.cleanupDone)
-			adapter.uploadBaseURL = server.URL
+			adapter.apiBaseURL = server.URL
 			media := "stored-media"
 			var saved ResumableMediaUploadState
 			id, err := adapter.UploadMediaResumable(t.Context(), "access|secret", "account", UploadMediaRequest{
@@ -196,6 +255,8 @@ func TestXTweetTaggedUsersRequirePhotoAttachment(t *testing.T) {
 }
 
 func TestXResolveTaggedUsernamesUsesBatchLookupAndNamesMissingHandle(t *testing.T) {
+	originalClient := httpClient
+	t.Cleanup(func() { httpClient = originalClient })
 	var lookupPaths []string
 	var lookupQueries []string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -209,6 +270,7 @@ func TestXResolveTaggedUsernamesUsesBatchLookupAndNamesMissingHandle(t *testing.
 		}
 	}))
 	defer server.Close()
+	httpClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) { return http.DefaultTransport.RoundTrip(req) })}
 	adapter := NewXAdapter("consumer-key", "consumer-secret", "")
 	defer close(adapter.cleanupDone)
 	adapter.apiBaseURL = server.URL

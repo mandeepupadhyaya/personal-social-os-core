@@ -119,12 +119,6 @@ func NewOAuthHandler(
 	frontendURL string,
 ) *OAuthHandler {
 	providers = cloneProviderAdapters(providers)
-	if xProvider, ok := providers["x"]; ok {
-		if xAdapter, castOk := xProvider.(*platform.XAdapter); castOk {
-			xAdapter.SetRequestStore(newXRequestStore(db, encryptor))
-		}
-	}
-
 	return &OAuthHandler{
 		db:                           db,
 		crypto:                       encryptor,
@@ -312,9 +306,6 @@ type OAuthCallbackInput struct {
 	Platform         string `path:"platform" doc:"Social platform"`
 	Code             string `query:"code" doc:"OAuth authorization code" required:"false"`
 	State            string `query:"state" doc:"OAuth state"`
-	OAuthToken       string `query:"oauth_token" doc:"OAuth 1.0a request token (X)" required:"false"`
-	Verifier         string `query:"oauth_verifier" doc:"OAuth 1.0a verifier (X)" required:"false"`
-	Denied           string `query:"denied" doc:"Denied OAuth 1.0a request token (X)" required:"false"`
 	ServerName       string `query:"server_name" doc:"Mastodon server name (required for mastodon)" required:"false"`
 	Error            string `query:"error" doc:"OAuth error" required:"false"`
 	ErrorDescription string `query:"error_description" doc:"OAuth error description" required:"false"`

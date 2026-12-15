@@ -28,6 +28,7 @@ type Payload struct {
 	Platform        string `json:"platform"`
 	ServerName      string `json:"server_name,omitempty"`
 	ExecutionIntent string `json:"execution_intent"`
+	CodeVerifier    string `json:"code_verifier,omitempty"`
 }
 
 func NewStore(db *bun.DB) *Store {
@@ -55,6 +56,16 @@ func (s *Store) Create(ctx context.Context, payload Payload) (string, error) {
 	}
 
 	return state, nil
+}
+
+func (s *Store) CreateWithState(ctx context.Context, state string, payload Payload) error {
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	challenge := &models.AuthChallenge{ID: state, UserID: payload.UserID, Type: challengeType, Payload: string(raw), ExpiresAt: time.Now().UTC().Add(s.ttl), CreatedAt: time.Now().UTC()}
+	_, err = s.db.NewInsert().Model(challenge).Exec(ctx)
+	return err
 }
 
 func (s *Store) Consume(ctx context.Context, state string) (*Payload, error) {
