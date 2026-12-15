@@ -17,11 +17,11 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=20261216a">
+  <link rel="stylesheet" href="styles.css?v=20261216b">
 </head>
 <body>
   <div id="workspace-app"></div>
-  <script src="app.js?v=20261216a"></script>
+  <script src="app.js?v=20261216b"></script>
   <script>
     (function () {
       const A = window.App;
@@ -32,6 +32,7 @@
       let savedLabel = 'Saved';
       let expandedQueueId = null;
 
+      if (A.wakeBackend) A.wakeBackend();
       const initState = A.getState();
       initState.profile = Object.assign({ name: '', initials: '', role: '' }, initState.profile || {});
       initState.accounts = initState.accounts || {};
@@ -322,7 +323,10 @@
                       <span>Approve</span>
                     </label>
                   </div>
-                  <button type="button" class="btn btn-primary" id="approve-schedule-btn">Approve &amp; Schedule →</button>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                    <button type="button" class="btn" id="approve-schedule-btn" title="Schedule for the chosen date & time">Schedule →</button>
+                    <button type="button" class="btn btn-primary" id="post-now-btn" title="Publish immediately to selected platforms (⌘+Enter)">Post Now →</button>
+                  </div>
                 </div>
               </div>
             </section>
@@ -750,8 +754,11 @@
           const appSw = document.getElementById('approve-switch');
           if (appSw) appSw.onchange = () => { draft.approved = appSw.checked; render(); };
 
-          const pubBtn = document.getElementById('approve-schedule-btn');
-          if (pubBtn) pubBtn.onclick = async () => {
+          const schedBtn = document.getElementById('approve-schedule-btn');
+          const postNowBtn = document.getElementById('post-now-btn');
+
+          async function executePublish(mode) {
+            const isSchedule = mode === 'schedule';
             const lim = A.computeEffectiveImageLimit(draft.targetPlatforms);
             if (lim.max > 0 && draft.photos.length > lim.max) {
               A.toast(`Reduce photos to ${lim.max} (${lim.limitingNames.join(', ')}).`, true);
@@ -760,11 +767,18 @@
             const targets = draft.targetPlatforms.filter(id => !draft.skipped[id]);
             if (!targets.length) { A.toast('Select at least one active platform', true); return; }
             if (!draft.approved) { A.toast('Toggle Approve on before publishing', true); return; }
+            if (isSchedule && !draft.scheduledFor) {
+              A.toast('Pick a schedule date/time or click Use AI Optimal Slot first', true);
+              return;
+            }
             const st = A.getState();
-            const accounts = targets.map(pid => st.accounts[pid] && st.accounts[pid].backendAccountId).filter(Boolean);
+            const connectedTargets = targets.filter(pid => st.accounts[pid] && st.accounts[pid].backendAccountId);
+            const accounts = connectedTargets.map(pid => st.accounts[pid].backendAccountId);
             if (!accounts.length) { A.toast('Connect and verify an account before publishing', true); return; }
-            const schedISO = draft.scheduledFor ? new Date(draft.scheduledFor).toISOString() : null;
+            const schedISO = isSchedule ? new Date(draft.scheduledFor).toISOString() : null;
             try {
+              if (schedBtn) schedBtn.disabled = true;
+              if (postNowBtn) postNowBtn.disabled = true;
               const uploadedMedia = [];
               for (const photo of draft.photos) {
                 if (photo.file instanceof File) {
@@ -775,17 +789,16 @@
                 }
               }
               const media = uploadedMedia.filter(item => item && (item.id || item.media_id)).map(item => ({ media_id: item.id || item.media_id, role: 'attachment' }));
-              const renditions = targets.map(pid => ({
+              const renditions = connectedTargets.map(pid => ({
                 social_account_id: st.accounts[pid].backendAccountId,
                 body: getCaption(pid),
-                title: draft.headline || 'LIFTX publication',
+                title: draft.headline || 'LiftX publication',
                 media
               }));
-              pubBtn.disabled = true;
-              A.toast(schedISO ? 'Creating scheduled publication…' : 'Publishing…');
+              A.toast(isSchedule ? 'Scheduling post…' : `Posting now to ${connectedTargets.length} platform(s)…`);
               const publication = await A.createPublication({
                 workspace_id: st.backend && st.backend.workspaceId,
-                title: draft.headline || 'LIFTX publication',
+                title: draft.headline || 'LiftX publication',
                 content_profile: 'post',
                 creation_preset: 'post',
                 source_text: draft.body || draft.headline || '',
@@ -805,25 +818,41 @@
                 scheduledFor: schedISO || new Date().toISOString(),
                 dryRun: false,
                 photosCount: draft.photos.length,
-                destinations: targets.map(pid => ({
+                destinations: connectedTargets.map(pid => ({
                   platformId: pid,
-                  status: schedISO ? 'scheduled' : 'published',
+                  status: isSchedule ? 'scheduled' : 'published',
                   caption: getCaption(pid),
                   checkedStatus: false
                 }))
               });
               A.saveState(st);
-              A.addAudit(schedISO ? 'Scheduled publication' : 'Published publication', `${targets.length} destination(s)`);
-              A.addNotification(schedISO ? 'Publication scheduled' : 'Publication published', `"${draft.headline}" sent to ${targets.length} platform(s).`);
-              A.toast(schedISO ? 'Approved & scheduled' : 'Published now');
+              A.addAudit(isSchedule ? 'Scheduled publication' : 'Published publication', `${connectedTargets.length} destination(s)`);
+              A.addNotification(isSchedule ? 'Publication scheduled' : 'Publication published', `"${draft.headline}" sent to ${connectedTargets.length} platform(s).`);
+              A.toast(isSchedule ? 'Scheduled successfully' : `Posted live to ${connectedTargets.length} platform(s)!`);
               space = 'schedule';
               render();
             } catch (err) {
               A.toast(err.message || 'Publication failed', true);
             } finally {
-              pubBtn.disabled = false;
+              if (schedBtn) schedBtn.disabled = false;
+              if (postNowBtn) postNowBtn.disabled = false;
             }
-          };
+          }
+
+          if (schedBtn) schedBtn.onclick = () => executePublish('schedule');
+          if (postNowBtn) postNowBtn.onclick = () => executePublish('now');
+
+          ['compose-headline', 'compose-body', 'preview-caption-input'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) {
+              el.addEventListener('keydown', (e) => {
+                if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                  e.preventDefault();
+                  executePublish('now');
+                }
+              });
+            }
+          });
 
         }
 

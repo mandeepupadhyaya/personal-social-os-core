@@ -262,7 +262,7 @@
     container.appendChild(el);
     setTimeout(() => {
       el.remove();
-    }, 3400);
+    }, isError ? 7500 : 3400);
   }
 
   function addAudit(action, detail) {
@@ -501,16 +501,22 @@
       opts.headers.Authorization = 'Bearer ' + state.backend.token;
     }
     const tries = attempt || 0;
+    const maxColdStartTries = 8;
     let res;
     try {
       res = await fetch(BACKEND_API_BASE + path, opts);
     } catch (err) {
-      if (tries < 2) {
-        toast('Waking up server… retrying', false);
-        await new Promise(resolve => setTimeout(resolve, 1200 * (tries + 1)));
+      if (tries < maxColdStartTries) {
+        toast(`Waking up server… retrying (${tries + 1}/${maxColdStartTries})`, false);
+        await new Promise(resolve => setTimeout(resolve, Math.min(6000, 2500 + tries * 1000)));
         return apiFetch(path, options, tries + 1);
       }
-      throw err;
+      throw new Error('Server is still waking up — please try again in a few seconds.');
+    }
+    if ((res.status === 502 || res.status === 503 || res.status === 504) && tries < maxColdStartTries) {
+      toast(`Waking up server… retrying (${tries + 1}/${maxColdStartTries})`, false);
+      await new Promise(resolve => setTimeout(resolve, Math.min(6000, 2500 + tries * 1000)));
+      return apiFetch(path, options, tries + 1);
     }
     if (res.status === 401 && tries === 0) {
       const fresh = loadState();
@@ -530,6 +536,12 @@
       throw error;
     }
     return res;
+  }
+
+  function wakeBackend() {
+    try {
+      fetch(BACKEND_API_BASE + '/health', { method: 'GET', mode: 'cors' }).catch(() => {});
+    } catch (e) {}
   }
 
   async function uploadMedia(file, options) {
@@ -929,7 +941,7 @@
     logOut,
     renderTopbar,
     ensureBackendSession,
-    syncBackendAccounts, apiFetch, createPublication, upsertPublicationRenditions, publishPublication, uploadMedia
+    syncBackendAccounts, apiFetch, wakeBackend, createPublication, upsertPublicationRenditions, publishPublication, uploadMedia
   };
 
   window.SocialAgent = window.SA = window.App = API;
