@@ -33,8 +33,22 @@
   const AUTONOMY_CATEGORIES = ['Achievement', 'Update', 'Milestone', 'Link'];
 
   function makeSampleImageDataUrl(label, bgHex) {
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="240" viewBox="0 0 320 240"><rect width="320" height="240" fill="${bgHex}"/><rect x="18" y="18" width="284" height="204" rx="10" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="2"/><text x="160" y="124" text-anchor="middle" fill="#FFFFFF" font-family="Inter, sans-serif" font-size="16" font-weight="600">${label}</text></svg>`;
-    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    const canvas = document.createElement('canvas');
+    canvas.width = 640;
+    canvas.height = 480;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Canvas is unavailable for sample image creation');
+    context.fillStyle = bgHex;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.strokeStyle = 'rgba(255,255,255,0.35)';
+    context.lineWidth = 4;
+    context.strokeRect(36, 36, 568, 408);
+    context.fillStyle = '#FFFFFF';
+    context.font = '600 32px Inter, sans-serif';
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.fillText(String(label || 'Sample image').slice(0, 48), 320, 240, 540);
+    return canvas.toDataURL('image/png');
   }
 
   function defaultRulesFor(id) {
@@ -69,7 +83,7 @@
         headline: 'Zero-downtime database cutover to multi-region cluster',
         body: 'Completed our primary PostgreSQL migration across 3 regions with 0ms user-facing downtime and 42% lower p99 read latency.',
         category: 'Achievement',
-        photos: [{ id: 'p-1', name: 'latency-graph.svg', url: makeSampleImageDataUrl('Latency -42%', '#18181B') }],
+        photos: [{ id: 'p-1', name: 'latency-graph.png', url: makeSampleImageDataUrl('Latency -42%', '#18181B') }],
         targetPlatforms: ['li', 'x', 'th'],
         allowAutoUpload: true,
         status: 'Ready for AI Auto-Upload',
@@ -568,8 +582,9 @@
     return response.json();
   }
 
-  async function publishPublication(publicationId, expectedRevision, scheduledAt) {
-    const action = scheduledAt ? 'schedule' : 'publish-now';
+  async function publishPublication(publicationId, expectedRevision, scheduledAtISO) {
+    // The API stores scheduled_at on the Publication (sent during create/update); its schedule action only enqueues that saved time.
+    const action = typeof scheduledAtISO === 'string' && scheduledAtISO.trim() ? 'schedule' : 'publish-now';
     const response = await apiFetch('/publications/' + encodeURIComponent(publicationId) + '/' + action, {
       method: 'POST',
       headers: { 'Idempotency-Key': 'liftx-action-' + Date.now() },

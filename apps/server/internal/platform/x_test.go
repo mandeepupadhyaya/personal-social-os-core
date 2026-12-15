@@ -15,6 +15,7 @@ import (
 
 func TestXOAuth2PKCEAndBearerRequests(t *testing.T) {
 	var tokenForm url.Values
+	var basicUser, basicPassword string
 	tokenServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/2/oauth2/token" || r.Method != http.MethodPost {
 			t.Fatalf("unexpected token request %s %s", r.Method, r.URL.Path)
@@ -23,6 +24,7 @@ func TestXOAuth2PKCEAndBearerRequests(t *testing.T) {
 			t.Fatal(err)
 		}
 		tokenForm = r.PostForm
+		basicUser, basicPassword, _ = r.BasicAuth()
 		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "access-v2", "refresh_token": "refresh-v2", "expires_in": 3600, "token_type": "bearer"})
 	}))
 	defer tokenServer.Close()
@@ -42,6 +44,12 @@ func TestXOAuth2PKCEAndBearerRequests(t *testing.T) {
 	if got.AccessToken != "access-v2" || got.RefreshToken != "refresh-v2" || tokenForm.Get("code_verifier") != "verifier-1" {
 		t.Fatalf("unexpected exchange result: %#v form=%v", got, tokenForm)
 	}
+	if basicUser != "client-id" || basicPassword != "client-secret" || tokenForm.Has("client_id") {
+		t.Fatalf("confidential client credentials were not sent using raw Basic auth: basic=%q/%q form=%v", basicUser, basicPassword, tokenForm)
+	}
+	if tokenForm.Get("redirect_uri") != "https://app.example/api/v1/accounts/x/callback" || tokenForm.Get("grant_type") != "authorization_code" {
+		t.Fatalf("unexpected token form: %v", tokenForm)
+	}
 
 	apiServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer access-v2" {
@@ -54,6 +62,52 @@ func TestXOAuth2PKCEAndBearerRequests(t *testing.T) {
 	adapter.apiBaseURL = apiServer.URL
 	if _, err := adapter.doSignedRequest(context.Background(), got.AccessToken, http.MethodGet, apiServer.URL+"/2/users/me", nil, nil); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestXPublicClientIncludesClientIDInTokenForm(t *testing.T) {
+	var form url.Values
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, _, ok := r.BasicAuth(); ok {
+			t.Error("public client must not use Basic auth")
+		}
+		_ = r.ParseForm()
+		form = r.PostForm
+		_, _ = w.Write([]byte(`{"access_token":"access"}`))
+	}))
+	defer server.Close()
+	oldEndpoint, oldClient := xTokenEndpoint, httpClient
+	t.Cleanup(func() { xTokenEndpoint, httpClient = oldEndpoint, oldClient })
+	xTokenEndpoint, httpClient = server.URL, server.Client()
+	adapter := NewXAdapter("public-client", "", "https://app.example/callback")
+	defer close(adapter.cleanupDone)
+	_, err := adapter.ExchangeCode(t.Context(), "code", map[string]string{"code": "code", "code_verifier": "verifier"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if form.Get("client_id") != "public-client" {
+		t.Fatalf("public client_id missing from token form: %v", form)
+	}
+}
+
+func TestXTokenExchangeRedactsCredentialsFromProviderDescription(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = w.Write([]byte(`{"error":"invalid_client","error_description":"rejected client-secret"}`))
+	}))
+	defer server.Close()
+	oldEndpoint, oldClient := xTokenEndpoint, httpClient
+	t.Cleanup(func() { xTokenEndpoint, httpClient = oldEndpoint, oldClient })
+	xTokenEndpoint, httpClient = server.URL, server.Client()
+	adapter := NewXAdapter("client-id", "client-secret", "https://app.example/callback")
+	defer close(adapter.cleanupDone)
+	_, err := adapter.ExchangeCode(t.Context(), "code", map[string]string{"code": "code", "code_verifier": "verifier"})
+	var providerErr *HTTPError
+	if !errors.As(err, &providerErr) {
+		t.Fatalf("expected HTTPError, got %v", err)
+	}
+	if strings.Contains(providerErr.ProviderErrorDescription, "client-secret") {
+		t.Fatalf("provider description leaked client secret: %q", providerErr.ProviderErrorDescription)
 	}
 }
 

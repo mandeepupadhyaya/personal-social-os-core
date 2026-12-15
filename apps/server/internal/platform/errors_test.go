@@ -51,3 +51,12 @@ func TestNewHTTPErrorRejectsUnsafeCodes(t *testing.T) {
 		})
 	}
 }
+
+func TestNewHTTPErrorCapturesSanitizedOAuthErrorDetails(t *testing.T) {
+	t.Parallel()
+	err := NewHTTPError(http.StatusBadRequest, nil, []byte(`{"error":"invalid_grant","error_description":"bad code_verifier=private-value\nBearer private-token"}`))
+	var providerErr *HTTPError
+	require.ErrorAs(t, err, &providerErr)
+	require.Equal(t, "invalid_grant", providerErr.ProviderError)
+	require.Equal(t, "bad code_verifier=[REDACTED] Bearer [REDACTED]", providerErr.ProviderErrorDescription)
+}

@@ -46,10 +46,19 @@ func oauthProviderDiagnostic(err error) string {
 		return "profile=professional_account_required"
 	}
 	var providerErr *platform.HTTPError
-	if !errors.As(err, &providerErr) || providerErr.StatusCode < 400 || providerErr.StatusCode > 599 {
+	if !errors.As(err, &providerErr) {
 		return ""
 	}
-	parts := []string{fmt.Sprintf("HTTP %d", providerErr.StatusCode)}
+	parts := make([]string, 0, 7)
+	if providerErr.StatusCode >= 400 && providerErr.StatusCode <= 599 {
+		parts = append(parts, fmt.Sprintf("HTTP %d", providerErr.StatusCode))
+	}
+	if providerErr.ProviderError != "" {
+		parts = append(parts, "provider_error="+providerErr.ProviderError)
+	}
+	if providerErr.ProviderErrorDescription != "" {
+		parts = append(parts, "provider_error_description="+providerErr.ProviderErrorDescription)
+	}
 	for _, field := range []struct{ key, value string }{
 		{"code", providerErr.Code}, {"subcode", providerErr.Subcode}, {"trace", providerErr.TraceID},
 	} {

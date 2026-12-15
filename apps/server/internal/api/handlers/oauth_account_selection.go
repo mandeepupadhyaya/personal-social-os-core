@@ -66,6 +66,25 @@ func (h *OAuthHandler) saveAccountSelectionAndRedirect(
 	); err != nil {
 		return h.redirectWithOAuthFailure(platformName, "connection_unavailable", err, workspaceID)
 	}
+	if len(options) == 1 {
+		pending, err := h.createPendingAccountSelection(
+			ctx, userID, platformName, workspaceID, instanceURL,
+			executionIntent, tokenResp, options,
+		)
+		if err != nil {
+			return h.redirectWithOAuthFailure(platformName, "account_save_failed", err, workspaceID)
+		}
+		input := &CompleteAccountSelectionInput{ConnectionID: pending.ID}
+		input.Body.SelectionID = options[0].ID
+		completed, err := h.completeAccountSelectionForUser(ctx, input, userID)
+		if err != nil {
+			return h.redirectWithOAuthFailure(platformName, "account_save_failed", err, workspaceID)
+		}
+		if completed.Body.OpenFreshComposer {
+			return redirectResponse(h.composerConnectionURL(workspaceID, completed.Body.AccountIDs)), nil
+		}
+		return redirectResponse(h.accountManagementRedirectURL()), nil
+	}
 
 	pending, err := h.createPendingAccountSelection(
 		ctx, userID, platformName, workspaceID, instanceURL,
@@ -194,12 +213,15 @@ func (h *OAuthHandler) CompleteAccountSelection(api huma.API) {
 }
 
 func (h *OAuthHandler) completeAccountSelection(ctx context.Context, input *CompleteAccountSelectionInput) (*CompleteAccountSelectionOutput, error) {
+	return h.completeAccountSelectionForUser(ctx, input, middleware.GetUserID(ctx))
+}
+
+func (h *OAuthHandler) completeAccountSelectionForUser(ctx context.Context, input *CompleteAccountSelectionInput, userID string) (*CompleteAccountSelectionOutput, error) {
 	normalizedSelections, err := normalizeAccountSelectionIDs(input)
 	if err != nil {
 		return nil, err
 	}
 
-	userID := middleware.GetUserID(ctx)
 	pending, err := h.loadPendingAccountSelection(ctx, input.ConnectionID, userID)
 	if err != nil {
 		return nil, err
