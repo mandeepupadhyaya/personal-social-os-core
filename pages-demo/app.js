@@ -540,7 +540,13 @@
 
   function wakeBackend() {
     try {
-      fetch(BACKEND_API_BASE + '/health', { method: 'GET', mode: 'cors' }).catch(() => {});
+      const state = loadState();
+      if (state.backend && state.backend.token) {
+        fetch(BACKEND_API_BASE + '/workspaces', {
+          method: 'GET',
+          headers: { Authorization: 'Bearer ' + state.backend.token }
+        }).catch(() => {});
+      }
     } catch (e) {}
   }
 
@@ -549,7 +555,6 @@
     const opts = options || {};
     const session = await apiFetch('/media/upload-session', {
       method: 'POST',
-      headers: { 'Idempotency-Key': 'liftx-media-' + Date.now() },
       body: JSON.stringify({
         workspace_id: workspaceId,
         filename: file.name,
@@ -579,7 +584,7 @@
     const { token } = await ensureBackendSession();
     const response = await apiFetch('/publications', {
       method: 'POST',
-      headers: { Authorization: 'Bearer ' + token, 'Idempotency-Key': 'liftx-' + Date.now() + '-' + Math.random().toString(36).slice(2) },
+      headers: { Authorization: 'Bearer ' + token },
       body: JSON.stringify(payload)
     });
     return response.json();
@@ -588,7 +593,6 @@
   async function upsertPublicationRenditions(publicationId, expectedRevision, renditions) {
     const response = await apiFetch('/publications/' + encodeURIComponent(publicationId) + '/renditions', {
       method: 'PUT',
-      headers: { 'Idempotency-Key': 'liftx-renditions-' + Date.now() },
       body: JSON.stringify({ expected_revision: expectedRevision, renditions })
     });
     return response.json();
@@ -599,7 +603,6 @@
     const action = typeof scheduledAtISO === 'string' && scheduledAtISO.trim() ? 'schedule' : 'publish-now';
     const response = await apiFetch('/publications/' + encodeURIComponent(publicationId) + '/' + action, {
       method: 'POST',
-      headers: { 'Idempotency-Key': 'liftx-action-' + Date.now() },
       body: JSON.stringify({ expected_revision: expectedRevision, execution_intent: 'production' })
     });
     return response.json();
