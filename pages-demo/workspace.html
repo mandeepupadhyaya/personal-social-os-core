@@ -737,13 +737,23 @@
             const accounts = targets.map(pid => st.accounts[pid] && st.accounts[pid].backendAccountId).filter(Boolean);
             if (!accounts.length) { A.toast('Connect and verify an account before publishing', true); return; }
             const schedISO = draft.scheduledFor ? new Date(draft.scheduledFor).toISOString() : null;
-            const renditions = targets.map(pid => ({
-              social_account_id: st.accounts[pid].backendAccountId,
-              body: getCaption(pid),
-              title: draft.headline || 'LIFTX publication',
-              media: []
-            }));
             try {
+              const uploadedMedia = [];
+              for (const photo of draft.photos) {
+                if (photo.file instanceof File) {
+                  uploadedMedia.push(await A.uploadMedia(photo.file, { alt_text: photo.name }));
+                } else if (photo.url && photo.url.indexOf('data:') === 0) {
+                  const blob = await fetch(photo.url).then(response => response.blob());
+                  uploadedMedia.push(await A.uploadMedia(new File([blob], photo.name || 'liftx-upload', { type: blob.type }), { alt_text: photo.name }));
+                }
+              }
+              const media = uploadedMedia.filter(item => item && (item.id || item.media_id)).map(item => ({ media_id: item.id || item.media_id, role: 'attachment' }));
+              const renditions = targets.map(pid => ({
+                social_account_id: st.accounts[pid].backendAccountId,
+                body: getCaption(pid),
+                title: draft.headline || 'LIFTX publication',
+                media
+              }));
               pubBtn.disabled = true;
               A.toast(schedISO ? 'Creating scheduled publication…' : 'Publishing…');
               const publication = await A.createPublication({
