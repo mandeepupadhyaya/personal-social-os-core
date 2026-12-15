@@ -389,7 +389,9 @@ func (h *OAuthHandler) resolveOAuthCallbackSession(ctx context.Context, input *O
 		instanceRef = statePayload.ServerName
 	}
 
-	if middleware.GetUserID(ctx) == "" || middleware.GetUserID(ctx) != userID {
+	callbackUserID := middleware.GetUserID(ctx)
+	if callbackUserID != "" && callbackUserID != userID {
+		log.Printf("[OAuth Callback] platform=%q reason=session_mismatch", input.Platform)
 		resp, err := h.redirectWithOAuthFailure(input.Platform, "session_mismatch", nil, workspaceID)
 		return nil, resp, err
 	}
@@ -429,7 +431,13 @@ func (h *OAuthHandler) resolveOAuthCallbackAdapter(ctx context.Context, input *O
 }
 
 func (h *OAuthHandler) callbackErrorWorkspace(ctx context.Context, input *OAuthCallbackInput) string {
-	if input.Platform == "x" { payload, err := h.oauthStates.Consume(ctx, input.State); if err == nil && payload.Platform == "x" { return payload.WorkspaceID }; return "" }
+	if input.Platform == "x" {
+		payload, err := h.oauthStates.Consume(ctx, input.State)
+		if err == nil && payload.Platform == "x" {
+			return payload.WorkspaceID
+		}
+		return ""
+	}
 	payload, err := h.oauthStates.Consume(ctx, input.State)
 	if err != nil || payload.Platform != input.Platform {
 		return ""

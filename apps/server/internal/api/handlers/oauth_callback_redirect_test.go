@@ -22,9 +22,10 @@ import (
 )
 
 type directOAuthTestAdapter struct {
-	tokenUserID string
-	profileID   string
-	exchangeErr error
+	tokenUserID   string
+	profileID     string
+	exchangeErr   error
+	exchangeCalls int
 }
 
 func (a *directOAuthTestAdapter) GenerateAuthURL(state string) (string, map[string]string) {
@@ -32,6 +33,7 @@ func (a *directOAuthTestAdapter) GenerateAuthURL(state string) (string, map[stri
 }
 
 func (a *directOAuthTestAdapter) ExchangeCode(context.Context, string, map[string]string) (*platform.TokenResult, error) {
+	a.exchangeCalls++
 	if a.exchangeErr != nil {
 		return nil, a.exchangeErr
 	}
@@ -40,6 +42,47 @@ func (a *directOAuthTestAdapter) ExchangeCode(context.Context, string, map[strin
 		token.Extra = map[string]string{"user_id": a.tokenUserID}
 	}
 	return token, nil
+}
+
+func TestLinkedInOAuthCallbackExchangesAndSavesWithoutSessionCookie(t *testing.T) {
+	adapter := &directOAuthTestAdapter{}
+	e, state, db := newOAuthCallbackRedirectTestServer(t, "linkedin", adapter)
+
+	// The auth-url helper sent a fresh Bearer JWT; the provider callback sends
+	// neither that JWT nor a browser session cookie.
+	rec := oauthSelectionRequest(t, e, http.MethodGet,
+		"/api/v1/accounts/linkedin/callback?code=provider-code&state="+url.QueryEscape(state), nil, false)
+	result := rec.Result()
+	t.Cleanup(func() { _ = result.Body.Close() })
+
+	require.Equal(t, http.StatusTemporaryRedirect, rec.Code)
+	require.Equal(t, 1, adapter.exchangeCalls, "callback should reach token exchange")
+	require.Contains(t, result.Header.Get("Location"), "workspace_id=ws-1")
+
+	var accounts []models.SocialAccount
+	require.NoError(t, db.NewSelect().Model(&accounts).Where("workspace_id = ? AND platform = ?", "ws-1", "linkedin").Scan(t.Context()))
+	require.Len(t, accounts, 1, "callback should persist the linked account")
+}
+
+func TestXOAuthCallbackAcceptsStoredPKCEStateWithoutSessionCookie(t *testing.T) {
+	e, state, db := newOAuthCallbackRedirectTestServer(t, "x", platform.NewXAdapter(
+		"x-client", "x-secret", "https://app.openpost.test/api/v1/accounts/x/callback",
+	))
+	var challenge models.AuthChallenge
+	require.NoError(t, db.NewSelect().Model(&challenge).Where("id = ?", state).Scan(t.Context()))
+	var payload oauthstate.Payload
+	require.NoError(t, json.Unmarshal([]byte(challenge.Payload), &payload))
+	require.Equal(t, "ws-1", payload.WorkspaceID)
+	require.Equal(t, "user-1", payload.UserID)
+	require.NotEmpty(t, payload.CodeVerifier)
+
+	rec := oauthSelectionRequest(t, e, http.MethodGet,
+		"/api/v1/accounts/x/callback?error=access_denied&state="+url.QueryEscape(state), nil, false)
+	result := rec.Result()
+	t.Cleanup(func() { _ = result.Body.Close() })
+	require.Equal(t, http.StatusTemporaryRedirect, result.StatusCode)
+	require.Contains(t, result.Header.Get("Location"), "oauth_status=cancelled")
+	require.Contains(t, result.Header.Get("Location"), "workspace_id=ws-1")
 }
 
 func (a *directOAuthTestAdapter) RefreshCapability() platform.RefreshCapability {

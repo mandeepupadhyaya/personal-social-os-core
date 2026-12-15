@@ -8,7 +8,12 @@
     (function () {
       try {
         if (window.location.hostname.endsWith('.onrender.com')) {
-          window.location.replace('https://' + 'mandeepupadhyaya.github.io' + '/personal-social-os-core/setup.html?connected=1');
+          var params = new URLSearchParams(window.location.search);
+          var failed = params.has('oauth_error') || params.has('error') || params.get('oauth_status') === 'failed' || params.has('oauth_reason');
+          if (!failed && !params.has('connected')) params.set('connected', '1');
+          var query = params.toString();
+          var destination = 'https://' + 'mandeepupadhyaya.github.io' + '/personal-social-os-core/setup.html';
+          window.location.replace(destination + (query ? '?' + query : ''));
           return;
         }
         var raw = localStorage.getItem('social_media_agent_v2');
@@ -24,7 +29,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=20261215a">
+  <link rel="stylesheet" href="styles.css?v=20261215b">
 </head>
 <body>
   <main class="welcome-viewport">
