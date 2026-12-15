@@ -74,9 +74,6 @@ func (l *LinkedInAdapter) GenerateAuthURL(state string) (string, map[string]stri
 		scope = "r_basicprofile"
 	}
 	scope += " w_member_social"
-	if !l.disableThreadReplies {
-		scope += " w_member_social_feed"
-	}
 	if l.enableMemberReads {
 		scope += " r_member_social"
 	}
