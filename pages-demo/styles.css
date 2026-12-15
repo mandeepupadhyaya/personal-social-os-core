@@ -543,3 +543,27 @@ a { color: inherit; text-decoration: none; }
   gap: 16px; flex-wrap: wrap;
   margin-top: 36px; padding-top: 24px; border-top: 1px solid var(--border);
 }
+
+/* LiftX Brand Logos (seamless clickable horizontal lockup, light & dark swap) */
+.brand-logo-wrap { display: inline-flex; align-items: center; }
+.brand-home-link {
+  display: inline-flex; align-items: center; text-decoration: none;
+  cursor: pointer; user-select: none; -webkit-user-select: none;
+  transition: opacity 0.15s ease;
+}
+.brand-home-link:hover { opacity: 0.82; }
+.brand-logo {
+  display: block; width: auto; object-fit: contain;
+  pointer-events: none; user-select: none; -webkit-user-drag: none;
+}
+.brand-logo-dark { display: none; }
+[data-theme="dark"] .brand-logo-light { display: none; }
+[data-theme="dark"] .brand-logo-dark { display: block; }
+.topbar-brand { display: inline-flex; align-items: center; text-decoration: none; }
+.topbar-logo-img { height: 24px; }
+.sidebar-wordmark { display: inline-flex; align-items: center; text-decoration: none; }
+.sidebar-logo-img { height: 26px; }
+.welcome-logo { margin-bottom: 18px; }
+.welcome-logo .brand-logo { height: 34px; }
+.auth-logo { margin-bottom: 18px; }
+.auth-logo .brand-logo { height: 28px; }

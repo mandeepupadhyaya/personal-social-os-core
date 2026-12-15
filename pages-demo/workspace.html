@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Workspace — Social Media Agent</title>
+  <title>Workspace — LiftX</title>
+  <link rel="icon" type="image/png" href="liftx-favicon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -16,11 +17,11 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=20261215c">
+  <link rel="stylesheet" href="styles.css?v=20261216a">
 </head>
 <body>
   <div id="workspace-app"></div>
-  <script src="app.js?v=20261215c"></script>
+  <script src="app.js?v=20261216a"></script>
   <script>
     (function () {
       const A = window.App;
@@ -90,7 +91,7 @@
           <div class="sidebar-backdrop ${sidebarOpen ? 'open' : ''}" id="sidebar-backdrop"></div>
           <aside class="sidebar ${sidebarOpen ? 'open' : ''}" id="app-sidebar">
             <div class="sidebar-top">
-              <div class="sidebar-wordmark">SOCIAL MEDIA AGENT</div>
+              <a href="workspace.html" class="sidebar-wordmark brand-home-link" aria-label="LiftX Dashboard"><img src="liftx-logo.png" alt="LiftX" class="brand-logo brand-logo-light sidebar-logo-img" draggable="false"><img src="liftx-logo-dark.png" alt="LiftX" class="brand-logo brand-logo-dark sidebar-logo-img" draggable="false"></a>
               <button type="button" class="btn btn-ghost btn-icon sidebar-close-mobile" id="close-sidebar-btn" aria-label="Close sidebar">✕</button>
             </div>
             <nav class="sidebar-nav" aria-label="Primary">

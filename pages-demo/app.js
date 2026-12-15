@@ -875,7 +875,7 @@
     applyTheme(s.theme);
     root.innerHTML = `
       <header class="topbar">
-        <a href="index.html" class="topbar-brand">SOCIAL MEDIA AGENT</a>
+        <a href="index.html" class="topbar-brand brand-home-link" aria-label="LiftX Home"><img src="liftx-logo.png" alt="LiftX" class="brand-logo brand-logo-light topbar-logo-img" draggable="false"><img src="liftx-logo-dark.png" alt="LiftX" class="brand-logo brand-logo-dark topbar-logo-img" draggable="false"></a>
         <div class="topbar-actions">
           <button type="button" class="btn btn-sm" id="tb-theme">${s.theme === 'dark' ? 'Light Mode' : 'Dark Mode'}</button>
         <a href="workspace.html" class="btn btn-sm btn-primary" id="tb-open-workspace">Open Workspace</a>

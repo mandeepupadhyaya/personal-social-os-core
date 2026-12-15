@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Social Media Agent — Sign In</title>
+  <title>LiftX — Sign In</title>
+  <link rel="icon" type="image/png" href="liftx-favicon.png">
   <script>
     (function () {
       try {
@@ -20,7 +21,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=20261215c">
+  <link rel="stylesheet" href="styles.css?v=20261216a">
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <style>
     .auth-card {
@@ -242,9 +243,13 @@
   <main class="welcome-viewport">
     <div style="width: 100%; max-width: 460px;">
       <section class="auth-card" aria-label="Sign in">
+        <a href="index.html" class="brand-logo-wrap brand-home-link auth-logo" aria-label="LiftX Home">
+          <img src="liftx-logo.png" alt="LiftX" class="brand-logo brand-logo-light" draggable="false">
+          <img src="liftx-logo-dark.png" alt="LiftX" class="brand-logo brand-logo-dark" draggable="false">
+        </a>
         <div id="step-signin">
           <div class="eyebrow">STEP 1 OF 2 &middot; SIGN IN</div>
-          <h1 class="display-title">Sign in to Social Media Agent.</h1>
+          <h1 class="display-title">Sign in to LiftX.</h1>
           <p class="welcome-subtitle">Continue with your Google account or verify your email with a one-time code.</p>
 
           <button type="button" id="btn-google" class="btn btn-primary auth-btn-full">
@@ -286,7 +291,7 @@
         <div id="step-profile" class="auth-hidden">
           <div class="eyebrow">STEP 2 OF 2 &middot; YOUR PROFILE</div>
           <h1 class="display-title">Set your name and username.</h1>
-          <p class="welcome-subtitle">Choose how your profile appears inside Social Media Agent.</p>
+          <p class="welcome-subtitle">Choose how your profile appears inside LiftX.</p>
 
           <div class="auth-email-badge" id="verified-email-badge"></div>
 
@@ -317,7 +322,7 @@
     </div>
   </main>
 
-  <script src="app.js?v=20261215c"></script>
+  <script src="app.js?v=20261216a"></script>
   <script>
     (function () {
       var STORAGE_KEY = 'social_media_agent_v2';
