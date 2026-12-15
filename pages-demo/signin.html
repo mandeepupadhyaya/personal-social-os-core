@@ -11,14 +11,16 @@
         if (raw) {
           var s = JSON.parse(raw);
           if (s && s.theme === 'dark') document.documentElement.dataset.theme = 'dark';
-          if (s && s.sessionActive === true && s.auth && s.auth.signedIn === true) {
+          if (s && s.auth && s.auth.signedIn === true && s.backend && s.backend.token) {
+            s.sessionActive = true;
+            localStorage.setItem('social_media_agent_v2', JSON.stringify(s));
             window.location.replace('workspace.html');
           }
         }
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=20261214e">
+  <link rel="stylesheet" href="styles.css?v=20261215a">
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <style>
     .auth-card {
@@ -315,7 +317,7 @@
     </div>
   </main>
 
-  <script src="app.js?v=20261214e"></script>
+  <script src="app.js?v=20261215a"></script>
   <script>
     (function () {
       var STORAGE_KEY = 'social_media_agent_v2';
@@ -401,24 +403,53 @@ var GOOGLE_SCOPES = 'openid email profile';
         return String(val || '').toLowerCase().replace(/[^a-z0-9_.]/g, '');
       }
 
-      function goToStep2(email, method, googleProfile) {
+      async function goToStep2(email, method, googleProfile) {
         verifiedEmail = email;
         authMethod = method;
-verifiedPicture = (googleProfile && googleProfile.picture) || '';
-verifiedSub = (googleProfile && googleProfile.sub) || '';
+        verifiedPicture = (googleProfile && googleProfile.picture) || '';
+        verifiedSub = (googleProfile && googleProfile.sub) || '';
         verifiedEmailBadge.textContent = email;
 
         var existing = loadStateSafe();
-        if (existing && existing.profile) {
-          if (existing.profile.name && !profileNameInput.value) {
-            profileNameInput.value = existing.profile.name;
-          }
-          if (existing.profile.username && !profileUsernameInput.value) {
-            profileUsernameInput.value = cleanUsername(existing.profile.username);
-          }
+        var savedProfile = existing && existing.profile && existing.profile.username && existing.profile.name
+          && (!existing.profile.email || existing.profile.email.toLowerCase() === email.toLowerCase())
+          ? existing.profile : null;
+        if (!savedProfile && existing && existing.backend && existing.backend.token && window.SocialAgent) {
+          try {
+            var meResponse = await window.SocialAgent.apiFetch('/auth/me');
+            var profile = await meResponse.json();
+            profile = profile.user || profile.data || profile;
+            if (profile && profile.email && profile.email.toLowerCase() === email.toLowerCase()
+                && profile.username && (profile.display_name || profile.name)) {
+              existing.profile = Object.assign({}, existing.profile || {}, {
+                name: profile.display_name || profile.name,
+                username: profile.username,
+                email: profile.email || email,
+                picture: profile.avatar_url || (existing.profile && existing.profile.picture) || ''
+              });
+              savedProfile = existing.profile;
+            } else if (profile && profile.email && profile.email.toLowerCase() !== email.toLowerCase()) {
+              delete existing.backend;
+              existing.auth = { signedIn: false };
+            }
+          } catch (e) {}
         }
-if (googleProfile && googleProfile.name) { profileNameInput.value = googleProfile.name; }
-if (!profileUsernameInput.value) { profileUsernameInput.value = cleanUsername((googleProfile && googleProfile.name) ? googleProfile.name : (email.indexOf('@') > 0 ? email.split('@')[0] : email)) || 'user'; }
+        if (savedProfile) {
+          existing.auth = {
+            signedIn: true,
+            method: method,
+            email: email,
+            verifiedAt: new Date().toISOString(),
+            sub: (googleProfile && googleProfile.sub) || (existing.auth && existing.auth.sub) || '',
+            picture: (googleProfile && googleProfile.picture) || existing.profile.picture || ''
+          };
+          existing.profile.email = email;
+          saveStateSafe(existing);
+          activateBackendSession(existing, 'workspace.html');
+          return;
+        }
+        if (googleProfile && googleProfile.name && !profileNameInput.value) profileNameInput.value = googleProfile.name;
+        if (!profileUsernameInput.value) { profileUsernameInput.value = cleanUsername((googleProfile && googleProfile.name) ? googleProfile.name : (email.indexOf('@') > 0 ? email.split('@')[0] : email)) || 'user'; }
         if (!profileUsernameInput.value && email.indexOf('@') > 0) {
           profileUsernameInput.value = cleanUsername(email.split('@')[0]);
         }
@@ -426,6 +457,31 @@ if (!profileUsernameInput.value) { profileUsernameInput.value = cleanUsername((g
         stepSignin.classList.add('auth-hidden');
         stepProfile.classList.remove('auth-hidden');
         profileNameInput.focus();
+      }
+
+      function activateBackendSession(state, destination) {
+        function showSessionError(message) {
+          if (destination === 'workspace.html') {
+            showError(state.auth && state.auth.method === 'google' ? googleError : otpError, message);
+          } else {
+            showError(profileError, message);
+          }
+        }
+        try {
+          state.sessionActive = false;
+          saveStateSafe(state);
+          Promise.resolve(window.SocialAgent.ensureBackendSession()).then(function () {
+            var current = loadStateSafe();
+            current.sessionActive = !!(current.auth && current.auth.signedIn && current.backend && current.backend.token);
+            saveStateSafe(current);
+            if (current.sessionActive) window.location.href = destination;
+            else showSessionError('Unable to start your session. Please try again.');
+          }).catch(function (err) {
+            showSessionError((err && err.message) || 'Unable to start your session. Please try again.');
+          });
+        } catch (err) {
+          showSessionError((err && err.message) || 'Unable to start your session. Please try again.');
+        }
       }
 
       function setGoogleBtnBusy(busy) {
@@ -625,7 +681,7 @@ picture: verifiedPicture || (state.profile && state.profile.picture) || '',
 sub: verifiedSub || (state.profile && state.profile.sub) || ''
         });
         saveStateSafe(state);
-        window.location.href = 'setup.html';
+        activateBackendSession(state, 'setup.html');
       });
     })();
   </script>

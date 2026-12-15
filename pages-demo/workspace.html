@@ -16,11 +16,11 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=20261214e">
+  <link rel="stylesheet" href="styles.css?v=20261215a">
 </head>
 <body>
   <div id="workspace-app"></div>
-  <script src="app.js?v=20261214e"></script>
+  <script src="app.js?v=20261215a"></script>
   <script>
     (function () {
       const A = window.App;
@@ -32,6 +32,14 @@
       let expandedQueueId = null;
 
       const initState = A.getState();
+      initState.profile = Object.assign({ name: '', initials: '', role: '' }, initState.profile || {});
+      initState.accounts = initState.accounts || {};
+      A.PLATFORMS.forEach(p => { initState.accounts[p.id] = Object.assign({ connected: false }, initState.accounts[p.id] || {}); });
+      initState.queue = Array.isArray(initState.queue) ? initState.queue : [];
+      initState.achievements = Array.isArray(initState.achievements) ? initState.achievements : [];
+      initState.templates = Array.isArray(initState.templates) ? initState.templates : [];
+      initState.notifications = Array.isArray(initState.notifications) ? initState.notifications : [];
+      A.saveState(initState);
       const defaultTargets = A.PLATFORMS.filter(p => initState.accounts[p.id]?.connected).map(p => p.id);
 
       const draft = {
@@ -798,6 +806,8 @@
             }
           };
 
+        }
+
         if (space === 'schedule') {
           const aiToggle = document.getElementById('ai-autosched-toggle');
           if (aiToggle) aiToggle.onchange = () => {
@@ -1003,7 +1013,7 @@
         }
       }
 
-      function render() {
+      function renderApp() {
         const s = A.getState();
         A.applyTheme(s.theme);
         const bodyHtml = space === 'write'
@@ -1021,11 +1031,27 @@
         bindEvents();
       }
 
+      function render() {
+        try {
+          renderApp();
+        } catch (err) {
+          const root = document.getElementById('workspace-app');
+          if (root) root.textContent = 'Workspace could not be rendered. Please refresh the page.';
+          A.toast('Workspace could not be rendered: ' + (err && err.message ? err.message : 'unknown error'), true);
+        }
+      }
+
       document.addEventListener('click', () => {
         if (popoverOpen) { popoverOpen = false; render(); }
       });
 
+      A.subscribe(render);
       render();
+      A.syncBackendAccounts().then(function () {
+        render();
+      }).catch(function (err) {
+        A.toast('Could not refresh connected accounts: ' + (err && err.message ? err.message : 'request failed'), true);
+      });
     })();
   </script>
 </body>

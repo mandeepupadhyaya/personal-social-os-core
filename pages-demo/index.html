@@ -15,14 +15,16 @@
         if (raw) {
           var s = JSON.parse(raw);
           if (s && s.theme === 'dark') document.documentElement.dataset.theme = 'dark';
-          if (s && s.sessionActive === true) {
+          if (s && s.auth && s.auth.signedIn && s.backend && s.backend.token) {
+            s.sessionActive = true;
+            localStorage.setItem('social_media_agent_v2', JSON.stringify(s));
             window.location.replace('workspace.html');
           }
         }
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=20261214e">
+  <link rel="stylesheet" href="styles.css?v=20261215a">
 </head>
 <body>
   <main class="welcome-viewport">

@@ -352,6 +352,7 @@
 
   function expireFrontendSession() {
     const state = loadState();
+    state.sessionActive = false;
     delete state.backend;
     delete state.googleCredential;
     if (state.auth) {
@@ -366,6 +367,10 @@
   async function ensureBackendSession() {
     const state = loadState();
     if (state.backend && state.backend.token && state.backend.workspaceId) {
+      if (state.auth && state.auth.signedIn && state.sessionActive !== true) {
+        state.sessionActive = true;
+        saveState(state);
+      }
       return { token: state.backend.token, workspaceId: state.backend.workspaceId };
     }
     const email = (state.auth && state.auth.email) || (state.profile && state.profile.email) || '';
@@ -387,7 +392,11 @@
             const workspaces = Array.isArray(wsData) ? wsData : (wsData.workspaces || wsData.items || wsData.data || []);
             state.backend.workspaceId = workspaces[0] && workspaces[0].id;
           }
-          if (state.backend.workspaceId) { saveState(state); return state.backend; }
+          if (state.backend.workspaceId) {
+            if (state.auth && state.auth.signedIn) state.sessionActive = true;
+            saveState(state);
+            return state.backend;
+          }
         }
       } else if (googleRes.status === 401) {
         expireFrontendSession();
@@ -465,6 +474,7 @@
       throw new Error('Could not determine workspaceId');
     }
     state.backend = { token, workspaceId };
+    if (state.auth && state.auth.signedIn) state.sessionActive = true;
     saveState(state);
     return { token, workspaceId };
     }
@@ -574,15 +584,22 @@
     const data = await res.json();
     const accounts = Array.isArray(data) ? data : (data.accounts || data.items || data.data || []);
     const state = loadState();
+    PLATFORMS.forEach(function (platform) {
+      state.accounts[platform.id].connected = false;
+      state.accounts[platform.id].backendAccountId = null;
+    });
     accounts.forEach(function (acc) {
-      if (!acc || !acc.platform) return;
-      const localPid = FRONTEND_PLATFORM_MAP[acc.platform] || acc.platform;
+      if (!acc) return;
+      const platformName = acc.platform || acc.provider;
+      if (!platformName) return;
+      const localPid = FRONTEND_PLATFORM_MAP[platformName] || platformName;
+      if (!state.accounts[localPid]) return;
       const existing = state.accounts[localPid] || {};
-      const uname = (acc.account_username || '').replace(/^@/, '');
-      state.accounts[ localPid] =Object.assign({}, existing, {
-        connected: true,
-        handle: uname ? ('@' + uname) : (existing.handle || ''),
-        displayName: acc.alias || uname || existing.displayName || '',
+      const uname = String(acc.account_username || acc.username || '').replace(/^@/, '');
+      state.accounts[localPid] = Object.assign({}, existing, {
+        connected: acc.is_active !== false,
+        handle: uname ? ('@' + uname) : '',
+        displayName: acc.alias || acc.display_name || acc.displayName || uname || '',
         backendAccountId: acc.id
       });
     });
@@ -826,6 +843,12 @@
   function logOut() {
     const s = loadState();
     s.sessionActive = false;
+    if (s.auth) {
+      s.auth.signedIn = false;
+      delete s.auth.credential;
+      delete s.auth.idToken;
+    }
+    delete s.backend;
     saveState(s);
     window.location.href = 'index.html';
   }
@@ -840,12 +863,20 @@
         <a href="index.html" class="topbar-brand">SOCIAL MEDIA AGENT</a>
         <div class="topbar-actions">
           <button type="button" class="btn btn-sm" id="tb-theme">${s.theme === 'dark' ? 'Light Mode' : 'Dark Mode'}</button>
-          <a href="workspace.html" class="btn btn-sm btn-primary">Open Workspace</a>
+        <a href="workspace.html" class="btn btn-sm btn-primary" id="tb-open-workspace">Open Workspace</a>
         </div>
       </header>
     `;
     const tbTheme = document.getElementById('tb-theme');
     if (tbTheme) tbTheme.onclick = () => toggleTheme(() => renderTopbar(rootId));
+    const openWorkspace = document.getElementById('tb-open-workspace');
+    if (openWorkspace) openWorkspace.onclick = () => {
+      const state = loadState();
+      if (state.auth && state.auth.signedIn && state.backend && state.backend.token) {
+        state.sessionActive = true;
+        saveState(state);
+      }
+    };
   }
 
   applyTheme(loadState().theme);
@@ -888,10 +919,4 @@
 
   window.SocialAgent = window.SA = window.App = API;
 
-  try {
-    const _initState = loadState();
-    if (_initState.auth && _initState.auth.signedIn) {
-      syncBackendAccounts().catch(function () {});
-    }
-  } catch (_) {}
 })();
