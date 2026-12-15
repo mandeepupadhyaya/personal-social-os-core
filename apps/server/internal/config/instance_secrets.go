@@ -72,8 +72,13 @@ type SecretResolution struct {
 func (c *Config) ResolveInstanceSecrets(dataDir string, encryptedDataExists func() (bool, error)) (SecretResolution, error) {
 	resolution := SecretResolution{JWTSecret: SecretFromEnvironment, EncryptionKey: SecretFromEnvironment}
 	if c.Edition == EditionCloud {
-		// Hosted keeps its existing contract: both secrets come from the
-		// deployment. Refuse to run with weak ones.
+		// Hosted derives a stable JWT signing key from the required encryption
+		// key when no dedicated JWT secret is configured. This keeps sessions
+		// valid across restarts without adding another deployment secret.
+		if strings.TrimSpace(c.JWTSecret) == "" && WeakSecretReason(c.EncryptionKey) == "" {
+			c.JWTSecret = deriveJWTSecret(c.EncryptionKey)
+			resolution.JWTSecret = SecretGenerated
+		}
 		return resolution, validateBootstrapSecrets(c.JWTSecret, c.EncryptionKey)
 	}
 	resolution.Path = InstanceSecretsPath(dataDir)
@@ -105,6 +110,11 @@ func (c *Config) ResolveInstanceSecrets(dataDir string, encryptedDataExists func
 		return resolution, validateSecrets(c.JWTSecret, "", true)
 	}
 	return resolution, validateBootstrapSecrets(c.JWTSecret, c.EncryptionKey)
+}
+
+func deriveJWTSecret(encryptionKey string) string {
+	sum := sha256.Sum256([]byte("openpost-jwt:" + encryptionKey))
+	return hex.EncodeToString(sum[:])
 }
 
 // resolveEncryptionKey applies the encryption key rules of

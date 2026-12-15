@@ -350,7 +350,20 @@
     };
   }
 
-    async function ensureBackendSession() {
+  function expireFrontendSession() {
+    const state = loadState();
+    delete state.backend;
+    delete state.googleCredential;
+    if (state.auth) {
+      delete state.auth.credential;
+      delete state.auth.idToken;
+    }
+    saveState(state);
+    toast('Session expired — please sign in again.', true);
+    window.location.href = 'signin.html';
+  }
+
+  async function ensureBackendSession() {
     const state = loadState();
     if (state.backend && state.backend.token && state.backend.workspaceId) {
       return { token: state.backend.token, workspaceId: state.backend.workspaceId };
@@ -376,6 +389,11 @@
           }
           if (state.backend.workspaceId) { saveState(state); return state.backend; }
         }
+      } else if (googleRes.status === 401) {
+        expireFrontendSession();
+        const expired = new Error('Session expired');
+        expired.sessionExpired = true;
+        throw expired;
       } else if (googleRes.status !== 404 && googleRes.status !== 501) {
         const googleBody = await googleRes.json().catch(() => ({}));
         throw new Error(googleBody.detail || 'Google sign-in verification failed');
@@ -473,7 +491,12 @@
     if (res.status === 401 && tries === 0) {
       const fresh = loadState();
       if (fresh.backend) { delete fresh.backend.token; saveState(fresh); }
-      await ensureBackendSession();
+      try {
+        await ensureBackendSession();
+      } catch (err) {
+        if (!err || !err.sessionExpired) expireFrontendSession();
+        throw err;
+      }
       return apiFetch(path, options, 1);
     }
     if (!res.ok) {
@@ -546,14 +569,8 @@
   }
 
   async function syncBackendAccounts() {
-    const { token, workspaceId } = await ensureBackendSession();
-    const res = await fetch(BACKEND_API_BASE + '/accounts?workspace_id=' + encodeURIComponent(workspaceId), {
-      headers: { 'Authorization': 'Bearer ' + token }
-    });
-    if (!res.ok) {
-      const errBody = await res.json().catch(() => ({}));
-      throw new Error(errBody.detail || errBody.error || errBody.message || ('Failed to sync accounts (' + res.status + ')'));
-    }
+    const { workspaceId } = await ensureBackendSession();
+    const res = await apiFetch('/accounts?workspace_id=' + encodeURIComponent(workspaceId));
     const data = await res.json();
     const accounts = Array.isArray(data) ? data : (data.accounts || data.items || data.data || []);
     const state = loadState();
@@ -577,25 +594,19 @@
     const p = PLATFORMS.find(x => x.id === platformId);
     if (!p) return;
     try {
-      const { token, workspaceId } = await ensureBackendSession();
+      const { workspaceId } = await ensureBackendSession();
       const backendPlatform = BACKEND_PLATFORM_MAP[platformId] || platformId;
-      const res = await fetch(
-        BACKEND_API_BASE + '/accounts/' + encodeURIComponent(backendPlatform) + '/auth-url?workspace_id=' + encodeURIComponent(workspaceId),
-        { headers: { 'Authorization': 'Bearer ' + token } }
-      );
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        const msg = data.detail || data.error || data.message || ('OAuth failed (' + res.status + ')');
-        toast(p.name + ' OAuth error: ' + msg + ' — please configure ' + p.name + ' OAuth app keys on Render.', true);
-        return;
-      }
+      const res = await apiFetch('/accounts/' + encodeURIComponent(backendPlatform) + '/auth-url?workspace_id=' + encodeURIComponent(workspaceId));
+      const data = await res.json();
       if (data && data.url) {
         window.location.href = data.url;
         return;
       }
-      toast(p.name + ' OAuth URL not returned by backend — please configure ' + p.name + ' OAuth app keys on Render.', true);
+      toast(p.name + ' OAuth URL was not returned by the server.', true);
     } catch (err) {
-      if (err && err.message !== 'Not signed in') {
+      if (err && err.status === 404) {
+        toast(p.name + ' OAuth is not configured on the server.', true);
+      } else if (err && err.message !== 'Not signed in' && err.message !== 'Session expired') {
         toast((err && err.message) ? err.message : ('Failed to start ' + p.name + ' OAuth'), true);
       }
     }
