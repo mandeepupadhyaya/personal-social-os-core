@@ -668,8 +668,7 @@
     try {
       const { workspaceId } = await ensureBackendSession();
       const backendPlatform = BACKEND_PLATFORM_MAP[platformId] || platformId;
-      const extraQuery = backendPlatform === 'instagram' ? '&connection_mode=instagram_login' : '';
-      const res = await apiFetch('/accounts/' + encodeURIComponent(backendPlatform) + '/auth-url?workspace_id=' + encodeURIComponent(workspaceId) + extraQuery);
+      const res = await apiFetch('/accounts/' + encodeURIComponent(backendPlatform) + '/auth-url?workspace_id=' + encodeURIComponent(workspaceId));
       const data = await res.json();
       if (data && data.url) {
         window.location.href = data.url;
