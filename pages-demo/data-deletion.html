@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Data Deletion Instructions — LiftX</title>
+  <link rel="icon" type="image/png" href="liftx-favicon.png">
+  <script>
+    (function () {
+      try {
+        var raw = localStorage.getItem('social_media_agent_v2');
+        if (raw) {
+          var s = JSON.parse(raw);
+          if (s && s.theme === 'dark') document.documentElement.dataset.theme = 'dark';
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="styles.css?v=20261216g">
+  <style>
+    .legal-container { max-width: 760px; margin: 0 auto; padding: 36px 20px 64px; }
+    .legal-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 32px 28px; box-shadow: var(--shadow-sm); }
+    .legal-card h1 { font-family: var(--font-serif); font-weight: 400; font-size: clamp(1.75rem, 5vw, 2.3rem); margin: 8px 0 8px; line-height: 1.15; }
+    .legal-card h2 { font-size: 16px; font-weight: 600; margin: 24px 0 8px; }
+    .legal-card p, .legal-card li { color: var(--text-secondary); font-size: 14px; line-height: 1.65; }
+    .legal-card ol, .legal-card ul { padding-left: 20px; margin: 8px 0 12px; }
+    .legal-nav { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 28px; padding-top: 18px; border-top: 1px solid var(--border); font-size: 13px; }
+    .legal-nav a { color: var(--accent-text); text-decoration: underline; text-underline-offset: 3px; }
+    @media (max-width: 640px) { .legal-container { padding: 20px 14px 48px; } .legal-card { padding: 22px 18px; } }
+  </style>
+</head>
+<body>
+  <main class="legal-container">
+    <article class="legal-card">
+      <a href="index.html" class="brand-logo-wrap brand-home-link auth-logo" aria-label="LiftX Home">
+        <img src="liftx-logo.png" alt="LiftX" class="brand-logo brand-logo-light" draggable="false">
+        <img src="liftx-logo-dark.png" alt="LiftX" class="brand-logo brand-logo-dark" draggable="false">
+      </a>
+      <div class="eyebrow">User Data Control</div>
+      <h1>Data Deletion Instructions</h1>
+      <p>LiftX respects your control over your account and connected social media data. You can revoke permissions and request complete deletion of your LiftX data at any time using the steps below.</p>
+
+      <h2>Option 1: Disconnect Inside LiftX</h2>
+      <ol>
+        <li>Sign in to your <a href="workspace.html" style="color:var(--accent-text);text-decoration:underline;">LiftX Workspace</a>.</li>
+        <li>Under <strong>CONNECTED</strong> in the sidebar (or via the bottom menu → <strong>My Accounts</strong>), select the platform you want to remove (Facebook, Instagram, Threads, LinkedIn, or X).</li>
+        <li>Click <strong>Disconnect</strong> to remove the connected account from your workspace.</li>
+      </ol>
+
+      <h2>Option 2: Revoke Access via Facebook / Meta Settings</h2>
+      <ol>
+        <li>Open your Facebook account and go to <strong>Settings &amp; Privacy → Settings</strong>.</li>
+        <li>In the left menu, select <strong>Security and Login → Business Integrations</strong> (or <strong>Apps and Websites</strong>).</li>
+        <li>Find <strong>LIFTX</strong> in the list and click <strong>Remove</strong>.</li>
+        <li>Confirm removal to immediately revoke LiftX's access tokens for your Facebook Page and linked Instagram account.</li>
+      </ol>
+
+      <h2>Option 3: Request Full Account &amp; Database Deletion</h2>
+      <p>To permanently delete your LiftX workspace account, stored OAuth tokens, drafts, scheduled queue entries, and uploaded media from our servers, send a deletion request to the developer contact email shown on the LiftX app listing in Meta App Settings with the subject <strong>"LiftX Data Deletion Request"</strong> and include the email address associated with your LiftX account. All associated records will be permanently deleted within 7 business days.</p>
+
+      <nav class="legal-nav" aria-label="Legal navigation">
+        <a href="index.html">← Back to LiftX</a>
+        <a href="privacy.html">Privacy Policy</a>
+      </nav>
+    </article>
+  </main>
+</body>
+</html>
