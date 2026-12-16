@@ -109,6 +109,7 @@
       var callbackError = callbackUrl.searchParams.get('oauth_error') || callbackUrl.searchParams.get('error');
       var callbackStatus = callbackUrl.searchParams.get('oauth_status');
       var callbackReason = callbackUrl.searchParams.get('oauth_reason');
+      var callbackDiagnostic = callbackUrl.searchParams.get('oauth_diagnostic');
       if (returnedFromOAuth || callbackError || callbackStatus || callbackReason) {
         ['connected', 'oauth_error', 'error', 'oauth_status', 'oauth_reason', 'oauth_diagnostic'].forEach(function (key) {
           callbackUrl.searchParams.delete(key);
@@ -116,7 +117,7 @@
         window.history.replaceState({}, document.title, callbackUrl.pathname + callbackUrl.search + callbackUrl.hash);
       }
       if (callbackError || callbackStatus === 'failed' || callbackReason) {
-        SA.toast('OAuth connection failed: ' + (callbackError || callbackReason || 'authorization_failed'), true);
+        SA.toast('OAuth connection failed: ' + (callbackError || callbackReason || 'authorization_failed') + (callbackDiagnostic ? ' — ' + callbackDiagnostic : ''), true);
       } else if (callbackStatus === 'cancelled') {
         SA.toast('OAuth connection was cancelled.', true);
       }
