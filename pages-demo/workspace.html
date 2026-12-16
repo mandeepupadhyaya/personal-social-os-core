@@ -1397,19 +1397,30 @@
       }
 
       function getPlatformStatusMeta(accAn, isConn) {
-        if (!isConn) return { badge: 'Setup', cls: 'warn', foot: 'Not linked', note: '' };
-        if (!accAn) return { badge: 'Live', cls: '', foot: 'Connected', note: '' };
+        if (!isConn) return { badge: 'Setup', cls: 'warn', foot: 'Not linked', note: '', canEnable: false };
+        if (!accAn) return { badge: 'Live', cls: '', foot: 'Connected', note: '', canEnable: false };
         const st = String(accAn.status || '').toLowerCase();
+        const errCode = String(accAn.error_code || '').toLowerCase();
         const missing = []
           .concat(Array.isArray(accAn.missing_account_scopes) ? accAn.missing_account_scopes : [])
           .concat(Array.isArray(accAn.missing_content_scopes) ? accAn.missing_content_scopes : []);
         const errMsg = String(accAn.error_message || '').trim();
+        if (errCode === 'feature_disabled') {
+          return {
+            badge: 'Enable',
+            cls: 'warn',
+            foot: 'Turn on analytics',
+            note: 'Analytics is off by default on newly linked accounts. Turn it on to collect live followers and post metrics.',
+            canEnable: true
+          };
+        }
         if (st === 'permission_required') {
           return {
-            badge: 'Scope',
+            badge: 'Permissions',
             cls: 'warn',
-            foot: 'Scope required',
-            note: errMsg || (missing.length ? ('Missing permissions: ' + missing.join(', ')) : 'Additional analytics permission required.')
+            foot: 'Reconnect needed',
+            note: errMsg || (missing.length ? ('Missing permissions: ' + missing.join(', ')) : 'Additional analytics permission required.'),
+            canEnable: false
           };
         }
         if (st === 'rate_limited') {
@@ -1476,11 +1487,15 @@
 
       function renderPlatformDetailView(s, pid, items, allDests) {
         const p = A.PLATFORMS.find(x => x.id === pid) || A.PLATFORMS[0];
-        const isConn = !!(s.accounts[p.id] && s.accounts[p.id].connected);
+        const accObj = s.accounts[p.id] || {};
+        const isConn = !!accObj.connected;
+        const accBackendId = accObj.backendAccountId || (getPlatformAccountAnalytics(s.analytics, p.id) || {}).id || '';
         const an = s.analytics || null;
         const accAn = getPlatformAccountAnalytics(an, p.id);
         const pContent = getPlatformContentAnalytics(an, p.id);
         const statusMeta = getPlatformStatusMeta(accAn, isConn);
+        const importData = (s.postImports && s.postImports[p.id]) || null;
+        const importedPosts = Array.isArray(importData && importData.posts) ? importData.posts : [];
 
         const pDests = allDests.filter(d => d.platformId === p.id);
         const pPub = pDests.filter(d => d.status === 'published').length;
@@ -1500,7 +1515,7 @@
           return sum + getContentMetric(c, 'likes') + getContentMetric(c, 'comments') + getContentMetric(c, 'shares') + getContentMetric(c, 'reposts') + getContentMetric(c, 'quotes') + getContentMetric(c, 'saves') + getContentMetric(c, 'clicks');
         }, 0);
         const totalVis = pContent.reduce((sum, c) => sum + (getContentMetric(c, 'views') || getContentMetric(c, 'reach') || getContentMetric(c, 'impressions')), 0);
-        const livePostsCount = Math.max(pContent.length, pPub);
+        const livePostsCount = Math.max(pContent.length, pPub) + importedPosts.length;
 
         const engBars = [
           { label: 'Likes', val: totalLikes },
@@ -1532,34 +1547,66 @@
           </svg>
         `;
 
-        const recentPosts = pContent.length
-          ? pContent.slice(0, 6).map(c => {
-              const dt = c.published_at ? new Date(c.published_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
-              const lk = getContentMetric(c, 'likes');
-              const cm = getContentMetric(c, 'comments');
-              const sh = getContentMetric(c, 'shares') + getContentMetric(c, 'reposts') + getContentMetric(c, 'quotes');
-              const vw = getContentMetric(c, 'views') || getContentMetric(c, 'reach') || getContentMetric(c, 'impressions');
-              const titleText = String(c.title || c.excerpt || 'Published Post').slice(0, 64);
-              const avail = String(c.metric_availability || '');
-              const metricsLine = avail === 'unavailable'
-                ? `<span class="lx-pill warn">${esc(c.error_code || 'Unavailable')}</span>`
-                : `<span style="font-size:11.5px;color:var(--lx-muted);white-space:nowrap;">${formatCompactNum(vw)} views · ${formatCompactNum(lk)} likes · ${formatCompactNum(cm)} cmt · ${formatCompactNum(sh)} sh</span>`;
-              return `
-                <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 10px;border:1px solid var(--lx-border);border-radius:10px;background:var(--lx-subtle);">
-                  <div style="min-width:0;">
-                    <div style="font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(titleText)}</div>
-                    <div style="display:flex;align-items:center;gap:8px;margin-top:2px;flex-wrap:wrap;">
-                      ${dt ? `<span style="font-size:11px;color:var(--lx-muted);">${esc(dt)}</span>` : ''}
-                      ${metricsLine}
-                    </div>
+        const mergedPostRows = [];
+        const seenUrls = new Set();
+        pContent.forEach(c => {
+          if (c.external_url) seenUrls.add(c.external_url);
+          const dt = c.published_at ? new Date(c.published_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
+          const ts = c.published_at ? new Date(c.published_at).getTime() : 0;
+          const lk = getContentMetric(c, 'likes');
+          const cm = getContentMetric(c, 'comments');
+          const sh = getContentMetric(c, 'shares') + getContentMetric(c, 'reposts') + getContentMetric(c, 'quotes');
+          const vw = getContentMetric(c, 'views') || getContentMetric(c, 'reach') || getContentMetric(c, 'impressions');
+          const titleText = String(c.title || c.excerpt || 'Published Post').slice(0, 64);
+          const avail = String(c.metric_availability || '');
+          const errTag = c.error_code === 'feature_disabled' ? 'Enable analytics' : (c.error_code || 'Pending');
+          const metricsLine = avail === 'unavailable'
+            ? `<span class="lx-pill warn">${esc(errTag)}</span>`
+            : `<span style="font-size:11.5px;color:var(--lx-muted);white-space:nowrap;">${formatCompactNum(vw)} views · ${formatCompactNum(lk)} likes · ${formatCompactNum(cm)} cmt · ${formatCompactNum(sh)} sh</span>`;
+          mergedPostRows.push({
+            ts,
+            html: `
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 10px;border:1px solid var(--lx-border);border-radius:10px;background:var(--lx-subtle);">
+                <div style="min-width:0;">
+                  <div style="font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(titleText)}</div>
+                  <div style="display:flex;align-items:center;gap:8px;margin-top:2px;flex-wrap:wrap;">
+                    ${dt ? `<span style="font-size:11px;color:var(--lx-muted);">${esc(dt)}</span>` : ''}
+                    ${metricsLine}
                   </div>
-                  ${c.external_url ? `<a href="${esc(c.external_url)}" target="_blank" rel="noopener" class="btn btn-sm" style="flex-shrink:0;">Open ↗</a>` : ''}
                 </div>
-              `;
-            }).join('')
-          : (pDests.filter(d => d.status === 'published').slice(0, 6).map(d => {
-              const dt = d.scheduledFor ? new Date(d.scheduledFor).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
-              return `
+                ${c.external_url ? `<a href="${esc(c.external_url)}" target="_blank" rel="noopener" class="btn btn-sm" style="flex-shrink:0;">Open ↗</a>` : ''}
+              </div>
+            `
+          });
+        });
+        importedPosts.forEach(ip => {
+          if (ip.external_url && seenUrls.has(ip.external_url)) return;
+          const dt = ip.published_at ? new Date(ip.published_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
+          const ts = ip.published_at ? new Date(ip.published_at).getTime() : 0;
+          const titleText = String(ip.title || ip.text || 'Native Post').slice(0, 64);
+          mergedPostRows.push({
+            ts,
+            html: `
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 10px;border:1px solid var(--lx-border);border-radius:10px;background:var(--lx-subtle);">
+                <div style="min-width:0;">
+                  <div style="font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(titleText)}</div>
+                  <div style="display:flex;align-items:center;gap:8px;margin-top:2px;flex-wrap:wrap;">
+                    ${dt ? `<span style="font-size:11px;color:var(--lx-muted);">${esc(dt)}</span>` : ''}
+                    <span class="lx-pill">Native</span>
+                  </div>
+                </div>
+                ${ip.external_url ? `<a href="${esc(ip.external_url)}" target="_blank" rel="noopener" class="btn btn-sm" style="flex-shrink:0;">Open ↗</a>` : ''}
+              </div>
+            `
+          });
+        });
+        if (!mergedPostRows.length) {
+          pDests.filter(d => d.status === 'published').slice(0, 6).forEach(d => {
+            const dt = d.scheduledFor ? new Date(d.scheduledFor).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
+            const ts = d.scheduledFor ? new Date(d.scheduledFor).getTime() : 0;
+            mergedPostRows.push({
+              ts,
+              html: `
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 10px;border:1px solid var(--lx-border);border-radius:10px;background:var(--lx-subtle);">
                   <div style="min-width:0;">
                     <div style="font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(d.headline || 'Published Post')}</div>
@@ -1567,8 +1614,23 @@
                   </div>
                   ${d.externalUrl ? `<a href="${esc(d.externalUrl)}" target="_blank" rel="noopener" class="btn btn-sm" style="flex-shrink:0;">Open ↗</a>` : ''}
                 </div>
-              `;
-            }).join('') || `<div style="padding:22px 12px;text-align:center;font-size:12.5px;color:var(--lx-muted);">No published ${p.name} posts in this range yet.</div>`);
+              `
+            });
+          });
+        }
+        mergedPostRows.sort((a, b) => b.ts - a.ts);
+        const recentPosts = mergedPostRows.slice(0, 8).map(r => r.html).join('') || `<div style="padding:22px 12px;text-align:center;font-size:12.5px;color:var(--lx-muted);">No published ${p.name} posts in this range yet.</div>`;
+
+        let nativeSyncControlHtml = '';
+        if (isConn && accBackendId) {
+          if (importData && importData.supported) {
+            nativeSyncControlHtml = importData.enabled
+              ? `<button type="button" class="btn btn-sm" data-toggle-import="${esc(accBackendId)}" data-import-plat="${p.id}" data-import-next="0" title="Auto-importing new native ${p.name} posts">Native Sync: ON</button>`
+              : `<button type="button" class="btn btn-primary btn-sm" data-toggle-import="${esc(accBackendId)}" data-import-plat="${p.id}" data-import-next="1" title="Import posts published directly on ${p.name}">+ Sync Native Posts</button>`;
+          } else if (importData && !importData.supported) {
+            nativeSyncControlHtml = `<span class="lx-pill" title="${esc(importData.unavailable_reason || 'Native post sync unavailable on this platform')}">Native N/A</span>`;
+          }
+        }
 
         const switcherHtml = A.PLATFORMS.map(pl => `<button type="button" class="chip-pill ${pl.id === p.id ? 'active' : ''}" data-open-plat-detail="${pl.id}">${platformIconSvg(pl.id, 13, pl.id === p.id)}<span>${pl.name}</span></button>`).join('');
 
@@ -1593,9 +1655,11 @@
           <div class="pill-row" style="margin-bottom:14px;">${switcherHtml}</div>
 
           ${statusMeta.note ? `
-            <div class="lx-card" style="padding:10px 14px;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;gap:10px;border-color:${statusMeta.cls === 'warn' ? '#F59E0B' : 'var(--lx-border)'};">
+            <div class="lx-card" style="padding:10px 14px;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;border-color:${statusMeta.cls === 'warn' ? '#F59E0B' : 'var(--lx-border)'};">
               <span style="font-size:12.5px;color:var(--lx-text);">${esc(statusMeta.note)}</span>
-              <span class="lx-pill ${statusMeta.cls}" style="flex-shrink:0;">${esc(statusMeta.badge)}</span>
+              ${statusMeta.canEnable && accBackendId
+                ? `<button type="button" class="btn btn-primary btn-sm" data-enable-analytics="${esc(accBackendId)}" data-enable-plat="${p.id}" style="flex-shrink:0;">Enable Analytics</button>`
+                : `<span class="lx-pill ${statusMeta.cls}" style="flex-shrink:0;">${esc(statusMeta.badge)}</span>`}
             </div>
           ` : ''}
 
@@ -1608,7 +1672,7 @@
 
           <section class="plat-detail-charts">
             <div class="lx-card lx-panel"><div class="lx-panel-head"><h2 class="lx-panel-title">Post Engagement</h2><span class="lx-pill">${insightsRange.toUpperCase()}</span></div><div class="svg-chart-wrap">${engSvg}</div></div>
-            <div class="lx-card lx-panel"><div class="lx-panel-head"><h2 class="lx-panel-title">Recent Posts</h2><span class="lx-pill">${livePostsCount} live</span></div><div style="display:grid;gap:8px;max-height:220px;overflow:auto;">${recentPosts}</div></div>
+            <div class="lx-card lx-panel"><div class="lx-panel-head"><h2 class="lx-panel-title">Recent Posts</h2><div style="display:flex;align-items:center;gap:6px;">${nativeSyncControlHtml}<span class="lx-pill">${livePostsCount} live</span></div></div><div style="display:grid;gap:8px;max-height:220px;overflow:auto;">${recentPosts}</div></div>
           </section>
         `;
       }
@@ -1742,8 +1806,19 @@
         const rawSliceCounts = A.PLATFORMS.map(p => {
           const contentCnt = getPlatformContentAnalytics(an, p.id).length;
           const destCnt = allDests.filter(d => d.platformId === p.id).length;
-          return { p, count: Math.max(contentCnt, destCnt), connected: !!(s.accounts[p.id] && s.accounts[p.id].connected) };
+          const impCnt = (s.postImports && s.postImports[p.id] && Array.isArray(s.postImports[p.id].posts)) ? s.postImports[p.id].posts.length : 0;
+          return { p, count: Math.max(contentCnt, destCnt) + impCnt, connected: !!(s.accounts[p.id] && s.accounts[p.id].connected) };
         });
+        const disabledAnalyticsIds = A.PLATFORMS
+          .map(p => {
+            const acc = s.accounts[p.id];
+            const accAn = getPlatformAccountAnalytics(an, p.id);
+            if (acc && acc.connected && acc.backendAccountId && accAn && String(accAn.error_code || '').toLowerCase() === 'feature_disabled') {
+              return acc.backendAccountId;
+            }
+            return null;
+          })
+          .filter(Boolean);
         const totalPiePosts = rawSliceCounts.reduce((acc, r) => acc + r.count, 0);
         const pieSlices = lastPieSlices = rawSliceCounts.map(({ p, count, connected }) => {
           const cfg = piePalette[p.id] || { short: p.code, color: '#2563EB', side: '#1D4ED8' };
@@ -1826,6 +1901,12 @@
         }).join('');
 
         return `
+          ${disabledAnalyticsIds.length ? `
+            <div class="lx-card" style="padding:10px 14px;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;border-color:#2563EB;">
+              <span style="font-size:12.5px;color:var(--lx-text);">Live analytics is turned off on ${disabledAnalyticsIds.length} connected account${disabledAnalyticsIds.length > 1 ? 's' : ''}. Turn it on to pull your real followers &amp; engagement.</span>
+              <button type="button" class="btn btn-primary btn-sm" id="enable-all-analytics-btn">Enable Live Analytics</button>
+            </div>
+          ` : ''}
           <section class="lx-kpi-row">
             <div class="lx-card lx-kpi">
               <div class="lx-kpi-head"><span>Visibility</span><span class="lx-pill">${insightsRange.toUpperCase()}</span></div>
@@ -2171,16 +2252,64 @@
           if (syncBtn) syncBtn.onclick = async () => {
             syncingQueue = true; render();
             try {
+              await A.ensureAnalyticsEnabledForConnected().catch(() => {});
               await A.refreshBackendAnalytics().catch(() => {});
+              await new Promise(r => setTimeout(r, 1400));
               await Promise.allSettled([
                 A.syncBackendAccounts(),
                 A.syncBackendPublications(),
-                A.syncBackendAnalytics(analyticsDaysFromRange(insightsRange))
+                A.syncBackendAnalytics(analyticsDaysFromRange(insightsRange)),
+                A.syncAllPostImports()
               ]);
               A.toast('Live analytics refreshed');
             }
             finally { syncingQueue = false; render(); }
           };
+          const enableAllBtn = document.getElementById('enable-all-analytics-btn');
+          if (enableAllBtn) enableAllBtn.onclick = async () => {
+            enableAllBtn.disabled = true; enableAllBtn.textContent = 'Enabling…';
+            try {
+              await A.enableAccountAnalytics();
+              await A.refreshBackendAnalytics().catch(() => {});
+              await new Promise(r => setTimeout(r, 1800));
+              await Promise.allSettled([
+                A.syncBackendAnalytics(analyticsDaysFromRange(insightsRange)),
+                A.syncAllPostImports()
+              ]);
+              A.toast('Live analytics enabled — collecting metrics');
+            } catch (err) {
+              A.toast((err && err.message) || 'Could not enable analytics', true);
+            } finally { render(); }
+          };
+          document.querySelectorAll('[data-enable-analytics]').forEach(btn => {
+            btn.onclick = async () => {
+              const accId = btn.dataset.enableAnalytics;
+              btn.disabled = true; btn.textContent = 'Enabling…';
+              try {
+                await A.enableAccountAnalytics([accId]);
+                await A.refreshBackendAnalytics().catch(() => {});
+                await new Promise(r => setTimeout(r, 1800));
+                await A.syncBackendAnalytics(analyticsDaysFromRange(insightsRange));
+                A.toast('Analytics enabled — collecting live metrics');
+              } catch (err) {
+                A.toast((err && err.message) || 'Could not enable analytics', true);
+              } finally { render(); }
+            };
+          });
+          document.querySelectorAll('[data-toggle-import]').forEach(btn => {
+            btn.onclick = async () => {
+              const accId = btn.dataset.toggleImport;
+              const pid = btn.dataset.importPlat;
+              const nextEnabled = btn.dataset.importNext === '1';
+              btn.disabled = true; btn.textContent = nextEnabled ? 'Enabling…' : 'Updating…';
+              try {
+                await A.setAccountPostImports(accId, nextEnabled, pid);
+                A.toast(nextEnabled ? 'Native post sync enabled' : 'Native post sync paused');
+              } catch (err) {
+                A.toast((err && err.message) || 'Native post sync unavailable', true);
+              } finally { render(); }
+            };
+          });
           // Interactive, Revolvable & Rotatable 3D Portfolio Mix Pie Chart
         const mixWrap = document.getElementById('portfolio-mix-wrap');
         const mixPill = document.getElementById('pie-live-pill');
@@ -2663,17 +2792,30 @@
       render();
       if (initState.backend && initState.backend.token) {
         syncingQueue = true;
-        Promise.allSettled([A.syncBackendAccounts(), A.syncBackendProfile(), A.syncBackendPublications(), A.syncBackendAnalytics(analyticsDaysFromRange(insightsRange))]).then(() => {
-          syncingQueue = false;
-          if (!targetsTouched) {
-            const latest = A.getState();
-            const liveTargets = A.PLATFORMS.filter(p => latest.accounts[p.id]?.connected).map(p => p.id);
-            if (liveTargets.length) {
-              draft.targetPlatforms = liveTargets;
-              if (!liveTargets.includes(draft.previewPlatform)) draft.previewPlatform = liveTargets[0];
+        Promise.allSettled([A.syncBackendAccounts(), A.syncBackendProfile(), A.syncBackendPublications()]).then(async () => {
+          try {
+            const res = await A.ensureAnalyticsEnabledForConnected().catch(() => ({ enabledCount: 0 }));
+            await Promise.allSettled([
+              A.syncBackendAnalytics(analyticsDaysFromRange(insightsRange)),
+              A.syncAllPostImports()
+            ]);
+            if (res && res.enabledCount > 0) {
+              setTimeout(() => {
+                A.syncBackendAnalytics(analyticsDaysFromRange(insightsRange)).then(render).catch(() => {});
+              }, 3500);
             }
+          } finally {
+            syncingQueue = false;
+            if (!targetsTouched) {
+              const latest = A.getState();
+              const liveTargets = A.PLATFORMS.filter(p => latest.accounts[p.id]?.connected).map(p => p.id);
+              if (liveTargets.length) {
+                draft.targetPlatforms = liveTargets;
+                if (!liveTargets.includes(draft.previewPlatform)) draft.previewPlatform = liveTargets[0];
+              }
+            }
+            render();
           }
-          render();
         });
       }
     })();

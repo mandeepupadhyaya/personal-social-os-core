@@ -160,6 +160,8 @@
       analytics: null,
       analyticsDays: 30,
       lastAnalyticsSyncAt: '',
+      accountFeatures: {},
+      postImports: {},
       profile: {
         name: 'LiftX Member',
         initials: 'LX',
@@ -833,6 +835,127 @@
     return res.json();
   }
 
+  function getConnectedBackendAccountIds(state) {
+    const st = state || loadState();
+    return PLATFORMS
+      .map(p => st.accounts && st.accounts[p.id] && st.accounts[p.id].connected ? st.accounts[p.id].backendAccountId : null)
+      .filter(Boolean);
+  }
+
+  async function syncAccountFeatures(accountIds) {
+    const { workspaceId } = await ensureBackendSession();
+    const ids = Array.isArray(accountIds) && accountIds.length ? accountIds : getConnectedBackendAccountIds();
+    if (!ids.length) return [];
+    const res = await apiFetch(
+      '/account-features?workspace_id=' + encodeURIComponent(workspaceId) +
+      '&account_ids=' + encodeURIComponent(ids.join(','))
+    );
+    const raw = await res.json();
+    const list = Array.isArray(raw) ? raw : (Array.isArray(raw && raw.features) ? raw.features : []);
+    const state = loadState();
+    const byPlat = Object.assign({}, state.accountFeatures || {});
+    list.forEach(item => {
+      if (!item) return;
+      const pid = normalizeAnalyticsPlatform(item.platform);
+      if (!byPlat[pid]) byPlat[pid] = {};
+      byPlat[pid][item.feature] = item;
+    });
+    state.accountFeatures = byPlat;
+    saveState(state);
+    return list;
+  }
+
+  async function enableAccountAnalytics(accountIds) {
+    const { workspaceId } = await ensureBackendSession();
+    const ids = Array.isArray(accountIds) && accountIds.length ? accountIds : getConnectedBackendAccountIds();
+    if (!ids.length) return [];
+    const choices = ids.map(id => ({
+      account_id: id,
+      feature: 'analytics',
+      enabled: true,
+      source: 'liftx_dashboard'
+    }));
+    const res = await apiFetch('/account-features', {
+      method: 'POST',
+      body: JSON.stringify({ workspace_id: workspaceId, choices })
+    });
+    const raw = await res.json();
+    const list = Array.isArray(raw) ? raw : (Array.isArray(raw && raw.features) ? raw.features : []);
+    const state = loadState();
+    const byPlat = Object.assign({}, state.accountFeatures || {});
+    list.forEach(item => {
+      if (!item) return;
+      const pid = normalizeAnalyticsPlatform(item.platform);
+      if (!byPlat[pid]) byPlat[pid] = {};
+      byPlat[pid][item.feature] = item;
+    });
+    state.accountFeatures = byPlat;
+    saveState(state);
+    return list;
+  }
+
+  async function ensureAnalyticsEnabledForConnected() {
+    const ids = getConnectedBackendAccountIds();
+    if (!ids.length) return { enabledCount: 0, features: [] };
+    const features = await syncAccountFeatures(ids);
+    const toEnable = features
+      .filter(f => f && f.feature === 'analytics' && f.supported && !f.stored_exists)
+      .map(f => f.social_account_id)
+      .filter(Boolean);
+    if (toEnable.length) {
+      await enableAccountAnalytics(toEnable);
+      await refreshBackendAnalytics().catch(() => {});
+    }
+    return { enabledCount: toEnable.length, features };
+  }
+
+  async function syncAccountPostImports(accountId, pidHint) {
+    if (!accountId) return null;
+    const { workspaceId } = await ensureBackendSession();
+    const res = await apiFetch(
+      '/accounts/' + encodeURIComponent(accountId) +
+      '/post-imports?workspace_id=' + encodeURIComponent(workspaceId) +
+      '&limit=50'
+    );
+    const data = await res.json();
+    const pid = pidHint || normalizeAnalyticsPlatform(data && data.platform);
+    if (pid) {
+      const state = loadState();
+      state.postImports = Object.assign({}, state.postImports || {});
+      state.postImports[pid] = data;
+      saveState(state);
+    }
+    return data;
+  }
+
+  async function setAccountPostImports(accountId, enabled, pidHint) {
+    if (!accountId) return null;
+    const { workspaceId } = await ensureBackendSession();
+    const res = await apiFetch('/accounts/' + encodeURIComponent(accountId) + '/post-imports', {
+      method: 'PUT',
+      body: JSON.stringify({ workspace_id: workspaceId, enabled: !!enabled })
+    });
+    const data = await res.json();
+    const pid = pidHint || normalizeAnalyticsPlatform(data && data.platform);
+    if (pid) {
+      const state = loadState();
+      state.postImports = Object.assign({}, state.postImports || {});
+      state.postImports[pid] = data;
+      saveState(state);
+    }
+    return data;
+  }
+
+  async function syncAllPostImports() {
+    const state = loadState();
+    const pairs = PLATFORMS
+      .map(p => ({ pid: p.id, id: state.accounts && state.accounts[p.id] && state.accounts[p.id].connected ? state.accounts[p.id].backendAccountId : null }))
+      .filter(x => x.id);
+    if (!pairs.length) return {};
+    await Promise.allSettled(pairs.map(x => syncAccountPostImports(x.id, x.pid)));
+    return loadState().postImports || {};
+  }
+
   async function retryFailedPublication(publicationId) {
     await ensureBackendSession();
     const res = await apiFetch('/publications/' + encodeURIComponent(publicationId) + '/retry-failed', {
@@ -1185,7 +1308,7 @@
     logOut,
     renderTopbar,
     ensureBackendSession,
-    computeInitials, syncBackendAccounts, syncBackendProfile, updateBackendProfile, syncBackendPublications, syncBackendAnalytics, refreshBackendAnalytics, mapBackendPublication, retryFailedPublication, cancelPublication, deletePublication, apiFetch, wakeBackend, createPublication, upsertPublicationRenditions, approvePublication, getPublication, publishPublication, uploadMedia
+    computeInitials, syncBackendAccounts, syncBackendProfile, updateBackendProfile, syncBackendPublications, syncBackendAnalytics, refreshBackendAnalytics, syncAccountFeatures, enableAccountAnalytics, ensureAnalyticsEnabledForConnected, syncAccountPostImports, setAccountPostImports, syncAllPostImports, mapBackendPublication, retryFailedPublication, cancelPublication, deletePublication, apiFetch, wakeBackend, createPublication, upsertPublicationRenditions, approvePublication, getPublication, publishPublication, uploadMedia
   };
 
   window.SocialAgent = window.SA = window.App = API;
