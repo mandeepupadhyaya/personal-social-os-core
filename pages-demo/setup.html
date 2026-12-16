@@ -38,7 +38,7 @@
     </div>
   </main>
 
-  <script src="app.js?v=20261216k"></script>
+  <script src="app.js?v=20261217a"></script>
   <script>
     (function () {
       var SA = window.SocialAgent;
@@ -74,9 +74,9 @@
           btn.onclick = function () {
             var pid = btn.dataset.pid;
             if (state.accounts[pid] && state.accounts[pid].connected) {
-              SA.openManageModal(pid);
+              SA.openManageModal(pid, render);
             } else {
-              SA.openSetupModal(pid);
+              SA.openSetupModal(pid, render);
             }
           };
         });
@@ -116,12 +116,21 @@
         window.history.replaceState({}, document.title, callbackUrl.pathname + callbackUrl.search + callbackUrl.hash);
       }
       if (callbackError || callbackStatus === 'failed' || callbackReason) {
-        SA.toast('OAuth connection failed: ' + (callbackError || callbackReason || 'authorization_failed'), true);
+        var errCode = callbackError || callbackReason || 'authorization_failed';
+        var errText = errCode === 'invalid_state'
+          ? 'OAuth session expired or the server just restarted — click Connect & Verify again to retry.'
+          : ('OAuth connection failed: ' + errCode);
+        SA.toast(errText, true);
       } else if (callbackStatus === 'cancelled') {
         SA.toast('OAuth connection was cancelled.', true);
       }
       SA.syncBackendAccounts().then(function () {
+        SA.ensureAnalyticsEnabledForConnected().catch(function () {});
         render();
+        var pending = SA.getAccountsPendingHistoryChoice ? SA.getAccountsPendingHistoryChoice() : [];
+        if (pending.length) {
+          SA.openSyncPreferenceModal(pending, render);
+        }
       }).catch(function (err) {
         render();
         SA.toast('Could not refresh connected accounts: ' + (err && err.message ? err.message : 'request failed'), true);

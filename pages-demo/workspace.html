@@ -279,7 +279,7 @@
 </head>
 <body>
   <div id="workspace-app"></div>
-  <script src="app.js?v=20261216l"></script>
+  <script src="app.js?v=20261217a"></script>
   <script>
     (function () {
       const A = window.App;
@@ -2884,6 +2884,10 @@
               }
             }
             render();
+            const pendingHistory = A.getAccountsPendingHistoryChoice ? A.getAccountsPendingHistoryChoice() : [];
+            if (pendingHistory.length && A.openSyncPreferenceModal) {
+              A.openSyncPreferenceModal(pendingHistory, render);
+            }
           }
         });
       }

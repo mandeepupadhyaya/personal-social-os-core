@@ -32,6 +32,12 @@ services:
         sync: false
       - key: LINKEDIN_REDIRECT_URI
         sync: false
+      - key: OPENPOST_LINKEDIN_AUTH_MODE
+        sync: false
+      - key: OPENPOST_LINKEDIN_ORGANIZATIONS_ENABLED
+        sync: false
+      - key: OPENPOST_LINKEDIN_MEMBER_ANALYTICS_ENABLED
+        sync: false
       - key: THREADS_CLIENT_ID
         sync: false
       - key: THREADS_CLIENT_SECRET

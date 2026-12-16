@@ -162,6 +162,7 @@
       lastAnalyticsSyncAt: '',
       accountFeatures: {},
       postImports: {},
+      historyPreferences: {},
       profile: {
         name: 'LiftX Member',
         initials: 'LX',
@@ -993,15 +994,118 @@
     return latest.postImports;
   }
 
+  function getAccountsPendingHistoryChoice(state) {
+    const st = state || loadState();
+    const prefs = (st && st.historyPreferences) || {};
+    return PLATFORMS
+      .map(p => {
+        const acc = st.accounts && st.accounts[p.id];
+        if (acc && acc.connected && acc.backendAccountId && !prefs[acc.backendAccountId]) {
+          return {
+            pid: p.id,
+            name: p.name,
+            id: acc.backendAccountId,
+            handle: acc.handle || '',
+            displayName: acc.displayName || p.name
+          };
+        }
+        return null;
+      })
+      .filter(Boolean);
+  }
+
+  function openSyncPreferenceModal(pendingList, onDone) {
+    const list = Array.isArray(pendingList) && pendingList.length ? pendingList : getAccountsPendingHistoryChoice();
+    if (!list.length) return;
+    const ids = list.map(x => x.id).filter(Boolean);
+    enableAccountAnalytics(ids).then(() => refreshBackendAnalytics().catch(() => {})).catch(() => {});
+
+    const namesHtml = list.map(x =>
+      `<span class="status-pill ready" style="display:inline-flex;align-items:center;gap:6px;"><strong>${escapeHtml(x.name)}</strong>${x.handle ? ' · ' + escapeHtml(x.handle) : ''}</span>`
+    ).join(' ');
+
+    openModal({
+      title: list.length === 1 ? `Account Connected — ${list[0].name}` : `${list.length} Accounts Connected`,
+      bodyHtml: `
+        <div style="display:grid;gap:12px;">
+          <div style="display:flex;flex-wrap:wrap;gap:6px;">${namesHtml}</div>
+          <div class="small" style="line-height:1.5;">
+            <strong>Live profile &amp; follower tracking is already ON.</strong> Choose whether LIFTX should also pull your past posts or start fresh from today:
+          </div>
+          <div style="display:grid;gap:8px;">
+            <div class="card" style="padding:12px;border:1px solid var(--border);">
+              <div style="font-weight:600;font-size:13.5px;margin-bottom:3px;">Import Past History</div>
+              <div class="small muted">Pull existing posts and historical activity alongside your live followers, profile details, and ongoing performance.</div>
+            </div>
+            <div class="card" style="padding:12px;border:1px solid var(--border);">
+              <div style="font-weight:600;font-size:13.5px;margin-bottom:3px;">Start Fresh from Today</div>
+              <div class="small muted">Skip older posts. Still tracks your current followers, profile details, and all new growth &amp; posts starting right now.</div>
+            </div>
+          </div>
+        </div>
+      `,
+      footerHtml: `
+        <button type="button" class="btn" id="sa-sync-pref-fresh">Start Fresh from Today</button>
+        <button type="button" class="btn btn-primary" id="sa-sync-pref-past">Import Past History</button>
+      `
+    });
+
+    async function applyChoice(mode) {
+      const freshBtn = document.getElementById('sa-sync-pref-fresh');
+      const pastBtn = document.getElementById('sa-sync-pref-past');
+      if (freshBtn) freshBtn.disabled = true;
+      if (pastBtn) pastBtn.disabled = true;
+      if (mode === 'past' && pastBtn) pastBtn.textContent = 'Importing…';
+      if (mode === 'fresh' && freshBtn) freshBtn.textContent = 'Saving…';
+      try {
+        const st = loadState();
+        st.historyPreferences = Object.assign({}, st.historyPreferences || {});
+        const nowIso = new Date().toISOString();
+        list.forEach(x => {
+          st.historyPreferences[x.id] = { mode, decidedAt: nowIso, platformId: x.pid };
+        });
+        saveState(st);
+        await enableAccountAnalytics(ids).catch(() => {});
+        if (mode === 'past') {
+          await Promise.allSettled(list.map(x => setAccountPostImports(x.id, true, x.pid, 3650)));
+        } else {
+          await Promise.allSettled(list.map(x => setAccountPostImports(x.id, false, x.pid)));
+        }
+        await refreshBackendAnalytics().catch(() => {});
+        await Promise.allSettled([
+          syncBackendAnalytics(st.analyticsDays || 30),
+          syncAllPostImports()
+        ]);
+        closeModal();
+        toast(mode === 'past'
+          ? 'Capturing live followers & importing past history'
+          : 'Tracking live followers & channel growth from today');
+        if (onDone) onDone();
+      } catch (err) {
+        closeModal();
+        toast((err && err.message) || 'Saved preference', false);
+        if (onDone) onDone();
+      }
+    }
+
+    const freshBtn = document.getElementById('sa-sync-pref-fresh');
+    const pastBtn = document.getElementById('sa-sync-pref-past');
+    if (freshBtn) freshBtn.onclick = () => applyChoice('fresh');
+    if (pastBtn) pastBtn.onclick = () => applyChoice('past');
+  }
+
   async function enableAllSupportedPostImports(backfillDays) {
     const current = await syncAllPostImports();
     const state = loadState();
+    const prefs = state.historyPreferences || {};
     const days = Number.isFinite(Number(backfillDays)) ? Number(backfillDays) : 3650;
     const toEnable = PLATFORMS
       .map(p => {
         const acc = state.accounts && state.accounts[p.id];
         const imp = current && current[p.id];
-        if (acc && acc.connected && acc.backendAccountId && imp && imp.supported && (!imp.enabled || !Array.isArray(imp.posts) || imp.posts.length === 0)) {
+        const pref = acc && acc.backendAccountId ? prefs[acc.backendAccountId] : null;
+        if (pref && pref.mode === 'fresh') return null;
+        if (acc && acc.connected && acc.backendAccountId && pref && pref.mode === 'past' && imp && imp.supported && (!imp.enabled || !Array.isArray(imp.posts) || imp.posts.length === 0)) {
           return { pid: p.id, id: acc.backendAccountId };
         }
         return null;
@@ -1085,6 +1189,11 @@
           <span class="small">Pause publishing to ${p.name}</span>
           <input type="checkbox" id="sa-mgr-paused" ${acc.rules.paused ? 'checked' : ''}>
         </label>
+        ${acc.backendAccountId ? `
+        <label class="check-row">
+          <span class="small">Import past ${p.name} posts (followers &amp; live metrics always ON)</span>
+          <input type="checkbox" id="sa-mgr-import-past" ${((s.historyPreferences && s.historyPreferences[acc.backendAccountId] && s.historyPreferences[acc.backendAccountId].mode) === 'past') ? 'checked' : ''}>
+        </label>` : ''}
       `,
       footerHtml: `
         <button type="button" class="btn btn-danger" id="sa-mgr-disconnect">Disconnect</button>
@@ -1100,12 +1209,21 @@
       toast(`${p.name} disconnected`);
       if (onDone) onDone();
     };
-    document.getElementById('sa-mgr-save').onclick = () => {
+    document.getElementById('sa-mgr-save').onclick = async () => {
       const st = loadState();
       const h = document.getElementById('sa-mgr-handle').value.trim();
       if (h) st.accounts[platformId].handle = h;
       st.accounts[platformId].rules.paused = document.getElementById('sa-mgr-paused').checked;
-      saveState(st);
+      const pastEl = document.getElementById('sa-mgr-import-past');
+      if (pastEl && acc.backendAccountId) {
+        const wantPast = pastEl.checked;
+        st.historyPreferences = Object.assign({}, st.historyPreferences || {});
+        st.historyPreferences[acc.backendAccountId] = { mode: wantPast ? 'past' : 'fresh', decidedAt: new Date().toISOString(), platformId };
+        saveState(st);
+        await setAccountPostImports(acc.backendAccountId, wantPast, platformId, 3650).catch(() => {});
+      } else {
+        saveState(st);
+      }
       addAudit(`Updated ${p.name}`, `Paused: ${st.accounts[platformId].rules.paused}`);
       closeModal();
       toast(`${p.name} updated`);
@@ -1364,7 +1482,7 @@
     logOut,
     renderTopbar,
     ensureBackendSession,
-    computeInitials, syncBackendAccounts, syncBackendProfile, updateBackendProfile, syncBackendPublications, syncBackendAnalytics, refreshBackendAnalytics, syncAccountFeatures, enableAccountAnalytics, ensureAnalyticsEnabledForConnected, syncAccountPostImports, setAccountPostImports, syncAllPostImports, enableAllSupportedPostImports, mapBackendPublication, retryFailedPublication, cancelPublication, deletePublication, apiFetch, wakeBackend, createPublication, upsertPublicationRenditions, approvePublication, getPublication, publishPublication, uploadMedia
+    computeInitials, syncBackendAccounts, syncBackendProfile, updateBackendProfile, syncBackendPublications, syncBackendAnalytics, refreshBackendAnalytics, syncAccountFeatures, enableAccountAnalytics, ensureAnalyticsEnabledForConnected, syncAccountPostImports, setAccountPostImports, syncAllPostImports, enableAllSupportedPostImports, getAccountsPendingHistoryChoice, openSyncPreferenceModal, mapBackendPublication, retryFailedPublication, cancelPublication, deletePublication, apiFetch, wakeBackend, createPublication, upsertPublicationRenditions, approvePublication, getPublication, publishPublication, uploadMedia
   };
 
   window.SocialAgent = window.SA = window.App = API;
