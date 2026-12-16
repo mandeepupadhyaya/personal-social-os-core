@@ -1371,28 +1371,147 @@
         `;
       }
 
+      function formatCompactNum(val) {
+        const n = Number(val) || 0;
+        if (Math.abs(n) >= 1000000) return (n / 1000000).toFixed(1).replace(/\.0$/, '') + 'M';
+        if (Math.abs(n) >= 1000) return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'K';
+        return String(Math.round(n));
+      }
+
+      function analyticsDaysFromRange(r) {
+        return r === '7d' ? 7 : (r === '90d' ? 90 : 30);
+      }
+
+      function getPlatformAccountAnalytics(an, pid) {
+        if (!an || !Array.isArray(an.accounts)) return null;
+        return an.accounts.find(a => a && (a.platformId === pid || String(a.platform || '').toLowerCase() === pid)) || null;
+      }
+
+      function getPlatformContentAnalytics(an, pid) {
+        if (!an || !Array.isArray(an.content)) return [];
+        return an.content.filter(c => c && (c.platformId === pid || String(c.platform || '').toLowerCase() === pid));
+      }
+
+      function getContentMetric(c, key) {
+        return Number(c && c.metrics && c.metrics[key]) || 0;
+      }
+
+      function getPlatformStatusMeta(accAn, isConn) {
+        if (!isConn) return { badge: 'Setup', cls: 'warn', foot: 'Not linked', note: '' };
+        if (!accAn) return { badge: 'Live', cls: '', foot: 'Connected', note: '' };
+        const st = String(accAn.status || '').toLowerCase();
+        const missing = []
+          .concat(Array.isArray(accAn.missing_account_scopes) ? accAn.missing_account_scopes : [])
+          .concat(Array.isArray(accAn.missing_content_scopes) ? accAn.missing_content_scopes : []);
+        const errMsg = String(accAn.error_message || '').trim();
+        if (st === 'permission_required') {
+          return {
+            badge: 'Scope',
+            cls: 'warn',
+            foot: 'Scope required',
+            note: errMsg || (missing.length ? ('Missing permissions: ' + missing.join(', ')) : 'Additional analytics permission required.')
+          };
+        }
+        if (st === 'rate_limited') {
+          return {
+            badge: 'API Limit',
+            cls: 'warn',
+            foot: 'Tier / rate limit',
+            note: errMsg || 'Platform API tier or rate limit reached.'
+          };
+        }
+        if (st === 'unsupported') {
+          return {
+            badge: 'API Tier',
+            cls: 'warn',
+            foot: 'API access needed',
+            note: errMsg || 'Platform analytics requires elevated API approval.'
+          };
+        }
+        if (st === 'pending') {
+          return {
+            badge: 'Syncing',
+            cls: '',
+            foot: 'Collecting…',
+            note: errMsg || 'Analytics sync is queued.'
+          };
+        }
+        if (st === 'failed') {
+          return {
+            badge: 'Retry',
+            cls: 'warn',
+            foot: 'Sync failed',
+            note: errMsg || 'Last analytics sync failed.'
+          };
+        }
+        const syncedLabel = accAn.last_synced_at
+          ? ('Synced ' + new Date(accAn.last_synced_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }))
+          : 'Live';
+        return { badge: 'Live', cls: '', foot: syncedLabel, note: '' };
+      }
+
+      function getPlatformSparkValues(an, accAn, pid) {
+        if (accAn && Array.isArray(accAn.follower_series) && accAn.follower_series.length >= 2) {
+          return accAn.follower_series.slice(-10).map(pt => ({ label: pt.date || '', v: Number(pt.value) || 0 }));
+        }
+        const trendSrc = (an && an.trends && Array.isArray(an.trends.engagement) && an.trends.engagement.length)
+          ? an.trends.engagement
+          : (an && an.trends && Array.isArray(an.trends.visibility) ? an.trends.visibility : []);
+        if (trendSrc.length >= 2) {
+          return trendSrc.slice(-10).map(pt => {
+            const pSum = Array.isArray(pt.items)
+              ? pt.items.filter(it => it && it.platformId === pid).reduce((acc, it) => acc + (Number(it.value) || 0), 0)
+              : 0;
+            return { label: pt.date || '', v: pSum };
+          });
+        }
+        return [
+          { label: '', v: 0 },
+          { label: '', v: 0 },
+          { label: '', v: 0 },
+          { label: '', v: 0 },
+          { label: '', v: 0 }
+        ];
+      }
+
       function renderPlatformDetailView(s, pid, items, allDests) {
         const p = A.PLATFORMS.find(x => x.id === pid) || A.PLATFORMS[0];
         const isConn = !!(s.accounts[p.id] && s.accounts[p.id].connected);
+        const an = s.analytics || null;
+        const accAn = getPlatformAccountAnalytics(an, p.id);
+        const pContent = getPlatformContentAnalytics(an, p.id);
+        const statusMeta = getPlatformStatusMeta(accAn, isConn);
+
         const pDests = allDests.filter(d => d.platformId === p.id);
         const pPub = pDests.filter(d => d.status === 'published').length;
         const pFail = pDests.filter(d => d.status === 'failed').length;
         const pRate = (pPub + pFail) ? Math.round((pPub / (pPub + pFail)) * 100) : 100;
-        const rangeMult = insightsRange === '7d' ? 1 : (insightsRange === '90d' ? 4 : 2);
-        const seedFactor = Math.max(1, pPub) * rangeMult;
-        const impressions = pPub > 0 ? (p.id === 'li' ? 1240 : p.id === 'x' ? 980 : 860) * seedFactor : 0;
-        const engRate = pPub > 0 ? (p.id === 'li' ? '5.4%' : p.id === 'x' ? '3.8%' : '4.6%') : '—';
-        const avgRetention = pPub > 0 ? (p.id === 'li' ? '68%' : p.id === 'x' ? '61%' : '64%') : '—';
+
+        const followers = Number(accAn && accAn.metrics && accAn.metrics.followers) || 0;
+        const followerDelta = accAn && typeof accAn.follower_delta === 'number' ? accAn.follower_delta : null;
+        const totalLikes = pContent.reduce((sum, c) => sum + getContentMetric(c, 'likes'), 0);
+        const totalComments = pContent.reduce((sum, c) => sum + getContentMetric(c, 'comments'), 0);
+        const totalShares = pContent.reduce((sum, c) => sum + getContentMetric(c, 'shares') + getContentMetric(c, 'reposts') + getContentMetric(c, 'quotes'), 0);
+        const totalSaves = pContent.reduce((sum, c) => sum + getContentMetric(c, 'saves'), 0);
+        const totalClicks = pContent.reduce((sum, c) => sum + getContentMetric(c, 'clicks'), 0);
+        const totalEng = pContent.reduce((sum, c) => {
+          const explicit = Number(c && c.engagement);
+          if (Number.isFinite(explicit) && explicit > 0) return sum + explicit;
+          return sum + getContentMetric(c, 'likes') + getContentMetric(c, 'comments') + getContentMetric(c, 'shares') + getContentMetric(c, 'reposts') + getContentMetric(c, 'quotes') + getContentMetric(c, 'saves') + getContentMetric(c, 'clicks');
+        }, 0);
+        const totalVis = pContent.reduce((sum, c) => sum + (getContentMetric(c, 'views') || getContentMetric(c, 'reach') || getContentMetric(c, 'impressions')), 0);
+        const livePostsCount = Math.max(pContent.length, pPub);
 
         const engBars = [
-          { label: 'Likes', val: pPub > 0 ? 48 * seedFactor : 18 },
-          { label: 'Comments', val: pPub > 0 ? 19 * seedFactor : 8 },
-          { label: 'Reposts', val: pPub > 0 ? 14 * seedFactor : 6 },
-          { label: 'Saves', val: pPub > 0 ? 27 * seedFactor : 11 },
-          { label: 'Clicks', val: pPub > 0 ? 36 * seedFactor : 14 }
+          { label: 'Likes', val: totalLikes },
+          { label: 'Comments', val: totalComments },
+          { label: 'Shares', val: totalShares },
+          { label: 'Saves', val: totalSaves },
+          { label: 'Clicks', val: totalClicks }
         ];
-        const maxEng = Math.max(20, ...engBars.map(b => b.val));
-        const BW = 460, BH = 210, bPadL = 28, bPadR = 16, bPadT = 22, bPadB = 30;
+        const hasAnyEng = engBars.some(b => b.val > 0);
+        const maxEng = Math.max(4, ...engBars.map(b => b.val));
+        const BW = 460, BH = 210, bPadL = 32, bPadR = 16, bPadT = 22, bPadB = 30;
         const bPlotW = BW - bPadL - bPadR, bPlotH = BH - bPadT - bPadB;
         const colW = bPlotW / engBars.length;
         const engSvg = `
@@ -1400,40 +1519,56 @@
             <defs><linearGradient id="skyBarGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#60A5FA"/><stop offset="100%" stop-color="#2563EB"/></linearGradient></defs>
             ${[0, 0.5, 1].map(f => {
               const y = bPadT + bPlotH * (1 - f);
-              return `<line x1="${bPadL}" y1="${y}" x2="${BW - bPadR}" y2="${y}" stroke="var(--lx-border)" stroke-dasharray="3 3"/><text x="2" y="${y + 4}" font-size="10" fill="var(--lx-muted)">${Math.round(maxEng * f)}</text>`;
+              return `<line x1="${bPadL}" y1="${y}" x2="${BW - bPadR}" y2="${y}" stroke="var(--lx-border)" stroke-dasharray="3 3"/><text x="2" y="${y + 4}" font-size="10" fill="var(--lx-muted)">${formatCompactNum(Math.round(maxEng * f))}</text>`;
             }).join('')}
             ${engBars.map((b, i) => {
               const barW = Math.min(44, colW * 0.54);
-              const barH = Math.max(8, (b.val / maxEng) * bPlotH);
+              const barH = b.val > 0 ? Math.max(6, (b.val / maxEng) * bPlotH) : 3;
               const x = bPadL + i * colW + (colW - barW) / 2;
               const y = bPadT + bPlotH - barH;
-              return `<g><rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${barH.toFixed(1)}" rx="6" fill="url(#skyBarGrad)" opacity="${pPub > 0 ? '1' : '0.45'}"><title>${b.label}: ${pPub > 0 ? b.val : 0}</title></rect><text x="${(x + barW / 2).toFixed(1)}" y="${(y - 6).toFixed(1)}" text-anchor="middle" font-size="10.5" font-weight="600" fill="var(--lx-muted)">${pPub > 0 ? b.val : '—'}</text><text x="${(x + barW / 2).toFixed(1)}" y="${BH - 8}" text-anchor="middle" font-size="10.5" fill="var(--lx-muted)">${b.label}</text></g>`;
+              return `<g><rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${barH.toFixed(1)}" rx="6" fill="url(#skyBarGrad)" opacity="${b.val > 0 ? '1' : '0.28'}"><title>${b.label}: ${b.val}</title></rect><text x="${(x + barW / 2).toFixed(1)}" y="${(y - 6).toFixed(1)}" text-anchor="middle" font-size="10.5" font-weight="600" fill="var(--lx-muted)">${formatCompactNum(b.val)}</text><text x="${(x + barW / 2).toFixed(1)}" y="${BH - 8}" text-anchor="middle" font-size="10.5" fill="var(--lx-muted)">${b.label}</text></g>`;
             }).join('')}
+            ${!hasAnyEng ? `<text x="${(BW / 2).toFixed(1)}" y="${(bPadT + bPlotH / 2).toFixed(1)}" text-anchor="middle" font-size="11.5" fill="var(--lx-muted)">No engagement recorded in this range yet</text>` : ''}
           </svg>
         `;
 
-        const retPoints = [
-          { label: '0%', val: 100 }, { label: '25%', val: p.id === 'li' ? 84 : 78 },
-          { label: '50%', val: p.id === 'li' ? 68 : 61 }, { label: '75%', val: p.id === 'li' ? 52 : 44 },
-          { label: '100%', val: p.id === 'li' ? 39 : 31 }
-        ];
-        const RW = 460, RH = 210, rPadL = 32, rPadR = 16, rPadT = 20, rPadB = 30;
-        const rPlotW = RW - rPadL - rPadR, rPlotH = RH - rPadT - rPadB;
-        const rPts = retPoints.map((pt, i) => ({ x: rPadL + (i / (retPoints.length - 1)) * rPlotW, y: rPadT + rPlotH - (pt.val / 100) * rPlotH, label: pt.label, val: pt.val }));
-        const retCurve = buildSmoothPath(rPts);
-        const retArea = `${retCurve} L ${rPts[rPts.length - 1].x.toFixed(1)},${(rPadT + rPlotH).toFixed(1)} L ${rPts[0].x.toFixed(1)},${(rPadT + rPlotH).toFixed(1)} Z`;
-        const retSvg = `
-          <svg viewBox="0 0 ${RW} ${RH}" role="img" aria-label="${p.name} retention">
-            <defs><linearGradient id="skyRetGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#60A5FA" stop-opacity="0.38"/><stop offset="100%" stop-color="#60A5FA" stop-opacity="0.01"/></linearGradient></defs>
-            ${[0, 50, 100].map(v => {
-              const y = rPadT + rPlotH - (v / 100) * rPlotH;
-              return `<line x1="${rPadL}" y1="${y}" x2="${RW - rPadR}" y2="${y}" stroke="var(--lx-border)" stroke-dasharray="3 3"/><text x="2" y="${y + 4}" font-size="10" fill="var(--lx-muted)">${v}%</text>`;
-            }).join('')}
-            <path d="${retArea}" fill="url(#skyRetGrad)"/>
-            <path d="${retCurve}" fill="none" stroke="#2563EB" stroke-width="2.6" stroke-linecap="round"/>
-            ${rPts.map(pt => `<g><circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="4" fill="var(--lx-surface)" stroke="#2563EB" stroke-width="2"><title>${pt.label}: ${pt.val}%</title></circle><text x="${pt.x.toFixed(1)}" y="${RH - 8}" text-anchor="middle" font-size="10.5" fill="var(--lx-muted)">${pt.label}</text></g>`).join('')}
-          </svg>
-        `;
+        const recentPosts = pContent.length
+          ? pContent.slice(0, 6).map(c => {
+              const dt = c.published_at ? new Date(c.published_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
+              const lk = getContentMetric(c, 'likes');
+              const cm = getContentMetric(c, 'comments');
+              const sh = getContentMetric(c, 'shares') + getContentMetric(c, 'reposts') + getContentMetric(c, 'quotes');
+              const vw = getContentMetric(c, 'views') || getContentMetric(c, 'reach') || getContentMetric(c, 'impressions');
+              const titleText = String(c.title || c.excerpt || 'Published Post').slice(0, 64);
+              const avail = String(c.metric_availability || '');
+              const metricsLine = avail === 'unavailable'
+                ? `<span class="lx-pill warn">${esc(c.error_code || 'Unavailable')}</span>`
+                : `<span style="font-size:11.5px;color:var(--lx-muted);white-space:nowrap;">${formatCompactNum(vw)} views · ${formatCompactNum(lk)} likes · ${formatCompactNum(cm)} cmt · ${formatCompactNum(sh)} sh</span>`;
+              return `
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 10px;border:1px solid var(--lx-border);border-radius:10px;background:var(--lx-subtle);">
+                  <div style="min-width:0;">
+                    <div style="font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(titleText)}</div>
+                    <div style="display:flex;align-items:center;gap:8px;margin-top:2px;flex-wrap:wrap;">
+                      ${dt ? `<span style="font-size:11px;color:var(--lx-muted);">${esc(dt)}</span>` : ''}
+                      ${metricsLine}
+                    </div>
+                  </div>
+                  ${c.external_url ? `<a href="${esc(c.external_url)}" target="_blank" rel="noopener" class="btn btn-sm" style="flex-shrink:0;">Open ↗</a>` : ''}
+                </div>
+              `;
+            }).join('')
+          : (pDests.filter(d => d.status === 'published').slice(0, 6).map(d => {
+              const dt = d.scheduledFor ? new Date(d.scheduledFor).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
+              return `
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 10px;border:1px solid var(--lx-border);border-radius:10px;background:var(--lx-subtle);">
+                  <div style="min-width:0;">
+                    <div style="font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(d.headline || 'Published Post')}</div>
+                    <div style="font-size:11px;color:var(--lx-muted);margin-top:2px;">${esc(dt)} · Awaiting metrics sync</div>
+                  </div>
+                  ${d.externalUrl ? `<a href="${esc(d.externalUrl)}" target="_blank" rel="noopener" class="btn btn-sm" style="flex-shrink:0;">Open ↗</a>` : ''}
+                </div>
+              `;
+            }).join('') || `<div style="padding:22px 12px;text-align:center;font-size:12.5px;color:var(--lx-muted);">No published ${p.name} posts in this range yet.</div>`);
 
         const switcherHtml = A.PLATFORMS.map(pl => `<button type="button" class="chip-pill ${pl.id === p.id ? 'active' : ''}" data-open-plat-detail="${pl.id}">${platformIconSvg(pl.id, 13, pl.id === p.id)}<span>${pl.name}</span></button>`).join('');
 
@@ -1442,7 +1577,7 @@
             <div style="display:flex;align-items:center;gap:10px;">
               <button type="button" class="btn btn-sm" data-close-plat-detail="1">← Dashboard</button>
               <span style="display:inline-flex;align-items:center;gap:8px;font-size:16px;font-weight:700;">${platformIconSvg(p.id, 18)}${p.name}</span>
-              <span class="lx-pill">${isConn ? 'Connected' : 'Setup'}</span>
+              <span class="lx-pill ${statusMeta.cls}">${esc(statusMeta.badge)}</span>
             </div>
             <div style="display:flex;gap:8px;align-items:center;">
               <div class="segmented-control">
@@ -1450,22 +1585,30 @@
                 <button type="button" class="seg-btn ${insightsRange === '30d' ? 'active' : ''}" data-ins-range="30d">30D</button>
                 <button type="button" class="seg-btn ${insightsRange === '90d' ? 'active' : ''}" data-ins-range="90d">90D</button>
               </div>
+              <button type="button" class="btn btn-sm" id="insights-sync-btn" ${syncingQueue ? 'disabled' : ''}>${syncingQueue ? '…' : '↻'}</button>
               <button type="button" class="lx-new-btn" data-compose-plat="${p.id}">Compose →</button>
             </div>
           </div>
 
           <div class="pill-row" style="margin-bottom:14px;">${switcherHtml}</div>
 
+          ${statusMeta.note ? `
+            <div class="lx-card" style="padding:10px 14px;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;gap:10px;border-color:${statusMeta.cls === 'warn' ? '#F59E0B' : 'var(--lx-border)'};">
+              <span style="font-size:12.5px;color:var(--lx-text);">${esc(statusMeta.note)}</span>
+              <span class="lx-pill ${statusMeta.cls}" style="flex-shrink:0;">${esc(statusMeta.badge)}</span>
+            </div>
+          ` : ''}
+
           <section class="lx-kpi-row">
-            <div class="lx-card lx-kpi"><div class="lx-kpi-head"><span>Impressions</span><span class="lx-pill">${insightsRange.toUpperCase()}</span></div><div class="lx-kpi-val">${impressions ? impressions.toLocaleString() : '0'}</div></div>
-            <div class="lx-card lx-kpi"><div class="lx-kpi-head"><span>Engagement</span><span class="lx-pill">Rate</span></div><div class="lx-kpi-val">${engRate}</div></div>
-            <div class="lx-card lx-kpi"><div class="lx-kpi-head"><span>Retention</span><span class="lx-pill">50%</span></div><div class="lx-kpi-val">${avgRetention}</div></div>
-            <div class="lx-card lx-kpi"><div class="lx-kpi-head"><span>Live Posts</span><span class="lx-pill">${pRate}%</span></div><div class="lx-kpi-val">${pPub}</div></div>
+            <div class="lx-card lx-kpi"><div class="lx-kpi-head"><span>Followers</span><span class="lx-pill ${statusMeta.cls}">${followerDelta !== null ? ((followerDelta >= 0 ? '+' : '') + formatCompactNum(followerDelta)) : esc(statusMeta.badge)}</span></div><div class="lx-kpi-val">${formatCompactNum(followers)}</div></div>
+            <div class="lx-card lx-kpi"><div class="lx-kpi-head"><span>Visibility</span><span class="lx-pill">${insightsRange.toUpperCase()}</span></div><div class="lx-kpi-val">${formatCompactNum(totalVis)}</div></div>
+            <div class="lx-card lx-kpi"><div class="lx-kpi-head"><span>Engagement</span><span class="lx-pill">${pContent.length} tracked</span></div><div class="lx-kpi-val">${formatCompactNum(totalEng)}</div></div>
+            <div class="lx-card lx-kpi"><div class="lx-kpi-head"><span>Live Posts</span><span class="lx-pill">${pRate}%</span></div><div class="lx-kpi-val">${livePostsCount}</div></div>
           </section>
 
           <section class="plat-detail-charts">
-            <div class="lx-card lx-panel"><div class="lx-panel-head"><h2 class="lx-panel-title">Post Engagement</h2></div><div class="svg-chart-wrap">${engSvg}</div></div>
-            <div class="lx-card lx-panel"><div class="lx-panel-head"><h2 class="lx-panel-title">View Retention</h2></div><div class="svg-chart-wrap">${retSvg}</div></div>
+            <div class="lx-card lx-panel"><div class="lx-panel-head"><h2 class="lx-panel-title">Post Engagement</h2><span class="lx-pill">${insightsRange.toUpperCase()}</span></div><div class="svg-chart-wrap">${engSvg}</div></div>
+            <div class="lx-card lx-panel"><div class="lx-panel-head"><h2 class="lx-panel-title">Recent Posts</h2><span class="lx-pill">${livePostsCount} live</span></div><div style="display:grid;gap:8px;max-height:220px;overflow:auto;">${recentPosts}</div></div>
           </section>
         `;
       }
@@ -1478,40 +1621,88 @@
           return renderPlatformDetailView(s, selectedInsightPlatform, items, allDests);
         }
 
+        const an = s.analytics || null;
+        const summary = an && an.summary ? an.summary : null;
+        const anContent = Array.isArray(an && an.content) ? an.content : [];
+        const anAccounts = Array.isArray(an && an.accounts) ? an.accounts : [];
+
         const publishedDests = allDests.filter(d => d.status === 'published');
         const failedDests = allDests.filter(d => d.status === 'failed');
         const connectedCount = A.PLATFORMS.filter(p => s.accounts[p.id]?.connected).length;
         const scheduledCount = items.filter(it => queueItemBucket(it) === 'scheduled').length;
         const readyVault = (s.achievements || []).filter(a => a.status !== 'Scheduled').length;
-        const totalReachNum = publishedDests.length ? (publishedDests.length * 1420) : 0;
-        const reachLabel = totalReachNum >= 1000 ? (totalReachNum / 1000).toFixed(1) + 'K' : String(totalReachNum);
 
-        // Tall Portfolio Performance Chart (viewBox 640 x 340 — generous vertical height!)
-        const rangeDays = insightsRange === '7d' ? 7 : (insightsRange === '90d' ? 90 : 30);
-        const bucketCount = insightsRange === '7d' ? 7 : (insightsRange === '90d' ? 10 : 8);
-        const stepDays = Math.max(1, Math.floor(rangeDays / bucketCount));
-        const today = new Date();
-        const points = [];
-        for (let i = bucketCount - 1; i >= 0; i--) {
-          const endD = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i * stepDays);
-          const startD = new Date(endD.getFullYear(), endD.getMonth(), endD.getDate() - stepDays + 1);
-          const count = items.filter(it => {
-            const dt = new Date(it.scheduledFor);
-            return !isNaN(dt.getTime()) && dt >= startD && dt <= new Date(endD.getTime() + 86400000);
-          }).length;
-          const target = Math.max(1, Math.round(stepDays * 0.55));
-          points.push({ label: endD.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }), actual: count, target });
+        const totalVisNum = Number(
+          (summary && summary.visibility && summary.visibility.value) ||
+          (summary && summary.reach && summary.reach.value) ||
+          (summary && summary.views && summary.views.value) ||
+          (summary && summary.impressions && summary.impressions.value) ||
+          0
+        );
+        const totalEngNum = Number((summary && summary.engagement && summary.engagement.value) || 0);
+        const totalFollowersNum = Number(
+          (summary && summary.followers && summary.followers.value) ||
+          anAccounts.reduce((acc, a) => acc + (Number(a && a.metrics && a.metrics.followers) || 0), 0) ||
+          0
+        );
+        const pubTotal = (an && Number.isFinite(Number(an.publication_total)) && Number(an.publication_total) > 0)
+          ? Number(an.publication_total)
+          : items.length;
+
+        // Tall Portfolio Performance Chart (100% real backend trends — zero synthetic target lines)
+        const visSeries = (an && an.trends && Array.isArray(an.trends.visibility) && an.trends.visibility.length)
+          ? an.trends.visibility
+          : ((an && an.trends && Array.isArray(an.trends.views) && an.trends.views.length) ? an.trends.views : []);
+        const engSeries = (an && an.trends && Array.isArray(an.trends.engagement) && an.trends.engagement.length)
+          ? an.trends.engagement
+          : [];
+        const hasLiveTrendValues = visSeries.some(pt => (Number(pt.value) || 0) > 0) || engSeries.some(pt => (Number(pt.value) || 0) > 0);
+
+        let points = [];
+        let primaryLabel = 'Visibility';
+        if (hasLiveTrendValues && (visSeries.length || engSeries.length)) {
+          const baseSeries = visSeries.length >= engSeries.length ? visSeries : engSeries;
+          const engByDate = {};
+          engSeries.forEach(pt => { if (pt && pt.date) engByDate[pt.date] = Number(pt.value) || 0; });
+          const visByDate = {};
+          visSeries.forEach(pt => { if (pt && pt.date) visByDate[pt.date] = Number(pt.value) || 0; });
+          const step = Math.max(1, Math.ceil(baseSeries.length / 10));
+          for (let i = 0; i < baseSeries.length; i += step) {
+            const slice = baseSeries.slice(i, i + step);
+            const lastDate = slice[slice.length - 1].date;
+            const dObj = new Date(lastDate + 'T00:00:00');
+            const lbl = isNaN(dObj.getTime()) ? String(lastDate) : dObj.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+            const vSum = slice.reduce((acc, pt) => acc + (visByDate[pt.date] || 0), 0);
+            const eSum = slice.reduce((acc, pt) => acc + (engByDate[pt.date] || 0), 0);
+            points.push({ label: lbl, primary: vSum, secondary: eSum });
+          }
+        } else {
+          primaryLabel = 'Posts';
+          const rangeDays = analyticsDaysFromRange(insightsRange);
+          const bucketCount = insightsRange === '7d' ? 7 : (insightsRange === '90d' ? 10 : 8);
+          const stepDays = Math.max(1, Math.floor(rangeDays / bucketCount));
+          const today = new Date();
+          for (let i = bucketCount - 1; i >= 0; i--) {
+            const endD = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i * stepDays);
+            const startD = new Date(endD.getFullYear(), endD.getMonth(), endD.getDate() - stepDays + 1);
+            const count = items.filter(it => {
+              const dt = new Date(it.scheduledFor);
+              return !isNaN(dt.getTime()) && dt >= startD && dt <= new Date(endD.getTime() + 86400000);
+            }).length;
+            points.push({ label: endD.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }), primary: count, secondary: 0 });
+          }
         }
-        const maxVal = Math.max(4, ...points.map(p => Math.max(p.actual, p.target)));
-        const W = 640, H = 340, padL = 32, padR = 18, padT = 22, padB = 34;
+
+        const maxVal = Math.max(4, ...points.map(p => Math.max(p.primary, p.secondary)));
+        const W = 640, H = 340, padL = 36, padR = 18, padT = 22, padB = 34;
         const plotW = W - padL - padR, plotH = H - padT - padB;
         const xAt = idx => padL + (points.length > 1 ? (idx / (points.length - 1)) * plotW : plotW / 2);
         const yAt = val => padT + plotH - (val / maxVal) * plotH;
-        const actualPts = points.map((p, i) => ({ x: xAt(i), y: yAt(p.actual), label: p.label, val: p.actual, target: p.target }));
-        const targetPts = points.map((p, i) => ({ x: xAt(i), y: yAt(p.target) }));
-        const actualCurve = buildSmoothPath(actualPts);
-        const targetCurve = buildSmoothPath(targetPts);
-        const areaPath = `${actualCurve} L ${actualPts[actualPts.length - 1].x.toFixed(1)},${(padT + plotH).toFixed(1)} L ${actualPts[0].x.toFixed(1)},${(padT + plotH).toFixed(1)} Z`;
+        const primaryPts = points.map((p, i) => ({ x: xAt(i), y: yAt(p.primary), label: p.label, val: p.primary, sec: p.secondary }));
+        const secondaryPts = points.map((p, i) => ({ x: xAt(i), y: yAt(p.secondary) }));
+        const primaryCurve = buildSmoothPath(primaryPts);
+        const secondaryCurve = buildSmoothPath(secondaryPts);
+        const areaPath = `${primaryCurve} L ${primaryPts[primaryPts.length - 1].x.toFixed(1)},${(padT + plotH).toFixed(1)} L ${primaryPts[0].x.toFixed(1)},${(padT + plotH).toFixed(1)} Z`;
 
         const tallChartSvg = `
           <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Overall Portfolio Performance">
@@ -1524,15 +1715,15 @@
             ${[0, 0.25, 0.5, 0.75, 1].map(f => {
               const y = padT + plotH * (1 - f);
               const v = Math.round(maxVal * f);
-              return `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="var(--lx-border)" stroke-dasharray="3 3"/><text x="4" y="${(y + 4).toFixed(1)}" font-size="11" fill="var(--lx-muted)">${v}</text>`;
+              return `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="var(--lx-border)" stroke-dasharray="3 3"/><text x="4" y="${(y + 4).toFixed(1)}" font-size="11" fill="var(--lx-muted)">${formatCompactNum(v)}</text>`;
             }).join('')}
             <path d="${areaPath}" fill="url(#lxTallFill)"/>
-            <path d="${targetCurve}" fill="none" stroke="#60A5FA" stroke-width="2" stroke-dasharray="5 4" opacity="0.8"/>
-            <path d="${actualCurve}" fill="none" stroke="#2563EB" stroke-width="2.8" stroke-linecap="round"/>
-            ${actualPts.map((pt, i) => `
+            ${hasLiveTrendValues ? `<path d="${secondaryCurve}" fill="none" stroke="#60A5FA" stroke-width="2" stroke-dasharray="5 4" opacity="0.88"/>` : ''}
+            <path d="${primaryCurve}" fill="none" stroke="#2563EB" stroke-width="2.8" stroke-linecap="round"/>
+            ${primaryPts.map((pt) => `
               <g>
                 <circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="4.5" fill="var(--lx-surface)" stroke="#2563EB" stroke-width="2.2">
-                  <title>${esc(pt.label)}: ${pt.val} posts (target ${pt.target})</title>
+                  <title>${esc(pt.label)}: ${pt.val} ${primaryLabel.toLowerCase()}${hasLiveTrendValues ? (' · ' + pt.sec + ' engagement') : ''}</title>
                 </circle>
                 <text x="${pt.x.toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="11" fill="var(--lx-muted)">${esc(pt.label)}</text>
               </g>
@@ -1540,47 +1731,84 @@
           </svg>
         `;
 
-        // 3D Pie Chart Data (Harmonized Multi-Color Palette!)
+        // 3D Revolvable Portfolio Mix Pie (100% real post distribution)
         const piePalette = {
-          li: { short: 'LI', color: '#2563EB', side: '#1D4ED8', base: 44 },
-          ig: { short: 'IG', color: '#EC4899', side: '#BE185D', base: 26 },
-          x:  { short: 'X',  color: '#334155', side: '#1E293B', base: 16 },
-          th: { short: 'TH', color: '#7C3AED', side: '#5B21B6', base: 9 },
-          fb: { short: 'FB', color: '#0EA5E9', side: '#0369A1', base: 5 }
+          li: { short: 'LI', color: '#2563EB', side: '#1D4ED8' },
+          ig: { short: 'IG', color: '#EC4899', side: '#BE185D' },
+          x:  { short: 'X',  color: '#334155', side: '#1E293B' },
+          th: { short: 'TH', color: '#7C3AED', side: '#5B21B6' },
+          fb: { short: 'FB', color: '#0EA5E9', side: '#0369A1' }
         };
-        const hasRealCounts = allDests.length > 0;
-        const pieSlices = lastPieSlices = A.PLATFORMS.map(p => {
-          const cfg = piePalette[p.id] || { short: p.code, color: '#2563EB', side: '#1D4ED8', base: 20 };
-          const realCount = allDests.filter(d => d.platformId === p.id).length;
-          return { id: p.id, name: p.name, short: cfg.short, color: cfg.color, side: cfg.side, posts: realCount, val: hasRealCounts ? Math.max(0.2, realCount) : cfg.base };
+        const rawSliceCounts = A.PLATFORMS.map(p => {
+          const contentCnt = getPlatformContentAnalytics(an, p.id).length;
+          const destCnt = allDests.filter(d => d.platformId === p.id).length;
+          return { p, count: Math.max(contentCnt, destCnt), connected: !!(s.accounts[p.id] && s.accounts[p.id].connected) };
+        });
+        const totalPiePosts = rawSliceCounts.reduce((acc, r) => acc + r.count, 0);
+        const pieSlices = lastPieSlices = rawSliceCounts.map(({ p, count, connected }) => {
+          const cfg = piePalette[p.id] || { short: p.code, color: '#2563EB', side: '#1D4ED8' };
+          const val = totalPiePosts > 0 ? Math.max(0.15, count) : (connected ? 1 : 0.25);
+          return { id: p.id, name: p.name, short: cfg.short, color: cfg.color, side: cfg.side, posts: count, val };
         });
 
-        // Bottom 5 Platform Cards with Smooth Interactive Area Curves
-        const sparkSeries = {
-          li: [16, 22, 19, 28, 33, 39, 46],
-          ig: [14, 18, 23, 21, 28, 31, 37],
-          x:  [26, 23, 28, 21, 19, 22, 18],
-          th: [8, 12, 11, 16, 15, 22, 27],
-          fb: [10, 12, 11, 14, 13, 16, 17]
-        };
+        // Compute real Top Channel for Portfolio Focus
+        let topChannel = null;
+        A.PLATFORMS.forEach(p => {
+          const accAn = getPlatformAccountAnalytics(an, p.id);
+          const pCont = getPlatformContentAnalytics(an, p.id);
+          const pEng = pCont.reduce((sum, c) => sum + (Number(c.engagement) || 0), 0);
+          const pFol = Number(accAn && accAn.metrics && accAn.metrics.followers) || 0;
+          const pPosts = Math.max(pCont.length, allDests.filter(d => d.platformId === p.id && d.status === 'published').length);
+          const score = pEng * 1000 + pFol * 10 + pPosts;
+          if (score > 0 && (!topChannel || score > topChannel.score)) {
+            topChannel = {
+              id: p.id,
+              name: p.name,
+              score,
+              val: pEng > 0 ? formatCompactNum(pEng) : (pFol > 0 ? formatCompactNum(pFol) : String(pPosts)),
+              sub: pEng > 0 ? 'Engagement' : (pFol > 0 ? 'Followers' : 'Posts')
+            };
+          }
+        });
 
+        // Bottom 5 Connected Platforms Dock (100% real data + honest status badges)
         const platDockHtml = A.PLATFORMS.map(p => {
           const pPub = allDests.filter(d => d.platformId === p.id && d.status === 'published').length;
           const isConn = !!(s.accounts[p.id]?.connected);
-          const vals = sparkSeries[p.id] || [12, 16, 14, 20, 22, 26, 30];
-          const maxS = Math.max(...vals), minS = Math.min(...vals), span = maxS - minS || 1;
-          const sPts = vals.map((v, idx) => ({ x: (idx / (vals.length - 1)) * 160, y: 36 - ((v - minS) / span) * 28, v }));
+          const accAn = getPlatformAccountAnalytics(an, p.id);
+          const pContent = getPlatformContentAnalytics(an, p.id);
+          const statusMeta = getPlatformStatusMeta(accAn, isConn);
+          const followers = Number(accAn && accAn.metrics && accAn.metrics.followers) || 0;
+          const pEng = pContent.reduce((sum, c) => sum + (Number(c.engagement) || 0), 0);
+          const livePosts = Math.max(pContent.length, pPub);
+
+          const sparkPtsRaw = getPlatformSparkValues(an, accAn, p.id);
+          const vals = sparkPtsRaw.map(pt => pt.v);
+          const maxS = Math.max(...vals), minS = Math.min(...vals), span = maxS - minS;
+          const sPts = sparkPtsRaw.map((pt, idx) => ({
+            x: (idx / Math.max(1, sparkPtsRaw.length - 1)) * 160,
+            y: span > 0 ? (36 - ((pt.v - minS) / span) * 28) : 34,
+            v: pt.v,
+            label: pt.label
+          }));
           const curve = buildSmoothPath(sPts);
           const area = `${curve} L 160,40 L 0,40 Z`;
-          const stroke = p.id === 'x' && !isConn ? '#D97706' : '#2563EB';
+          const stroke = statusMeta.cls === 'warn' ? '#D97706' : '#2563EB';
           const gradId = `spk-${p.id}`;
+          const pillText = statusMeta.cls === 'warn'
+            ? statusMeta.badge
+            : (pEng > 0 ? ('+' + formatCompactNum(pEng) + ' eng') : statusMeta.badge);
+          const mainMetricHtml = followers > 0
+            ? `${formatCompactNum(followers)} <span style="font-size:12px;font-weight:500;color:var(--lx-muted);">followers</span>`
+            : `${livePosts} <span style="font-size:12px;font-weight:500;color:var(--lx-muted);">posts</span>`;
+
           return `
-            <button type="button" class="lx-card lx-plat-card" data-open-plat-detail="${p.id}">
+            <button type="button" class="lx-card lx-plat-card" data-open-plat-detail="${p.id}" ${statusMeta.note ? `title="${esc(statusMeta.note)}"` : ''}>
               <div class="lx-plat-head">
                 <span class="lx-plat-id"><span class="lx-plat-logo">${platformIconSvg(p.id, 15)}</span>${p.name}</span>
-                <span class="lx-pill ${isConn ? '' : 'warn'}">${isConn ? (pPub ? `+${pPub}` : 'Live') : 'Setup'}</span>
+                <span class="lx-pill ${statusMeta.cls}">${esc(pillText)}</span>
               </div>
-              <div class="lx-plat-val">${pPub} <span style="font-size:12px;font-weight:500;color:var(--lx-muted);">posts</span></div>
+              <div class="lx-plat-val">${mainMetricHtml}</div>
               <svg class="lx-plat-spark" viewBox="0 0 160 40" preserveAspectRatio="none">
                 <defs>
                   <linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
@@ -1590,9 +1818,9 @@
                 </defs>
                 <path d="${area}" fill="url(#${gradId})"/>
                 <path d="${curve}" fill="none" stroke="${stroke}" stroke-width="2.2" stroke-linecap="round"/>
-                ${sPts.map((pt, i) => `<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="2.2" fill="transparent"><title>${p.name} Day ${i + 1}: ${pt.v}</title></circle>`).join('')}
+                ${sPts.map((pt, i) => `<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="2.2" fill="transparent"><title>${p.name} ${pt.label || ('Point ' + (i + 1))}: ${pt.v}</title></circle>`).join('')}
               </svg>
-              <div class="lx-plat-foot"><span>${isConn ? 'Synced' : 'Not linked'}</span><span style="color:var(--lx-accent);font-weight:600;">Analytics →</span></div>
+              <div class="lx-plat-foot"><span>${esc(statusMeta.foot)}</span><span style="color:var(--lx-accent);font-weight:600;">Analytics →</span></div>
             </button>
           `;
         }).join('');
@@ -1600,34 +1828,37 @@
         return `
           <section class="lx-kpi-row">
             <div class="lx-card lx-kpi">
-              <div class="lx-kpi-head"><span>Reach</span><span class="lx-pill">${insightsRange.toUpperCase()}</span></div>
-              <div class="lx-kpi-val">${reachLabel}</div>
+              <div class="lx-kpi-head"><span>Visibility</span><span class="lx-pill">${insightsRange.toUpperCase()}</span></div>
+              <div class="lx-kpi-val">${formatCompactNum(totalVisNum)}</div>
             </div>
             <div class="lx-card lx-kpi">
-              <div class="lx-kpi-head"><span>Published</span><span class="lx-pill">${publishedDests.length} live</span></div>
-              <div class="lx-kpi-val">${items.length}</div>
+              <div class="lx-kpi-head"><span>Published</span><span class="lx-pill">${formatCompactNum(totalEngNum)} eng</span></div>
+              <div class="lx-kpi-val">${pubTotal}</div>
             </div>
             <div class="lx-card lx-kpi">
               <div class="lx-kpi-head"><span>Scheduled</span><span class="lx-pill">${scheduledCount} queued</span></div>
               <div class="lx-kpi-val">${scheduledCount}</div>
             </div>
             <div class="lx-card lx-kpi">
-              <div class="lx-kpi-head"><span>Channels</span><span class="lx-pill ${connectedCount === 5 ? '' : 'warn'}">${connectedCount}/5</span></div>
-              <div class="lx-kpi-val">${Math.round((connectedCount / A.PLATFORMS.length) * 100)}%</div>
+              <div class="lx-kpi-head"><span>Followers</span><span class="lx-pill ${connectedCount === 5 ? '' : 'warn'}">${connectedCount}/5 live</span></div>
+              <div class="lx-kpi-val">${formatCompactNum(totalFollowersNum)}</div>
             </div>
           </section>
 
           <section class="lx-dash-split">
             <div class="lx-card lx-panel">
               <div class="lx-panel-head">
-                <h2 class="lx-panel-title">Portfolio Performance</h2>
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <h2 class="lx-panel-title">Portfolio Performance</h2>
+                  <span class="lx-pill">${hasLiveTrendValues ? 'Visibility · Eng' : primaryLabel}</span>
+                </div>
                 <div style="display:flex;align-items:center;gap:8px;">
                   <div class="segmented-control">
                     <button type="button" class="seg-btn ${insightsRange === '7d' ? 'active' : ''}" data-ins-range="7d">7D</button>
                     <button type="button" class="seg-btn ${insightsRange === '30d' ? 'active' : ''}" data-ins-range="30d">30D</button>
                     <button type="button" class="seg-btn ${insightsRange === '90d' ? 'active' : ''}" data-ins-range="90d">90D</button>
                   </div>
-                  <button type="button" class="btn btn-sm" id="insights-sync-btn" ${syncingQueue ? 'disabled' : ''}>${syncingQueue ? '…' : '↻'}</button>
+                  <button type="button" class="btn btn-sm" id="insights-sync-btn" title="Refresh live analytics" ${syncingQueue ? 'disabled' : ''}>${syncingQueue ? '…' : '↻'}</button>
                 </div>
               </div>
               <div class="lx-tall-chart">${tallChartSvg}</div>
@@ -1638,7 +1869,7 @@
                 <div class="lx-panel-head" style="margin-bottom:4px;">
                   <h2 class="lx-panel-title">Portfolio Mix</h2>
                   <div style="display:flex;align-items:center;gap:6px;">
-                    <span class="lx-pill" id="pie-live-pill" data-default="${hasRealCounts ? allDests.length + ' Posts' : '5 Channels'}">${hasRealCounts ? allDests.length + ' Posts' : '5 Channels'}</span>
+                    <span class="lx-pill" id="pie-live-pill" data-default="${totalPiePosts > 0 ? totalPiePosts + ' Posts' : '0 Posts'}">${totalPiePosts > 0 ? totalPiePosts + ' Posts' : '0 Posts'}</span>
                     <button type="button" class="btn btn-sm" id="pie-spin-btn" title="Revolve 3D pie (or drag to spin & tilt)" style="padding:3px 7px;min-height:24px;font-size:12px;">↻</button>
                   </div>
                 </div>
@@ -1648,28 +1879,28 @@
               <div class="lx-card lx-focus-card">
                 <div class="lx-panel-head" style="margin-bottom:10px;">
                   <h2 class="lx-panel-title">Portfolio Focus</h2>
-                  <span class="lx-pill">Live</span>
+                  <span class="lx-pill">${an ? 'Live' : 'Ready'}</span>
                 </div>
                 <div class="lx-focus-grid">
-                  <button type="button" class="lx-focus-tile" data-nav="write">
-                    <div class="lx-ft-top"><span>LinkedIn</span><span class="lx-pill">Top</span></div>
-                    <div class="lx-ft-val">+31%</div>
-                    <div class="lx-ft-foot"><span>Carousels</span><span>Draft →</span></div>
+                  <button type="button" class="lx-focus-tile" ${topChannel ? `data-open-plat-detail="${topChannel.id}"` : 'data-nav="write"'}>
+                    <div class="lx-ft-top"><span>${topChannel ? esc(topChannel.name) : 'Top Channel'}</span><span class="lx-pill">Top</span></div>
+                    <div class="lx-ft-val">${topChannel ? topChannel.val : '—'}</div>
+                    <div class="lx-ft-foot"><span>${topChannel ? topChannel.sub : 'No data yet'}</span><span>${topChannel ? 'Inspect →' : 'Draft →'}</span></div>
                   </button>
                   <button type="button" class="lx-focus-tile" data-dash-action="${failedDests.length ? 'review-failed' : 'open-cal'}">
                     <div class="lx-ft-top"><span>Queue</span><span class="lx-pill ${failedDests.length ? 'warn' : ''}">${failedDests.length ? 'Alert' : 'Live'}</span></div>
                     <div class="lx-ft-val">${failedDests.length || scheduledCount}</div>
                     <div class="lx-ft-foot"><span>${failedDests.length ? 'Failed' : 'Scheduled'}</span><span>Open →</span></div>
                   </button>
+                  <button type="button" class="lx-focus-tile" data-dash-action="open-cal">
+                    <div class="lx-ft-top"><span>Engagement</span><span>${insightsRange.toUpperCase()}</span></div>
+                    <div class="lx-ft-val">${formatCompactNum(totalEngNum)}</div>
+                    <div class="lx-ft-foot"><span>${anContent.length} tracked</span><span>Posts →</span></div>
+                  </button>
                   <button type="button" class="lx-focus-tile" data-dash-action="go-library">
                     <div class="lx-ft-top"><span>Vault</span><span>Ready</span></div>
                     <div class="lx-ft-val">${readyVault}</div>
                     <div class="lx-ft-foot"><span>Drafts</span><span>Library →</span></div>
-                  </button>
-                  <button type="button" class="lx-focus-tile" data-dash-action="open-cal">
-                    <div class="lx-ft-top"><span>Effort Split</span><span>Wk</span></div>
-                    <div class="lx-ft-val" style="font-size:15px;">40·25·20·15</div>
-                    <div class="lx-ft-foot"><span>LI·IG·X·TH</span><span>Plan →</span></div>
                   </button>
                 </div>
               </div>
@@ -1679,7 +1910,7 @@
           <section>
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
               <span style="font-size:12.5px;font-weight:700;color:var(--lx-muted);">Connected Platforms</span>
-              <span style="font-size:11.5px;color:var(--lx-muted);">Click for engagement &amp; retention</span>
+              <span style="font-size:11.5px;color:var(--lx-muted);">Click for live engagement &amp; posts</span>
             </div>
             <div class="lx-plat-dock">${platDockHtml}</div>
           </section>
@@ -1939,7 +2170,15 @@
           const syncBtn = document.getElementById('insights-sync-btn');
           if (syncBtn) syncBtn.onclick = async () => {
             syncingQueue = true; render();
-            try { await Promise.allSettled([A.syncBackendAccounts(), A.syncBackendPublications()]); A.toast('Synced'); }
+            try {
+              await A.refreshBackendAnalytics().catch(() => {});
+              await Promise.allSettled([
+                A.syncBackendAccounts(),
+                A.syncBackendPublications(),
+                A.syncBackendAnalytics(analyticsDaysFromRange(insightsRange))
+              ]);
+              A.toast('Live analytics refreshed');
+            }
             finally { syncingQueue = false; render(); }
           };
           // Interactive, Revolvable & Rotatable 3D Portfolio Mix Pie Chart
@@ -2065,7 +2304,14 @@
             btn.onclick = () => { selectedInsightPlatform = null; render(); };
           });
           document.querySelectorAll('[data-ins-range]').forEach(btn => {
-            btn.onclick = () => { insightsRange = btn.dataset.insRange; render(); };
+            btn.onclick = () => {
+              insightsRange = btn.dataset.insRange;
+              render();
+              const st = A.getState();
+              if (st.backend && st.backend.token) {
+                A.syncBackendAnalytics(analyticsDaysFromRange(insightsRange)).then(render).catch(() => {});
+              }
+            };
           });
           document.querySelectorAll('[data-compose-plat]').forEach(btn => {
             btn.onclick = () => {
@@ -2417,7 +2663,7 @@
       render();
       if (initState.backend && initState.backend.token) {
         syncingQueue = true;
-        Promise.allSettled([A.syncBackendAccounts(), A.syncBackendProfile(), A.syncBackendPublications()]).then(() => {
+        Promise.allSettled([A.syncBackendAccounts(), A.syncBackendProfile(), A.syncBackendPublications(), A.syncBackendAnalytics(analyticsDaysFromRange(insightsRange))]).then(() => {
           syncingQueue = false;
           if (!targetsTouched) {
             const latest = A.getState();

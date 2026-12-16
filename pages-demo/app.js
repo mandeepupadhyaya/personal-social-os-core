@@ -157,6 +157,9 @@
       verifyBeforeUpload: false,
       backendQueueSynced: false,
       lastQueueSyncAt: '',
+      analytics: null,
+      analyticsDays: 30,
+      lastAnalyticsSyncAt: '',
       profile: {
         name: 'LiftX Member',
         initials: 'LX',
@@ -766,6 +769,70 @@
     return mapped;
   }
 
+  function normalizeAnalyticsPlatform(rawPlatform) {
+    const key = String(rawPlatform || '').toLowerCase();
+    return FRONTEND_PLATFORM_MAP[key] || key;
+  }
+
+  function normalizeAnalyticsOverview(data) {
+    if (!data || typeof data !== 'object') return null;
+    const out = Object.assign({}, data);
+    if (Array.isArray(out.accounts)) {
+      out.accounts = out.accounts.map(acc => acc ? Object.assign({}, acc, { platformId: normalizeAnalyticsPlatform(acc.platform) }) : acc);
+    } else {
+      out.accounts = [];
+    }
+    if (Array.isArray(out.content)) {
+      out.content = out.content.map(c => c ? Object.assign({}, c, { platformId: normalizeAnalyticsPlatform(c.platform) }) : c);
+    } else {
+      out.content = [];
+    }
+    if (out.trends && typeof out.trends === 'object') {
+      const normTrends = {};
+      Object.keys(out.trends).forEach(k => {
+        const series = out.trends[k];
+        if (Array.isArray(series)) {
+          normTrends[k] = series.map(pt => {
+            if (!pt || typeof pt !== 'object') return pt;
+            const items = Array.isArray(pt.items)
+              ? pt.items.map(it => it ? Object.assign({}, it, { platformId: normalizeAnalyticsPlatform(it.platform) }) : it)
+              : [];
+            return Object.assign({}, pt, { items });
+          });
+        }
+      });
+      out.trends = normTrends;
+    }
+    return out;
+  }
+
+  async function syncBackendAnalytics(days) {
+    const { workspaceId } = await ensureBackendSession();
+    const rangeDays = Number.isFinite(Number(days)) ? Number(days) : 30;
+    const res = await apiFetch(
+      '/analytics?workspace_id=' + encodeURIComponent(workspaceId) +
+      '&days=' + encodeURIComponent(rangeDays) +
+      '&limit=100&sort=engagement'
+    );
+    const raw = await res.json();
+    const normalized = normalizeAnalyticsOverview(raw);
+    const state = loadState();
+    state.analytics = normalized;
+    state.analyticsDays = rangeDays;
+    state.lastAnalyticsSyncAt = new Date().toISOString();
+    saveState(state);
+    return normalized;
+  }
+
+  async function refreshBackendAnalytics() {
+    const { workspaceId } = await ensureBackendSession();
+    const res = await apiFetch('/analytics/refresh', {
+      method: 'POST',
+      body: JSON.stringify({ workspace_id: workspaceId })
+    });
+    return res.json();
+  }
+
   async function retryFailedPublication(publicationId) {
     await ensureBackendSession();
     const res = await apiFetch('/publications/' + encodeURIComponent(publicationId) + '/retry-failed', {
@@ -1118,7 +1185,7 @@
     logOut,
     renderTopbar,
     ensureBackendSession,
-    computeInitials, syncBackendAccounts, syncBackendProfile, updateBackendProfile, syncBackendPublications, mapBackendPublication, retryFailedPublication, cancelPublication, deletePublication, apiFetch, wakeBackend, createPublication, upsertPublicationRenditions, approvePublication, getPublication, publishPublication, uploadMedia
+    computeInitials, syncBackendAccounts, syncBackendProfile, updateBackendProfile, syncBackendPublications, syncBackendAnalytics, refreshBackendAnalytics, mapBackendPublication, retryFailedPublication, cancelPublication, deletePublication, apiFetch, wakeBackend, createPublication, upsertPublicationRenditions, approvePublication, getPublication, publishPublication, uploadMedia
   };
 
   window.SocialAgent = window.SA = window.App = API;
