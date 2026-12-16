@@ -1709,9 +1709,11 @@
           anAccounts.reduce((acc, a) => acc + (Number(a && a.metrics && a.metrics.followers) || 0), 0) ||
           0
         );
-        const pubTotal = (an && Number.isFinite(Number(an.publication_total)) && Number(an.publication_total) > 0)
+        const allImportedPosts = A.PLATFORMS.flatMap(p => (s.postImports && s.postImports[p.id] && Array.isArray(s.postImports[p.id].posts)) ? s.postImports[p.id].posts : []);
+        const basePubTotal = (an && Number.isFinite(Number(an.publication_total)) && Number(an.publication_total) > 0)
           ? Number(an.publication_total)
           : items.length;
+        const pubTotal = basePubTotal + allImportedPosts.length;
 
         // Tall Portfolio Performance Chart (100% real backend trends — zero synthetic target lines)
         const visSeries = (an && an.trends && Array.isArray(an.trends.visibility) && an.trends.visibility.length)
@@ -1749,9 +1751,13 @@
           for (let i = bucketCount - 1; i >= 0; i--) {
             const endD = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i * stepDays);
             const startD = new Date(endD.getFullYear(), endD.getMonth(), endD.getDate() - stepDays + 1);
+            const endBound = new Date(endD.getTime() + 86400000);
             const count = items.filter(it => {
               const dt = new Date(it.scheduledFor);
-              return !isNaN(dt.getTime()) && dt >= startD && dt <= new Date(endD.getTime() + 86400000);
+              return !isNaN(dt.getTime()) && dt >= startD && dt <= endBound;
+            }).length + allImportedPosts.filter(ip => {
+              const dt = new Date(ip.published_at);
+              return !isNaN(dt.getTime()) && dt >= startD && dt <= endBound;
             }).length;
             points.push({ label: endD.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }), primary: count, secondary: 0 });
           }
@@ -1855,7 +1861,8 @@
           const statusMeta = getPlatformStatusMeta(accAn, isConn);
           const followers = Number(accAn && accAn.metrics && accAn.metrics.followers) || 0;
           const pEng = pContent.reduce((sum, c) => sum + (Number(c.engagement) || 0), 0);
-          const livePosts = Math.max(pContent.length, pPub);
+          const pImpCount = (s.postImports && s.postImports[p.id] && Array.isArray(s.postImports[p.id].posts)) ? s.postImports[p.id].posts.length : 0;
+          const livePosts = Math.max(pContent.length, pPub) + pImpCount;
 
           const sparkPtsRaw = getPlatformSparkValues(an, accAn, p.id);
           const vals = sparkPtsRaw.map(pt => pt.v);
@@ -2253,8 +2260,9 @@
             syncingQueue = true; render();
             try {
               await A.ensureAnalyticsEnabledForConnected().catch(() => {});
+              await A.enableAllSupportedPostImports(3650).catch(() => {});
               await A.refreshBackendAnalytics().catch(() => {});
-              await new Promise(r => setTimeout(r, 1400));
+              await new Promise(r => setTimeout(r, 1800));
               await Promise.allSettled([
                 A.syncBackendAccounts(),
                 A.syncBackendPublications(),
@@ -2303,7 +2311,8 @@
               const nextEnabled = btn.dataset.importNext === '1';
               btn.disabled = true; btn.textContent = nextEnabled ? 'Enabling…' : 'Updating…';
               try {
-                await A.setAccountPostImports(accId, nextEnabled, pid);
+                await A.setAccountPostImports(accId, nextEnabled, pid, 3650);
+                if (nextEnabled) { setTimeout(() => { A.syncAccountPostImports(accId, pid).then(render).catch(() => {}); }, 3000); }
                 A.toast(nextEnabled ? 'Native post sync enabled' : 'Native post sync paused');
               } catch (err) {
                 A.toast((err && err.message) || 'Native post sync unavailable', true);
@@ -2794,15 +2803,21 @@
         syncingQueue = true;
         Promise.allSettled([A.syncBackendAccounts(), A.syncBackendProfile(), A.syncBackendPublications()]).then(async () => {
           try {
-            const res = await A.ensureAnalyticsEnabledForConnected().catch(() => ({ enabledCount: 0 }));
+            const [anRes, impRes] = await Promise.all([
+              A.ensureAnalyticsEnabledForConnected().catch(() => ({ enabledCount: 0 })),
+              A.enableAllSupportedPostImports(3650).catch(() => ({ enabledCount: 0 }))
+            ]);
             await Promise.allSettled([
               A.syncBackendAnalytics(analyticsDaysFromRange(insightsRange)),
               A.syncAllPostImports()
             ]);
-            if (res && res.enabledCount > 0) {
+            if ((anRes && anRes.enabledCount > 0) || (impRes && impRes.enabledCount > 0)) {
               setTimeout(() => {
-                A.syncBackendAnalytics(analyticsDaysFromRange(insightsRange)).then(render).catch(() => {});
-              }, 3500);
+                Promise.allSettled([
+                  A.syncBackendAnalytics(analyticsDaysFromRange(insightsRange)),
+                  A.syncAllPostImports()
+                ]).then(render);
+              }, 4000);
             }
           } finally {
             syncingQueue = false;

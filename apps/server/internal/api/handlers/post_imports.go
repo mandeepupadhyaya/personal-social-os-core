@@ -34,8 +34,9 @@ type ReadPostImportsInput struct {
 type SavePostImportsInput struct {
 	AccountID string `path:"account_id" doc:"Connected account ID"`
 	Body      struct {
-		WorkspaceID string `json:"workspace_id" required:"true" doc:"Workspace ID"`
-		Enabled     bool   `json:"enabled" required:"true" doc:"Whether native post imports are enabled"`
+		WorkspaceID  string `json:"workspace_id" required:"true" doc:"Workspace ID"`
+		Enabled      bool   `json:"enabled" required:"true" doc:"Whether native post imports are enabled"`
+		BackfillDays int    `json:"backfill_days,omitempty" doc:"Optional historical backfill window in days"`
 	}
 }
 
@@ -107,7 +108,11 @@ func (h *PostImportHandler) RegisterRoutes(api huma.API) {
 			if !current.Support.Supported {
 				return nil, huma.Error409Conflict(current.Support.UnavailableReason)
 			}
-			_, err = h.service.Enable(ctx, workspaceID, input.AccountID)
+			if input.Body.BackfillDays > 0 {
+				_, err = h.service.EnableWithBackfill(ctx, workspaceID, input.AccountID, input.Body.BackfillDays)
+			} else {
+				_, err = h.service.Enable(ctx, workspaceID, input.AccountID)
+			}
 		} else {
 			err = h.service.Disable(ctx, workspaceID, input.AccountID)
 		}

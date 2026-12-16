@@ -928,12 +928,17 @@
     return data;
   }
 
-  async function setAccountPostImports(accountId, enabled, pidHint) {
+  async function setAccountPostImports(accountId, enabled, pidHint, backfillDays) {
     if (!accountId) return null;
     const { workspaceId } = await ensureBackendSession();
+    const payload = { workspace_id: workspaceId, enabled: !!enabled };
+    if (enabled) {
+      const days = Number.isFinite(Number(backfillDays)) ? Number(backfillDays) : 3650;
+      if (days > 0) payload.backfill_days = days;
+    }
     const res = await apiFetch('/accounts/' + encodeURIComponent(accountId) + '/post-imports', {
       method: 'PUT',
-      body: JSON.stringify({ workspace_id: workspaceId, enabled: !!enabled })
+      body: JSON.stringify(payload)
     });
     const data = await res.json();
     const pid = pidHint || normalizeAnalyticsPlatform(data && data.platform);
@@ -954,6 +959,25 @@
     if (!pairs.length) return {};
     await Promise.allSettled(pairs.map(x => syncAccountPostImports(x.id, x.pid)));
     return loadState().postImports || {};
+  }
+
+  async function enableAllSupportedPostImports(backfillDays) {
+    const current = await syncAllPostImports();
+    const state = loadState();
+    const days = Number.isFinite(Number(backfillDays)) ? Number(backfillDays) : 3650;
+    const toEnable = PLATFORMS
+      .map(p => {
+        const acc = state.accounts && state.accounts[p.id];
+        const imp = current && current[p.id];
+        if (acc && acc.connected && acc.backendAccountId && imp && imp.supported && (!imp.enabled || !Array.isArray(imp.posts) || imp.posts.length === 0)) {
+          return { pid: p.id, id: acc.backendAccountId };
+        }
+        return null;
+      })
+      .filter(Boolean);
+    if (!toEnable.length) return { enabledCount: 0 };
+    await Promise.allSettled(toEnable.map(x => setAccountPostImports(x.id, true, x.pid, days)));
+    return { enabledCount: toEnable.length };
   }
 
   async function retryFailedPublication(publicationId) {
@@ -1308,7 +1332,7 @@
     logOut,
     renderTopbar,
     ensureBackendSession,
-    computeInitials, syncBackendAccounts, syncBackendProfile, updateBackendProfile, syncBackendPublications, syncBackendAnalytics, refreshBackendAnalytics, syncAccountFeatures, enableAccountAnalytics, ensureAnalyticsEnabledForConnected, syncAccountPostImports, setAccountPostImports, syncAllPostImports, mapBackendPublication, retryFailedPublication, cancelPublication, deletePublication, apiFetch, wakeBackend, createPublication, upsertPublicationRenditions, approvePublication, getPublication, publishPublication, uploadMedia
+    computeInitials, syncBackendAccounts, syncBackendProfile, updateBackendProfile, syncBackendPublications, syncBackendAnalytics, refreshBackendAnalytics, syncAccountFeatures, enableAccountAnalytics, ensureAnalyticsEnabledForConnected, syncAccountPostImports, setAccountPostImports, syncAllPostImports, enableAllSupportedPostImports, mapBackendPublication, retryFailedPublication, cancelPublication, deletePublication, apiFetch, wakeBackend, createPublication, upsertPublicationRenditions, approvePublication, getPublication, publishPublication, uploadMedia
   };
 
   window.SocialAgent = window.SA = window.App = API;

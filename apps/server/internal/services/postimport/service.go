@@ -213,6 +213,68 @@ func (s *Service) Enable(ctx context.Context, workspaceID, accountID string) (*m
 	return state, nil
 }
 
+// EnableWithBackfill opts one account into native-post imports with a
+// historical watermark (up to 10 years back) so existing native posts on the
+// platform are imported and shown immediately.
+func (s *Service) EnableWithBackfill(ctx context.Context, workspaceID, accountID string, backfillDays int) (*models.PostImportState, error) {
+	if backfillDays <= 0 {
+		return s.Enable(ctx, workspaceID, accountID)
+	}
+	if backfillDays > 3650 {
+		backfillDays = 3650
+	}
+	now := s.now().UTC()
+	watermark := now.AddDate(0, 0, -backfillDays)
+	account, err := s.loadAccount(ctx, workspaceID, accountID)
+	if err != nil {
+		return nil, err
+	}
+	support := s.support(account)
+	if !support.Supported {
+		return nil, fmt.Errorf("native post imports are not supported for %s: %s", account.Platform, support.UnavailableReason)
+	}
+	existing, err := s.Status(ctx, account.WorkspaceID, account.ID)
+	if err == nil && existing.Enabled && !existing.ImportWatermark.After(watermark) {
+		return existing, nil
+	}
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("read post import state: %w", err)
+	}
+	state := &models.PostImportState{
+		ID:              uuid.NewString(),
+		WorkspaceID:     account.WorkspaceID,
+		SocialAccountID: account.ID,
+		Platform:        account.Platform,
+		Enabled:         true,
+		Status:          string(platform.NativePostPartial),
+		ImportWatermark: watermark,
+		CycleStartedAt:  now,
+		CreatedAt:       now,
+		UpdatedAt:       now,
+	}
+	err = s.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
+		_, err := tx.NewInsert().Model(state).
+			On("CONFLICT (social_account_id) DO UPDATE SET enabled = EXCLUDED.enabled, status = EXCLUDED.status, cursor = '', import_watermark = EXCLUDED.import_watermark, cycle_started_at = EXCLUDED.cycle_started_at, initial_finished_at = NULL, initial_items_seen = 0, failure_code = '', failure_message = '', next_eligible_at = NULL, updated_at = EXCLUDED.updated_at").
+			Exec(txCtx)
+		if err != nil {
+			return fmt.Errorf("enable post import backfill: %w", err)
+		}
+		reloaded := &models.PostImportState{}
+		if err := tx.NewSelect().Model(reloaded).Where("social_account_id = ?", account.ID).Scan(txCtx); err != nil {
+			return fmt.Errorf("reload post import state: %w", err)
+		}
+		*state = *reloaded
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if _, err := s.enqueueSync(ctx, account.WorkspaceID, account.ID, now); err != nil {
+		return nil, err
+	}
+	return state, nil
+}
+
 // Disable stops future imports for one account. The imported library stays
 // readable; rows are never deleted by disable.
 func (s *Service) Disable(ctx context.Context, workspaceID, accountID string) error {
