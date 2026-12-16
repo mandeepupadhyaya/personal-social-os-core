@@ -21,12 +21,15 @@
 </head>
 <body>
   <div id="workspace-app"></div>
-  <script src="app.js?v=20261216k"></script>
+  <script src="app.js?v=20261216l"></script>
   <script>
     (function () {
       const A = window.App;
       let space = 'write';
       let libraryTab = 'achievements';
+      let queueFilter = 'all';
+      let syncingQueue = false;
+      let targetsTouched = false;
       let sidebarOpen = false;
       let popoverOpen = false;
       let savedLabel = 'Saved';
@@ -136,8 +139,8 @@
               <button type="button" class="btn btn-ghost btn-icon" id="footer-menu-btn" aria-label="Workspace Menu">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
               </button>
-              <div class="footer-user">
-                <span class="avatar-chip">${esc(s.profile.initials || 'AR')}</span>
+              <div class="footer-user" title="${esc(s.profile.name || 'LiftX Member')}">
+                <span class="avatar-chip" style="overflow:hidden;">${s.profile.avatarUrl ? `<img src="${esc(s.profile.avatarUrl)}" alt="" style="width:100%;height:100%;object-fit:cover;">` : esc(s.profile.initials || 'LX')}</span>
                 <span class="online-pill">
                   <span class="online-dot ${s.globalPause ? 'paused' : ''}"></span>
                   <span>${s.globalPause ? 'Paused' : 'Online'}</span>
@@ -277,7 +280,7 @@
 
               <div class="social-preview-card" style="${isSkipped ? 'opacity:0.5;' : ''}">
                 <div class="preview-author">
-                  <span class="avatar-chip">${esc(s.profile.initials || 'AR')}</span>
+                  <span class="avatar-chip" style="overflow:hidden;">${s.profile.avatarUrl ? `<img src="${esc(s.profile.avatarUrl)}" alt="" style="width:100%;height:100%;object-fit:cover;">` : esc(s.profile.initials || 'LX')}</span>
                   <div>
                     <div style="font-weight:600;font-size:13px;">${esc(previewAcc.displayName || s.profile.name)}</div>
                     <div class="small muted">${esc(previewAcc.handle || previewPlat.placeholder)} · ${previewPlat.name}</div>
@@ -334,6 +337,15 @@
         `;
       }
 
+      function queueItemBucket(item) {
+        const dests = Array.isArray(item.destinations) ? item.destinations : [];
+        const st = String(item.status || '').toLowerCase();
+        if (st === 'failed' || dests.some(d => d.status === 'failed')) return 'failed';
+        if (st === 'published' || (dests.length && dests.every(d => d.status === 'published'))) return 'published';
+        if (st === 'scheduled' || st === 'queued' || st === 'publishing' || dests.some(d => d.status === 'scheduled' || d.status === 'queued' || d.status === 'publishing' || d.status === 'awaiting_verification')) return 'scheduled';
+        return 'draft';
+      }
+
       function renderScheduleSpace(s) {
         const slotsHtml = A.PLATFORMS.map(p => {
           const cfg = A.AI_OPTIMAL_SLOTS[p.id];
@@ -345,20 +357,41 @@
           `;
         }).join('');
 
-        const queueHtml = s.queue.map(item => {
+        const allItems = Array.isArray(s.queue) ? s.queue : [];
+        const counts = {
+          all: allItems.length,
+          scheduled: allItems.filter(it => queueItemBucket(it) === 'scheduled').length,
+          published: allItems.filter(it => queueItemBucket(it) === 'published').length,
+          failed: allItems.filter(it => queueItemBucket(it) === 'failed').length
+        };
+        const filteredQueue = queueFilter === 'all'
+          ? allItems
+          : allItems.filter(it => queueItemBucket(it) === queueFilter);
+
+        const filterPills = [
+          { id: 'all', label: 'All' },
+          { id: 'scheduled', label: 'Scheduled' },
+          { id: 'published', label: 'Published' },
+          { id: 'failed', label: 'Failed' }
+        ].map(f => `<button type="button" class="chip-pill ${queueFilter === f.id ? 'active' : ''}" data-q-filter="${f.id}">${f.label} (${counts[f.id]})</button>`).join('');
+
+        const queueHtml = filteredQueue.map(item => {
           const isExp = expandedQueueId === item.id;
-          const destBadges = item.destinations.map(d => {
+          const isBackend = !!(item.backend || !String(item.id).startsWith('q-'));
+          const hasFailed = (item.destinations || []).some(d => d.status === 'failed');
+          const isScheduled = String(item.status || '').toLowerCase() === 'scheduled';
+          const destBadges = (item.destinations || []).map(d => {
             const p = A.PLATFORMS.find(x => x.id === d.platformId);
-            const label = d.status.replace('_', ' ');
-            return `<span class="dest-badge ${d.status}">${p ? p.code : d.platformId.toUpperCase()} · ${label}</span>`;
+            const label = String(d.status || 'queued').replace('_', ' ');
+            return `<span class="dest-badge ${d.status}">${p ? p.code : String(d.platformId || '').toUpperCase()} · ${label}</span>`;
           }).join('');
 
-          const unserved = A.PLATFORMS.filter(p => !item.destinations.some(d => d.platformId === p.id));
+          const unserved = A.PLATFORMS.filter(p => !(item.destinations || []).some(d => d.platformId === p.id));
 
           const expHtml = isExp ? `
             <div class="queue-expanded">
-              <div class="small muted">Source Post ID: <span class="mono">${esc(item.sourcePostId)}</span> · Photos: ${item.photosCount || 0}</div>
-              ${item.destinations.map(d => {
+              <div class="small muted">${isBackend ? 'Publication ID' : 'Local Draft ID'}: <span class="mono">${esc(item.sourcePostId || item.id)}</span> · Photos: ${item.photosCount || 0}</div>
+              ${(item.destinations || []).map(d => {
                 const p = A.PLATFORMS.find(x => x.id === d.platformId);
                 return `
                   <div class="check-row" style="flex-wrap:wrap;">
@@ -368,20 +401,23 @@
                     </div>
                     <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
                       ${d.externalUrl ? `<a class="btn btn-sm" href="${esc(d.externalUrl)}" target="_blank" rel="noopener noreferrer">View Live Post ↗</a>` : ''}
-                      ${d.status === 'failed' ? `
+                      ${(!isBackend && d.status === 'failed') ? `
                         <button type="button" class="btn btn-sm" data-check-status="${item.id}:${d.platformId}">${d.checkedStatus ? '✓ Status Checked' : 'Check status first'}</button>
                         <button type="button" class="btn btn-sm btn-primary" data-safe-retry="${item.id}:${d.platformId}" ${d.checkedStatus ? '' : 'disabled'}>Safe Retry</button>
                       ` : ''}
-                      ${d.status === 'awaiting_verification' ? `<button type="button" class="btn btn-sm btn-primary" data-verify-dest="${item.id}:${d.platformId}">Verify &amp; Publish</button>` : ''}
+                      ${(!isBackend && d.status === 'awaiting_verification') ? `<button type="button" class="btn btn-sm btn-primary" data-verify-dest="${item.id}:${d.platformId}">Verify &amp; Publish</button>` : ''}
                     </div>
                   </div>
                 `;
               }).join('')}
               <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                ${!String(item.id).startsWith('q-') ? `<button type="button" class="btn btn-sm" data-refresh-pub="${item.id}">Refresh Live Status</button>` : ''}
-                <button type="button" class="btn btn-sm" data-sim-fail="${item.id}">Simulate Partial Failure</button>
-                ${unserved.length ? `<button type="button" class="btn btn-sm" data-crosspost="${item.id}">Cross-post to remaining (${unserved.length})</button>` : ''}
-                <button type="button" class="btn btn-sm" data-skip-slot="${item.id}">Skip next slot</button>
+                ${isBackend ? `<button type="button" class="btn btn-sm" data-refresh-pub="${item.id}">Refresh Live Status</button>` : ''}
+                ${(isBackend && hasFailed) ? `<button type="button" class="btn btn-sm btn-primary" data-retry-failed="${item.id}">Retry Failed</button>` : ''}
+                ${(isBackend && isScheduled) ? `<button type="button" class="btn btn-sm" data-cancel-pub="${item.id}" data-rev="${item.revision || 1}">Cancel Schedule</button>` : ''}
+                ${isBackend ? `<button type="button" class="btn btn-sm btn-danger" data-delete-pub="${item.id}" data-rev="${item.revision || 1}">Delete</button>` : ''}
+                ${!isBackend ? `<button type="button" class="btn btn-sm" data-sim-fail="${item.id}">Simulate Partial Failure</button>` : ''}
+                ${(!isBackend && unserved.length) ? `<button type="button" class="btn btn-sm" data-crosspost="${item.id}">Cross-post to remaining (${unserved.length})</button>` : ''}
+                ${!isBackend ? `<button type="button" class="btn btn-sm" data-skip-slot="${item.id}">Skip next slot</button>` : ''}
               </div>
             </div>
           ` : '';
@@ -391,7 +427,7 @@
               <div class="queue-card-top">
                 <div>
                   <div style="font-weight:600;font-size:14px;">${esc(item.headline)}</div>
-                  <div class="small muted">${esc(item.category)} · ${new Date(item.scheduledFor).toLocaleString()} ${item.dryRun ? '· Dry-Run' : ''}</div>
+                  <div class="small muted">${esc(item.category)} · ${new Date(item.scheduledFor).toLocaleString()} ${item.dryRun ? '· Dry-Run' : (isBackend ? '· Synced' : '')}</div>
                 </div>
                 <button type="button" class="btn btn-sm" data-toggle-q="${item.id}">${isExp ? 'Hide Details' : 'Inspect'}</button>
               </div>
@@ -399,7 +435,7 @@
               ${expHtml}
             </article>
           `;
-        }).join('') || '<div class="card"><div class="small muted">No posts in queue yet.</div></div>';
+        }).join('') || `<div class="card"><div class="small muted">${syncingQueue ? 'Syncing your posts from database…' : (allItems.length ? 'No posts match this filter.' : 'No posts in your workspace yet. Publish or schedule a post from Write to see it here.')}</div></div>`;
 
         return `
           <section class="ai-scheduler-bar">
@@ -424,6 +460,10 @@
             </div>
             <div class="optimal-slots-grid">${slotsHtml}</div>
           </section>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+            <div class="pill-row">${filterPills}</div>
+            <button type="button" class="btn btn-sm" id="refresh-queue-btn" ${syncingQueue ? 'disabled' : ''}>${syncingQueue ? 'Syncing…' : '↻ Refresh Queue'}</button>
+          </div>
           <section class="queue-list">${queueHtml}</section>
         `;
       }
@@ -622,6 +662,7 @@
 
           document.querySelectorAll('[data-target-plat]').forEach(btn => {
             btn.onclick = () => {
+              targetsTouched = true;
               const pid = btn.dataset.targetPlat;
               if (draft.targetPlatforms.includes(pid)) {
                 draft.targetPlatforms = draft.targetPlatforms.filter(x => x !== pid);
@@ -941,6 +982,23 @@
         }
 
         if (space === 'schedule') {
+          document.querySelectorAll('[data-q-filter]').forEach(btn => {
+            btn.onclick = () => { queueFilter = btn.dataset.qFilter; render(); };
+          });
+          const refreshQueueBtn = document.getElementById('refresh-queue-btn');
+          if (refreshQueueBtn) refreshQueueBtn.onclick = async () => {
+            syncingQueue = true;
+            render();
+            try {
+              const items = await A.syncBackendPublications();
+              A.toast(`Synced ${items.length} post(s) from database`);
+            } catch (err) {
+              A.toast(err.message || 'Failed to sync queue', true);
+            } finally {
+              syncingQueue = false;
+              render();
+            }
+          };
           const aiToggle = document.getElementById('ai-autosched-toggle');
           if (aiToggle) aiToggle.onchange = () => {
             const st = A.getState(); st.aiAutoSchedule = aiToggle.checked; A.saveState(st);
@@ -965,7 +1023,7 @@
               headline: ach.headline,
               category: ach.category || 'Achievement',
               scheduledFor: slotISO,
-              dryRun: false,
+            dryRun: true,
               photosCount: ach.photos ? ach.photos.length : 0,
               destinations: targets.map(pid => ({
                 platformId: pid,
@@ -995,24 +1053,66 @@
               try {
                 A.toast('Checking live status from server…');
                 const pub = await A.getPublication(pubId);
+                const mapped = A.mapBackendPublication(pub);
                 const st = A.getState();
-                const item = st.queue.find(q => q.id === pubId);
-                const pMap = { linkedin: 'li', x: 'x', instagram: 'ig', threads: 'th', facebook: 'fb' };
-                if (item && pub && Array.isArray(pub.renditions)) {
-                  item.destinations = pub.renditions.map(r => ({
-                    platformId: pMap[(r.platform || '').toLowerCase()] || r.platform,
-                    status: r.status || 'queued',
-                    caption: r.body || '',
-                    externalUrl: r.external_url || '',
-                    error: r.error_message || '',
-                    checkedStatus: false
-                  }));
+                const idx = st.queue.findIndex(q => q.id === pubId);
+                if (idx >= 0 && mapped) {
+                  st.queue[idx] = mapped;
                   A.saveState(st);
                   A.toast('Live status updated');
                   render();
                 }
               } catch (err) {
                 A.toast(err.message || 'Failed to refresh status', true);
+              }
+            };
+          });
+          document.querySelectorAll('[data-retry-failed]').forEach(btn => {
+            btn.onclick = async () => {
+              const pubId = btn.dataset.retryFailed;
+              btn.disabled = true;
+              try {
+                await A.retryFailedPublication(pubId);
+                A.toast('Retrying failed destinations…');
+                await A.syncBackendPublications();
+                render();
+              } catch (err) {
+                A.toast(err.message || 'Failed to retry destinations', true);
+                btn.disabled = false;
+              }
+            };
+          });
+          document.querySelectorAll('[data-cancel-pub]').forEach(btn => {
+            btn.onclick = async () => {
+              const pubId = btn.dataset.cancelPub;
+              const rev = Number(btn.dataset.rev) || 1;
+              btn.disabled = true;
+              try {
+                await A.cancelPublication(pubId, rev);
+                A.toast('Scheduled post cancelled');
+                await A.syncBackendPublications();
+                render();
+              } catch (err) {
+                A.toast(err.message || 'Could not cancel schedule', true);
+                btn.disabled = false;
+              }
+            };
+          });
+          document.querySelectorAll('[data-delete-pub]').forEach(btn => {
+            btn.onclick = async () => {
+              const pubId = btn.dataset.deletePub;
+              const rev = Number(btn.dataset.rev) || 1;
+              if (!window.confirm('Delete this post from LiftX? Any already-published posts remain live on the social platforms.')) return;
+              btn.disabled = true;
+              try {
+                await A.deletePublication(pubId, rev);
+                if (expandedQueueId === pubId) expandedQueueId = null;
+                A.toast('Post deleted');
+                await A.syncBackendPublications();
+                render();
+              } catch (err) {
+                A.toast(err.message || 'Could not delete post', true);
+                btn.disabled = false;
               }
             };
           });
@@ -1228,10 +1328,28 @@
 
       A.subscribe(render);
       render();
-      A.syncBackendAccounts().then(function () {
+      syncingQueue = true;
+      Promise.allSettled([
+        A.syncBackendAccounts(),
+        A.syncBackendProfile(),
+        A.syncBackendPublications()
+      ]).then(function (results) {
+        syncingQueue = false;
+        if (!targetsTouched) {
+          const latest = A.getState();
+          const liveTargets = A.PLATFORMS.filter(p => latest.accounts[p.id]?.connected).map(p => p.id);
+          if (liveTargets.length) {
+            draft.targetPlatforms = liveTargets;
+            if (!liveTargets.includes(draft.previewPlatform)) draft.previewPlatform = liveTargets[0];
+          }
+        }
+        if (results[0] && results[0].status === 'rejected') {
+          const err = results[0].reason;
+          if (err && err.message !== 'Not signed in' && err.message !== 'Session expired') {
+            A.toast('Could not refresh connected accounts: ' + err.message, true);
+          }
+        }
         render();
-      }).catch(function (err) {
-        A.toast('Could not refresh connected accounts: ' + (err && err.message ? err.message : 'request failed'), true);
       });
     })();
   </script>
