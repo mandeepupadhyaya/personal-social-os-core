@@ -60,3 +60,13 @@ func TestNewHTTPErrorCapturesSanitizedOAuthErrorDetails(t *testing.T) {
 	require.Equal(t, "invalid_grant", providerErr.ProviderError)
 	require.Equal(t, "bad code_verifier=[REDACTED] Bearer [REDACTED]", providerErr.ProviderErrorDescription)
 }
+
+
+func TestNewHTTPErrorCapturesSanitizedMetaGraphMessage(t *testing.T) {
+	t.Parallel()
+	err := NewHTTPError(http.StatusBadRequest, nil, []byte(`{"error":{"message":"Error validating client_secret=private-value","type":"OAuthException","code":1}}`))
+	var providerErr *HTTPError
+	require.ErrorAs(t, err, &providerErr)
+	require.Equal(t, "OAuthException", providerErr.ProviderError)
+	require.Equal(t, "Error validating client_secret=[REDACTED]", providerErr.ProviderErrorDescription)
+}
