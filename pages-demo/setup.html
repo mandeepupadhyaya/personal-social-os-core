@@ -38,7 +38,7 @@
     </div>
   </main>
 
-  <script src="app.js?v=20261216i"></script>
+  <script src="app.js?v=20261216j"></script>
   <script>
     (function () {
       var SA = window.SocialAgent;
@@ -122,8 +122,6 @@
       }
       SA.syncBackendAccounts().then(function () {
         render();
-        var hadOAuthIssue = !!(callbackError || callbackStatus === 'failed' || callbackStatus === 'cancelled' || callbackReason);
-        if (SA.consumePendingOAuthChain) SA.consumePendingOAuthChain(hadOAuthIssue);
       }).catch(function (err) {
         render();
         SA.toast('Could not refresh connected accounts: ' + (err && err.message ? err.message : 'request failed'), true);
