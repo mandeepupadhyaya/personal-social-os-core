@@ -133,38 +133,19 @@
   }
 
   function defaultQueue() {
-    const tomorrow = new Date(Date.now() + 24 * 3600 * 1000);
-    tomorrow.setHours(9, 30, 0, 0);
-    const inTwoDays = new Date(Date.now() + 48 * 3600 * 1000);
-    inTwoDays.setHours(13, 0, 0, 0);
-    return [
-      {
-        id: 'q-101',
-        sourcePostId: 'src-8841',
-        headline: 'Published Q4 Architecture Benchmarks',
-        category: 'Achievement',
-        scheduledFor: tomorrow.toISOString(),
-        dryRun: false,
-        photosCount: 2,
-        destinations: [
-          { platformId: 'li', status: 'scheduled', caption: 'Published Q4 Architecture Benchmarks — 42% lower p99 latency across regions.', checkedStatus: false },
-          { platformId: 'x', status: 'scheduled', caption: 'Q4 Architecture Benchmarks are live: 42% lower p99 latency with zero downtime.', checkedStatus: false }
-        ]
-      },
-      {
-        id: 'q-102',
-        sourcePostId: 'src-8842',
-        headline: 'Autonomous Scheduling Rules v2',
-        category: 'Update',
-        scheduledFor: inTwoDays.toISOString(),
-        dryRun: true,
-        photosCount: 1,
-        destinations: [
-          { platformId: 'li', status: 'awaiting_verification', caption: 'Introducing Autonomous Scheduling Rules v2 for predictable multi-platform cadence.', checkedStatus: false },
-          { platformId: 'x', status: 'failed', error: 'Rate limit window active (429)', caption: 'Autonomous Scheduling Rules v2 is rolling out.', checkedStatus: false }
-        ]
-      }
-    ];
+    return [];
+  }
+
+  function computeInitials(name, email) {
+    const clean = String(name || '').trim();
+    if (clean) {
+      const parts = clean.split(/\s+/).filter(Boolean);
+      if (parts.length >= 2) return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+      return clean.slice(0, 2).toUpperCase();
+    }
+    const mailPrefix = String(email || '').split('@')[0].replace(/[^a-zA-Z0-9]/g, '');
+    if (mailPrefix) return mailPrefix.slice(0, 2).toUpperCase();
+    return 'LX';
   }
 
   function defaultState() {
@@ -174,10 +155,16 @@
       globalPause: false,
       aiAutoSchedule: true,
       verifyBeforeUpload: false,
+      backendQueueSynced: false,
+      lastQueueSyncAt: '',
       profile: {
-        name: 'Alex Rivera',
-        initials: 'AR',
-        role: 'Product & Engineering Lead',
+        name: 'LiftX Member',
+        initials: 'LX',
+        username: '',
+        email: '',
+        avatarUrl: '',
+        isAdmin: false,
+        role: 'Creator',
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
       },
       accounts: defaultAccounts(),
@@ -207,6 +194,16 @@
       const base = defaultState();
       const merged = Object.assign({}, base, parsed);
       merged.profile = Object.assign({}, base.profile, parsed.profile || {});
+      if (merged.auth && merged.auth.signedIn) {
+        if (!merged.profile.name || merged.profile.name === 'Alex Rivera' || merged.profile.name === 'LiftX Member') {
+          if (merged.auth.name) merged.profile.name = merged.auth.name;
+        }
+        if (!merged.profile.email && merged.auth.email) merged.profile.email = merged.auth.email;
+        if (!merged.profile.avatarUrl && merged.auth.picture) merged.profile.avatarUrl = merged.auth.picture;
+        if (!merged.profile.initials || merged.profile.initials === 'AR' || merged.profile.initials === 'LX') {
+          merged.profile.initials = computeInitials(merged.profile.name, merged.profile.email);
+        }
+      }
       merged.accounts = Object.assign({}, base.accounts, parsed.accounts || {});
       PLATFORMS.forEach(p => {
         merged.accounts[p.id] = Object.assign({}, base.accounts[p.id], merged.accounts[p.id] || {});
@@ -216,6 +213,7 @@
       if (!Array.isArray(merged.achievements)) merged.achievements = base.achievements;
       if (!Array.isArray(merged.templates)) merged.templates = base.templates;
       if (!Array.isArray(merged.queue)) merged.queue = base.queue;
+      else merged.queue = merged.queue.filter(q => q && q.id !== 'q-101' && q.id !== 'q-102');
       if (!Array.isArray(merged.notifications)) merged.notifications = base.notifications;
       if (!Array.isArray(merged.auditLog)) merged.auditLog = base.auditLog;
       return merged;
@@ -223,6 +221,7 @@
       return defaultState();
     }
   }
+
 
  const listeners = []; function subscribe(fn) { listeners.push(fn); return () => { const i = listeners.indexOf(fn); if (i >= 0) listeners.splice(i, 1); }; } function escapeHtml(str) { return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
   function saveState(s) {
@@ -668,6 +667,133 @@
     return accounts;
   }
 
+  async function syncBackendProfile() {
+    await ensureBackendSession();
+    const res = await apiFetch('/auth/me');
+    const data = await res.json();
+    const state = loadState();
+    const displayName = (data && data.display_name) || (state.auth && state.auth.name) || (data && data.username) || (data && data.email) || state.profile.name;
+    const email = (data && data.email) || (state.auth && state.auth.email) || state.profile.email || '';
+    const avatarUrl = (data && data.avatar_url) || (state.auth && state.auth.picture) || state.profile.avatarUrl || '';
+    state.profile = Object.assign({}, state.profile, {
+      id: (data && data.id) || state.profile.id || '',
+      name: displayName,
+      username: (data && data.username) || state.profile.username || '',
+      email: email,
+      avatarUrl: avatarUrl,
+      isAdmin: !!(data && data.is_admin),
+      initials: computeInitials(displayName, email)
+    });
+    saveState(state);
+    return data;
+  }
+
+  async function updateBackendProfile(patch) {
+    await ensureBackendSession();
+    const payload = {};
+    if (patch && typeof patch.display_name === 'string') payload.display_name = patch.display_name;
+    if (patch && typeof patch.username === 'string' && patch.username.trim()) payload.username = patch.username.trim();
+    if (patch && typeof patch.avatar_url === 'string') payload.avatar_url = patch.avatar_url;
+    const res = await apiFetch('/auth/profile', {
+      method: 'PATCH',
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    const state = loadState();
+    const displayName = (data && data.display_name) || payload.display_name || state.profile.name;
+    state.profile = Object.assign({}, state.profile, {
+      name: displayName,
+      username: (data && data.username) || state.profile.username || '',
+      email: (data && data.email) || state.profile.email || '',
+      avatarUrl: (data && data.avatar_url) || state.profile.avatarUrl || '',
+      initials: computeInitials(displayName, (data && data.email) || state.profile.email)
+    });
+    saveState(state);
+    return data;
+  }
+
+  function mapBackendPublication(pub) {
+    if (!pub) return null;
+    const renditions = Array.isArray(pub.renditions) ? pub.renditions : [];
+    const mediaCount = Array.isArray(pub.media) && pub.media.length
+      ? pub.media.length
+      : renditions.reduce((max, r) => Math.max(max, Array.isArray(r.media) ? r.media.length : 0), 0);
+    const firstLine = String(pub.source_text || '').split('\n').map(l => l.trim()).find(Boolean) || '';
+    const headline = String(pub.title || firstLine || 'Untitled Post').slice(0, 120);
+    return {
+      id: pub.id,
+      backend: true,
+      revision: pub.revision || 1,
+      status: pub.status || 'draft',
+      sourcePostId: pub.id,
+      headline: headline,
+      sourceText: pub.source_text || '',
+      category: (pub.metadata && pub.metadata.category) || 'Post',
+      scheduledFor: pub.scheduled_at || pub.actual_run_at || pub.created_at || new Date().toISOString(),
+      createdAt: pub.created_at || new Date().toISOString(),
+      dryRun: false,
+      photosCount: mediaCount,
+      destinations: renditions.map(function (r) {
+        const platKey = String(r.platform || '').toLowerCase();
+        return {
+          id: r.id || '',
+          socialAccountId: r.social_account_id || '',
+          platformId: FRONTEND_PLATFORM_MAP[platKey] || platKey,
+          status: r.status || pub.status || 'queued',
+          caption: r.body || '',
+          externalUrl: r.external_url || '',
+          error: r.error_message || '',
+          retryable: r.error_retryable !== false,
+          checkedStatus: false
+        };
+      })
+    };
+  }
+
+  async function syncBackendPublications(limit) {
+    const { workspaceId } = await ensureBackendSession();
+    const res = await apiFetch('/publications?workspace_id=' + encodeURIComponent(workspaceId) + '&limit=' + encodeURIComponent(limit || 50));
+    const data = await res.json();
+    const list = Array.isArray(data) ? data : (data.publications || data.items || data.data || []);
+    const mapped = list.map(mapBackendPublication).filter(Boolean);
+    const state = loadState();
+    const localDryRuns = (Array.isArray(state.queue) ? state.queue : []).filter(item => item && item.dryRun === true);
+    state.queue = mapped.concat(localDryRuns).sort(function (a, b) {
+      return new Date(b.createdAt || b.scheduledFor || 0).getTime() - new Date(a.createdAt || a.scheduledFor || 0).getTime();
+    });
+    state.backendQueueSynced = true;
+    state.lastQueueSyncAt = new Date().toISOString();
+    saveState(state);
+    return mapped;
+  }
+
+  async function retryFailedPublication(publicationId) {
+    await ensureBackendSession();
+    const res = await apiFetch('/publications/' + encodeURIComponent(publicationId) + '/retry-failed', {
+      method: 'POST',
+      body: JSON.stringify({})
+    });
+    return res.json();
+  }
+
+  async function cancelPublication(publicationId, expectedRevision) {
+    await ensureBackendSession();
+    const res = await apiFetch('/publications/' + encodeURIComponent(publicationId) + '/cancel', {
+      method: 'POST',
+      body: JSON.stringify({ expected_revision: Number(expectedRevision) || 1 })
+    });
+    return res.json();
+  }
+
+  async function deletePublication(publicationId, expectedRevision) {
+    await ensureBackendSession();
+    const rev = Number(expectedRevision) || 1;
+    const res = await apiFetch('/publications/' + encodeURIComponent(publicationId) + '?confirm=true&expected_revision=' + encodeURIComponent(rev), {
+      method: 'DELETE'
+    });
+    return res.json();
+  }
+
   async function openSetupModal(platformId, onDone) {
     const p = PLATFORMS.find(x => x.id === platformId);
     if (!p) return;
@@ -747,16 +873,17 @@
       title: 'Profile Settings',
       bodyHtml: `
         <div>
-          <label class="field-label">Full Name</label>
-          <input class="input" id="sa-prof-name" value="${s.profile.name}">
+          <label class="field-label">Display Name</label>
+          <input class="input" id="sa-prof-name" value="${escapeHtml(s.profile.name || '')}">
         </div>
         <div>
-          <label class="field-label">Initials</label>
-          <input class="input" id="sa-prof-init" maxlength="3" value="${s.profile.initials}">
+          <label class="field-label">Username</label>
+          <input class="input" id="sa-prof-username" value="${escapeHtml(s.profile.username || '')}" placeholder="e.g. mandeep">
         </div>
+        ${s.profile.email ? `<div><label class="field-label">Email</label><input class="input" value="${escapeHtml(s.profile.email)}" disabled></div>` : ''}
         <div>
           <label class="field-label">Role</label>
-          <input class="input" id="sa-prof-role" value="${s.profile.role}">
+          <input class="input" id="sa-prof-role" value="${escapeHtml(s.profile.role || '')}">
         </div>
       `,
       footerHtml: `
@@ -765,17 +892,35 @@
       `
     });
     document.getElementById('sa-prof-cancel').onclick = closeModal;
-    document.getElementById('sa-prof-save').onclick = () => {
+    document.getElementById('sa-prof-save').onclick = async () => {
+      const saveBtn = document.getElementById('sa-prof-save');
+      const newName = document.getElementById('sa-prof-name').value.trim();
+      const newUsername = document.getElementById('sa-prof-username').value.trim();
+      const newRole = document.getElementById('sa-prof-role').value.trim();
       const st = loadState();
-      st.profile.name = document.getElementById('sa-prof-name').value.trim() || st.profile.name;
-      st.profile.initials = (document.getElementById('sa-prof-init').value.trim() || 'AR').toUpperCase();
-      st.profile.role = document.getElementById('sa-prof-role').value.trim() || st.profile.role;
+      if (newName) st.profile.name = newName;
+      if (newUsername) st.profile.username = newUsername;
+      if (newRole) st.profile.role = newRole;
+      st.profile.initials = computeInitials(st.profile.name, st.profile.email);
       saveState(st);
-      closeModal();
-      toast('Profile saved');
+      if (st.backend && st.backend.token) {
+        try {
+          if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Saving…'; }
+          await updateBackendProfile({ display_name: st.profile.name, username: newUsername || undefined });
+          closeModal();
+          toast('Profile synced to account');
+        } catch (err) {
+          closeModal();
+          toast('Saved locally (server sync failed: ' + (err && err.message ? err.message : 'error') + ')', true);
+        }
+      } else {
+        closeModal();
+        toast('Profile saved');
+      }
       if (onDone) onDone();
     };
   }
+
 
   function openAccountsModal(onDone) {
     const s = loadState();
@@ -974,7 +1119,7 @@
     logOut,
     renderTopbar,
     ensureBackendSession,
-    syncBackendAccounts, apiFetch, wakeBackend, createPublication, upsertPublicationRenditions, approvePublication, getPublication, publishPublication, uploadMedia
+    computeInitials, syncBackendAccounts, syncBackendProfile, updateBackendProfile, syncBackendPublications, mapBackendPublication, retryFailedPublication, cancelPublication, deletePublication, apiFetch, wakeBackend, createPublication, upsertPublicationRenditions, approvePublication, getPublication, publishPublication, uploadMedia
   };
 
   window.SocialAgent = window.SA = window.App = API;
