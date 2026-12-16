@@ -17,7 +17,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=20261216g">
+  <link rel="stylesheet" href="styles.css?v=20261216m">
 </head>
 <body>
   <div id="workspace-app"></div>
@@ -27,13 +27,25 @@
       const A = window.App;
       let space = 'write';
       let libraryTab = 'achievements';
+      let scheduleView = 'list';
       let queueFilter = 'all';
+      let insightsRange = '30d';
+      let selectedInsightPlatform = null;
+      let opsFilter = 'all';
       let syncingQueue = false;
       let targetsTouched = false;
       let sidebarOpen = false;
       let popoverOpen = false;
       let savedLabel = 'Saved';
       let expandedQueueId = null;
+      let dragPhotoIdx = null;
+      let igCropRatio = '4-5';
+      let igSlideIdx = 0;
+      const nowDate = new Date();
+      let calYear = nowDate.getFullYear();
+      let calMonth = nowDate.getMonth();
+      let selectedCalDate = toLocalDateKey(nowDate);
+      let weekStartDate = startOfWeek(nowDate);
 
       if (A.wakeBackend) A.wakeBackend();
       const initState = A.getState();
@@ -49,8 +61,13 @@
 
       const draft = {
         category: 'Achievement',
+        composerMode: 'single',
         headline: 'Shipped Option 2 Monochrome Workspace with AI Auto-Scheduling',
         body: 'Redesigned our publishing flow around a crisp Swiss-grid monochrome workspace with dynamic multi-platform image limits and optimal interval scheduling.',
+        threadPosts: [
+          'Just shipped a major upgrade to our cross-platform publishing studio — built for speed and clarity across 5 networks.',
+          'New in this release: native platform previews, automatic Instagram crop validation, drag-to-reorder carousels, and a visual publishing calendar.'
+        ],
         targetPlatforms: defaultTargets.length ? defaultTargets : ['li', 'x', 'ig', 'th', 'fb'],
         photos: [],
         previewPlatform: (defaultTargets[0] || 'li'),
@@ -63,9 +80,82 @@
         approved: true
       };
 
+      function toLocalDateKey(d) {
+        const dt = d instanceof Date ? d : new Date(d);
+        if (isNaN(dt.getTime())) return '';
+        const y = dt.getFullYear();
+        const m = String(dt.getMonth() + 1).padStart(2, '0');
+        const day = String(dt.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+      }
+
+      function startOfWeek(d) {
+        const dt = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+        dt.setDate(dt.getDate() - dt.getDay());
+        return dt;
+      }
+
+      function formatRatioLabel(w, h) {
+        if (!w || !h) return '1:1';
+        const r = w / h;
+        if (Math.abs(r - 1) < 0.05) return '1:1';
+        if (Math.abs(r - 0.8) < 0.05) return '4:5';
+        if (Math.abs(r - 1.91) < 0.08) return '1.91:1';
+        if (Math.abs(r - 16 / 9) < 0.08) return '16:9';
+        if (Math.abs(r - 9 / 16) < 0.06) return '9:16';
+        return r.toFixed(2) + ':1';
+      }
+
+      function measureImage(url) {
+        return new Promise(resolve => {
+          const img = new Image();
+          img.onload = () => {
+            const w = img.naturalWidth || 1080;
+            const h = img.naturalHeight || 1080;
+            const ratio = w / h;
+            resolve({ width: w, height: h, ratio, ratioLabel: formatRatioLabel(w, h), igValid: ratio >= 0.8 && ratio <= 1.91 });
+          };
+          img.onerror = () => resolve({ width: 1080, height: 1080, ratio: 1, ratioLabel: '1:1', igValid: true });
+          img.src = url;
+        });
+      }
+
+      function makeAspectSampleDataUrl(label, bg, w, h) {
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(24, 24, w - 48, h - 48);
+        ctx.fillStyle = '#FAF9F5';
+        ctx.font = '600 ' + Math.round(Math.min(w, h) * 0.075) + 'px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, w / 2, h / 2 - 14);
+        ctx.fillStyle = 'rgba(250,249,245,0.68)';
+        ctx.font = '500 ' + Math.round(Math.min(w, h) * 0.042) + 'px monospace';
+        ctx.fillText(w + '×' + h + ' (' + formatRatioLabel(w, h) + ')', w / 2, h / 2 + 28);
+        return c.toDataURL('image/png');
+      }
+
       function esc(str) {
         return String(str == null ? '' : str)
           .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      }
+
+      function platformIconSvg(id, size, mono) {
+        const s = size || 15;
+        const c = mono ? 'currentColor' : (id === 'li' ? '#0A66C2' : id === 'ig' ? '#E1306C' : id === 'fb' ? '#1877F2' : 'currentColor');
+        const paths = {
+          li: '<path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 1 1 0-4.125 2.062 2.062 0 0 1 0 4.125zM7.119 20.452H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/>',
+          x: '<path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/>',
+          ig: '<path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zM12 0C8.741 0 8.333.014 7.053.072 2.695.272.273 2.69.073 7.052.014 8.333 0 8.741 0 12c0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98C8.333 23.986 8.741 24 12 24c3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98C15.668.014 15.259 0 12 0zm0 5.838a6.162 6.162 0 1 0 0 12.324 6.162 6.162 0 0 0 0-12.324zM12 16a4 4 0 1 1 0-8 4 4 0 0 1 0 8zm6.406-11.845a1.44 1.44 0 1 0 0 2.881 1.44 1.44 0 0 0 0-2.881z"/>',
+          th: '<path d="M12.186 24h-.007c-3.581-.024-6.334-1.205-8.184-3.509C2.35 18.44 1.5 15.586 1.472 12.01v-.017c.03-3.579.879-6.43 2.525-8.482C5.845 1.205 8.6.024 12.18 0h.014c2.746.02 5.043.725 6.826 2.098 1.677 1.29 2.858 3.13 3.509 5.467l-2.04.569c-1.104-3.96-3.898-5.984-8.304-6.015-2.91.022-5.11.936-6.54 2.717C4.307 6.504 3.616 8.914 3.589 12c.027 3.086.718 5.496 2.057 7.164 1.43 1.783 3.631 2.698 6.54 2.717 2.623-.02 4.358-.631 5.8-2.045 1.647-1.613 1.618-3.593 1.09-4.798-.31-.71-.873-1.3-1.634-1.75-.192 1.352-.622 2.446-1.284 3.272-.886 1.102-2.14 1.704-3.73 1.79-1.202.065-2.361-.218-3.259-.801-1.063-.689-1.685-1.74-1.752-2.964-.065-1.19.408-2.285 1.33-3.082.88-.76 2.119-1.207 3.583-1.291a13.853 13.853 0 0 1 3.02.142c-.126-.742-.375-1.332-.75-1.757-.513-.586-1.308-.883-2.359-.89h-.029c-.844 0-1.992.232-2.721 1.32L7.734 7.847c.98-1.454 2.568-2.256 4.478-2.256h.044c3.194.02 5.097 1.975 5.287 5.388.108.046.216.094.321.142 1.49.7 2.58 1.761 3.154 3.07.797 1.82.871 4.79-1.548 7.158-1.85 1.81-4.094 2.628-7.277 2.65zm1.003-11.69c-.242 0-.487.007-.739.021-1.836.103-2.98.946-2.916 2.143.067 1.256 1.452 1.839 2.784 1.767 1.224-.065 2.818-.543 3.086-3.71a10.5 10.5 0 0 0-2.215-.221z"/>',
+          fb: '<path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>'
+        };
+        return `<span class="plat-svg-icon" style="color:${c};" aria-hidden="true"><svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="currentColor">${paths[id] || paths.li}</svg></span>`;
       }
 
       function markSaved() {
@@ -75,6 +165,9 @@
       }
 
       function getCaption(pid) {
+        if (draft.composerMode === 'thread' && (pid === 'x' || pid === 'th')) {
+          return draft.threadPosts.map((t, i) => `${i + 1}/${draft.threadPosts.length} ${t}`).join('\n\n');
+        }
         if (draft.captions[pid] !== undefined) return draft.captions[pid];
         return A.adaptWithAI(draft.headline, draft.body, draft.category, pid);
       }
@@ -85,6 +178,7 @@
           return `
             <button type="button" class="connected-item" data-conn-platform="${p.id}">
               <span class="status-dot ${isConn ? 'connected' : ''}"></span>
+              ${platformIconSvg(p.id, 14)}
               <span>${p.name}</span>
               <span class="connected-action">${isConn ? 'Manage' : 'Setup'}</span>
             </button>
@@ -112,6 +206,10 @@
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
                 <span>Library</span>
                 <span class="nav-count">${s.achievements.length}</span>
+              </button>
+              <button type="button" class="nav-pill ${space === 'insights' ? 'active' : ''}" data-nav="insights">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+                <span>Insights</span>
               </button>
             </nav>
             <div class="sidebar-section">
@@ -152,7 +250,8 @@
       }
 
       function renderContextStrip(s) {
-        const label = space === 'write' ? 'Write' : (space === 'schedule' ? 'Schedule' : 'Library');
+        const labels = { write: 'Write', schedule: 'Schedule', library: 'Library', insights: 'Insights' };
+        const label = labels[space] || 'Workspace';
         const unread = s.notifications.some(n => !n.read);
         return `
           <header class="context-strip">
@@ -167,6 +266,11 @@
               </div>
             </div>
             <div class="context-right">
+              <button type="button" class="cmdk-btn" id="open-cmdk-btn" title="Quick Actions (⌘K)">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                <span class="cmdk-label">Quick Jump</span>
+                <span class="kbd-hint">⌘K</span>
+              </button>
               <span class="saved-indicator" id="saved-status">${savedLabel}</span>
               <button type="button" class="btn btn-ghost btn-icon bell-btn" id="notif-bell-btn" aria-label="Notifications">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
@@ -177,6 +281,161 @@
         `;
       }
 
+      function renderNativePreviewCard(s, previewPid, previewPlat, previewAcc, caption, isSkipped) {
+        const avatarHtml = `<span class="avatar-chip" style="overflow:hidden;width:32px;height:32px;font-size:12px;">${s.profile.avatarUrl ? `<img src="${esc(s.profile.avatarUrl)}" alt="" style="width:100%;height:100%;object-fit:cover;">` : esc(s.profile.initials || 'LX')}</span>`;
+        const authorName = esc(previewAcc.displayName || s.profile.name || 'LiftX Creator');
+        const handle = esc(previewAcc.handle || previewPlat.placeholder);
+        const photos = draft.photos || [];
+        const maxImgs = A.PLATFORM_IMAGE_LIMITS[previewPid] || 4;
+        const visiblePhotos = photos.slice(0, maxImgs);
+        const isThreadView = draft.composerMode === 'thread' && (previewPid === 'x' || previewPid === 'th');
+
+        if (igSlideIdx >= visiblePhotos.length) igSlideIdx = Math.max(0, visiblePhotos.length - 1);
+
+        const mediaMosaic = visiblePhotos.length
+          ? `<div class="preview-media-mosaic count-${Math.min(4, visiblePhotos.length)}">${visiblePhotos.slice(0, 4).map(ph => `<img src="${ph.url}" alt="${esc(ph.name)}">`).join('')}</div>`
+          : '';
+
+        if (previewPid === 'ig') {
+          const activePhoto = visiblePhotos[igSlideIdx] || null;
+          const invalidPhotos = visiblePhotos.filter(ph => ph.igValid === false);
+          const cropAlertHtml = visiblePhotos.length
+            ? (invalidPhotos.length
+                ? `<div class="ig-crop-alert warn"><span>⚠ ${invalidPhotos.length} photo(s) outside Instagram's 4:5–1.91:1 feed ratio (${invalidPhotos.map(p => p.ratioLabel).join(', ')}). Will auto-crop on feed.</span></div>`
+                : `<div class="ig-crop-alert ok"><span>✓ All ${visiblePhotos.length} photo(s) pass Instagram feed aspect-ratio check (4:5 to 1.91:1).</span></div>`)
+            : '';
+
+          return `
+            <div class="native-preview-frame" style="${isSkipped ? 'opacity:0.48;' : ''}">
+              <div class="native-preview-chrome">
+                <div style="display:flex;align-items:center;gap:7px;">
+                  <span class="plat-dot ig"></span>
+                  <span>Instagram Feed Preview</span>
+                </div>
+                <div class="segmented-control" style="padding:2px;">
+                  <button type="button" class="seg-btn ${igCropRatio === '1-1' ? 'active' : ''}" data-ig-ratio="1-1" style="height:22px;padding:0 7px;font-size:11px;">1:1</button>
+                  <button type="button" class="seg-btn ${igCropRatio === '4-5' ? 'active' : ''}" data-ig-ratio="4-5" style="height:22px;padding:0 7px;font-size:11px;">4:5</button>
+                  <button type="button" class="seg-btn ${igCropRatio === '191-1' ? 'active' : ''}" data-ig-ratio="191-1" style="height:22px;padding:0 7px;font-size:11px;">1.91:1</button>
+                </div>
+              </div>
+              <div class="native-preview-body" style="padding-bottom:10px;">
+                <div class="preview-author" style="margin-bottom:0;justify-content:space-between;">
+                  <div style="display:flex;align-items:center;gap:9px;">
+                    ${avatarHtml}
+                    <div>
+                      <div style="font-weight:600;font-size:13px;">${handle.replace(/^@/, '')}</div>
+                      <div class="small muted">Original audio · Feed</div>
+                    </div>
+                  </div>
+                  <span class="muted">•••</span>
+                </div>
+              </div>
+              ${activePhoto ? `
+                <div class="ig-crop-stage ratio-${igCropRatio}">
+                  <img src="${activePhoto.url}" alt="${esc(activePhoto.name)}">
+                  ${visiblePhotos.length > 1 ? `
+                    <button type="button" class="ig-carousel-nav prev" id="ig-prev-slide" aria-label="Previous slide">‹</button>
+                    <button type="button" class="ig-carousel-nav next" id="ig-next-slide" aria-label="Next slide">›</button>
+                  ` : ''}
+                </div>
+                ${visiblePhotos.length > 1 ? `<div class="ig-carousel-dots">${visiblePhotos.map((_, idx) => `<span class="ig-dot ${idx === igSlideIdx ? 'active' : ''}"></span>`).join('')}</div>` : ''}
+              ` : `
+                <div class="ig-crop-stage ratio-1-1" style="display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,0.65);font-size:12.5px;text-align:center;padding:24px;">
+                  Add a photo or carousel slide to preview Instagram crop frames (1:1, 4:5, 1.91:1)
+                </div>
+              `}
+              ${cropAlertHtml}
+              <div class="native-action-bar" style="border-top:none;padding-bottom:4px;">
+                <div style="display:flex;gap:14px;font-size:14px;">
+                  <span>♡</span><span>💬</span><span>✈</span>
+                </div>
+                <span>🔖</span>
+              </div>
+              <div class="native-preview-body" style="padding-top:4px;">
+                <div class="small" style="margin-bottom:4px;"><strong>${handle.replace(/^@/, '')}</strong></div>
+                <textarea class="preview-caption-input" id="preview-caption-input" rows="4">${esc(caption)}</textarea>
+              </div>
+            </div>
+          `;
+        }
+
+        if (isThreadView) {
+          const itemsHtml = draft.threadPosts.map((postText, idx) => {
+            const isLast = idx === draft.threadPosts.length - 1;
+            return `
+              <div class="thread-preview-item">
+                <div class="thread-preview-rail">
+                  ${avatarHtml}
+                  ${!isLast ? '<div class="thread-preview-line"></div>' : ''}
+                </div>
+                <div style="flex:1;min-width:0;padding-bottom:${isLast ? '0' : '14px'};">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:3px;">
+                    <div style="font-size:13px;"><strong>${authorName}</strong> <span class="small muted">${handle}</span></div>
+                    <span class="thread-badge">${idx + 1}/${draft.threadPosts.length}</span>
+                  </div>
+                  <div style="font-size:13.5px;line-height:1.48;white-space:pre-wrap;word-break:break-word;">${esc(postText || '(Empty thread post)')}</div>
+                  ${idx === 0 && mediaMosaic ? mediaMosaic : ''}
+                </div>
+              </div>
+            `;
+          }).join('');
+
+          return `
+            <div class="native-preview-frame" style="${isSkipped ? 'opacity:0.48;' : ''}">
+              <div class="native-preview-chrome">
+                <div style="display:flex;align-items:center;gap:7px;">
+                  <span class="plat-dot ${previewPid}"></span>
+                  <span>${previewPlat.name} Thread Preview (${draft.threadPosts.length} posts)</span>
+                </div>
+                <span class="small muted">Connected Thread</span>
+              </div>
+              <div class="native-preview-body">${itemsHtml}</div>
+              <div class="native-action-bar">
+                ${previewPid === 'x'
+                  ? '<span>💬 Reply</span><span>↻ Repost</span><span>♡ Like</span><span>📊 Views</span><span>↗ Share</span>'
+                  : '<span>♡ Like</span><span>💬 Reply</span><span>↻ Repost</span><span>✈ Share</span>'}
+              </div>
+            </div>
+          `;
+        }
+
+        const metaSub = previewPid === 'li'
+          ? `${esc(s.profile.role || 'Creator & Builder')} · Just now · 🌐`
+          : (previewPid === 'fb' ? 'Just now · Public 🌐' : `${handle} · Just now`);
+
+        const actionBarHtml = previewPid === 'li'
+          ? '<span class="native-action-item">👍 Like</span><span class="native-action-item">💬 Comment</span><span class="native-action-item">↻ Repost</span><span class="native-action-item">✈ Send</span>'
+          : (previewPid === 'x'
+              ? '<span class="native-action-item">💬 Reply</span><span class="native-action-item">↻ Repost</span><span class="native-action-item">♡ Like</span><span class="native-action-item">📊 Views</span>'
+              : (previewPid === 'th'
+                  ? '<span class="native-action-item">♡ Like</span><span class="native-action-item">💬 Reply</span><span class="native-action-item">↻ Repost</span><span class="native-action-item">✈ Share</span>'
+                  : '<span class="native-action-item">👍 Like</span><span class="native-action-item">💬 Comment</span><span class="native-action-item">↗ Share</span>'));
+
+        return `
+          <div class="native-preview-frame" style="${isSkipped ? 'opacity:0.48;' : ''}">
+            <div class="native-preview-chrome">
+              <div style="display:flex;align-items:center;gap:7px;">
+                <span class="plat-dot ${previewPid}"></span>
+                <span>${previewPlat.name} Native Preview</span>
+              </div>
+              <span class="small muted">Live Editable</span>
+            </div>
+            <div class="native-preview-body">
+              <div class="preview-author">
+                ${avatarHtml}
+                <div>
+                  <div style="font-weight:600;font-size:13.5px;">${authorName}</div>
+                  <div class="small muted">${metaSub}</div>
+                </div>
+              </div>
+              <textarea class="preview-caption-input" id="preview-caption-input" rows="5">${esc(caption)}</textarea>
+              ${mediaMosaic}
+            </div>
+            <div class="native-action-bar">${actionBarHtml}</div>
+          </div>
+        `;
+      }
+
       function renderWriteSpace(s) {
         const cats = A.AUTONOMY_CATEGORIES.map(c =>
           `<button type="button" class="chip-pill ${draft.category === c ? 'active' : ''}" data-cat="${c}">${c}</button>`
@@ -184,19 +443,27 @@
 
         const targetPills = A.PLATFORMS.map(p => {
           const on = draft.targetPlatforms.includes(p.id);
-          return `<button type="button" class="chip-pill ${on ? 'active' : ''}" data-target-plat="${p.id}">${p.code}</button>`;
+          return `<button type="button" class="chip-pill ${on ? 'active' : ''}" data-target-plat="${p.id}" title="${p.name}" aria-label="${p.name}">${platformIconSvg(p.id, 14, on)}<span>${p.name}</span></button>`;
         }).join('');
 
         const lim = A.computeEffectiveImageLimit(draft.targetPlatforms);
         const overPhotos = lim.max > 0 ? draft.photos.length > lim.max : draft.photos.length > 0;
         const limitText = lim.max === 0
           ? `Photos: ${draft.photos.length} / 0 (select a platform)`
-          : `Photos: ${draft.photos.length} / ${lim.max} max (limited by ${lim.limitingNames.join(', ')})`;
+          : `Photos: ${draft.photos.length} / ${lim.max} max (${lim.limitingNames.join(', ')})`;
 
         const thumbsHtml = draft.photos.map((ph, idx) => `
-          <div class="photo-thumb">
+          <div class="photo-thumb carousel-tile" draggable="true" data-drag-photo="${idx}" title="Drag to reorder carousel slide">
             <img src="${ph.url}" alt="${esc(ph.name)}">
+            ${idx === 0 ? '<span class="photo-cover-badge">Cover</span>' : `<span class="photo-cover-badge">${idx + 1}</span>`}
+            ${ph.ratioLabel ? `<span class="photo-ratio-tag ${ph.igValid === false ? 'warn' : ''}">${esc(ph.ratioLabel)}</span>` : ''}
             <button type="button" class="photo-remove" data-rm-photo="${idx}" aria-label="Remove photo">×</button>
+            ${draft.photos.length > 1 ? `
+              <div class="photo-reorder-bar">
+                ${idx > 0 ? `<button type="button" class="photo-move-btn" data-move-photo="${idx}:-1" aria-label="Move left">‹</button>` : ''}
+                ${idx < draft.photos.length - 1 ? `<button type="button" class="photo-move-btn" data-move-photo="${idx}:1" aria-label="Move right">›</button>` : ''}
+              </div>
+            ` : ''}
           </div>
         `).join('');
 
@@ -205,54 +472,107 @@
         const previewAcc = s.accounts[previewPid] || {};
         const caption = getCaption(previewPid);
         const charMax = A.PLATFORM_LIMITS[previewPid] || 3000;
+        const isThreadMode = draft.composerMode === 'thread';
+        const threadLimit = previewPid === 'x' ? 280 : 500;
+        const threadOver = isThreadMode && (previewPid === 'x' || previewPid === 'th')
+          ? draft.threadPosts.some(t => t.length > threadLimit)
+          : false;
         const charPct = Math.min(100, Math.round((caption.length / charMax) * 100));
-        const charOver = caption.length > charMax;
+        const charOver = isThreadMode && (previewPid === 'x' || previewPid === 'th') ? threadOver : caption.length > charMax;
         const isSkipped = !!draft.skipped[previewPid];
 
         const activeTargets = draft.targetPlatforms.filter(id => !draft.skipped[id]);
+        const igSelected = activeTargets.includes('ig');
+        const igBadPhotos = draft.photos.filter(ph => ph.igValid === false);
         const checks = [
           { ok: activeTargets.length > 0, text: `${activeTargets.length} target platform(s) active` },
-          { ok: !charOver && caption.trim().length > 0, text: `Caption within ${previewPlat.name} limit (${caption.length}/${charMax})` },
+          { ok: !charOver && caption.trim().length > 0, text: isThreadMode && (previewPid === 'x' || previewPid === 'th') ? `Thread (${draft.threadPosts.length} posts) within ${previewPlat.name} per-post limit (${threadLimit})` : `Caption within ${previewPlat.name} limit (${caption.length}/${charMax})` },
           { ok: !overPhotos, text: lim.max ? `Photos within ${lim.max} max (${draft.photos.length}/${lim.max})` : 'Select target platform' },
+          ...(igSelected && draft.photos.length ? [{ ok: igBadPhotos.length === 0, text: igBadPhotos.length === 0 ? 'Instagram feed aspect ratio valid (4:5 to 1.91:1)' : `${igBadPhotos.length} photo(s) outside Instagram 4:5–1.91:1 ratio` }] : []),
           { ok: !s.globalPause, text: s.globalPause ? 'Global Pause is active' : 'Workspace publishing active' },
           { ok: draft.dryRun || activeTargets.some(id => s.accounts[id]?.connected), text: draft.dryRun ? 'Dry-Run simulation mode' : 'Connected destination verified' }
         ];
         const allPass = checks.every(c => c.ok);
 
         const previewTabs = A.PLATFORMS.map(p =>
-          `<button type="button" class="chip-pill ${previewPid === p.id ? 'active' : ''}" data-prev-plat="${p.id}">${p.code}</button>`
+          `<button type="button" class="chip-pill ${previewPid === p.id ? 'active' : ''}" data-prev-plat="${p.id}" title="${p.name}" aria-label="${p.name}">${platformIconSvg(p.id, 14, previewPid === p.id)}</button>`
         ).join('');
 
+        const composerBodyHtml = isThreadMode ? `
+          <div>
+            <label class="field-label" for="w-headline">Thread Title (for Library &amp; Schedule)</label>
+            <input class="input" id="w-headline" value="${esc(draft.headline)}" placeholder="Thread topic or headline...">
+          </div>
+          <div class="thread-composer-list">
+            ${draft.threadPosts.map((tp, idx) => {
+              const overX = tp.length > 280;
+              return `
+                <div class="thread-item-card">
+                  <div class="thread-item-header">
+                    <span class="thread-badge">Post ${idx + 1} / ${draft.threadPosts.length}</span>
+                    <div style="display:flex;align-items:center;gap:6px;">
+                      <span class="small ${overX ? '' : 'muted'}" style="${overX ? 'color:var(--danger);font-weight:600;' : ''}">${tp.length} / 280 (X) · 500 (TH)</span>
+                      ${draft.threadPosts.length > 1 ? `<button type="button" class="btn btn-ghost btn-sm" data-rm-thread="${idx}" style="height:24px;padding:0 6px;">✕</button>` : ''}
+                    </div>
+                  </div>
+                  <textarea class="thread-textarea" data-thread-idx="${idx}" placeholder="Write post ${idx + 1} of your thread...">${esc(tp)}</textarea>
+                </div>
+              `;
+            }).join('')}
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;margin-top:8px;">
+            <button type="button" class="btn btn-sm" id="add-thread-post-btn">+ Add Thread Post</button>
+            <span class="small muted">Multi-post threads preview live on X &amp; Threads.</span>
+          </div>
+        ` : `
+          <div style="display:flex;flex-direction:column;gap:12px;">
+            <div>
+              <label class="field-label" for="w-headline">Headline</label>
+              <input class="input" id="w-headline" value="${esc(draft.headline)}" placeholder="What did you ship or achieve?">
+            </div>
+            <div>
+              <label class="field-label" for="w-body">Body</label>
+              <textarea class="textarea" id="w-body" rows="6" placeholder="Write your core message once...">${esc(draft.body)}</textarea>
+            </div>
+          </div>
+        `;
+
         return `
+          <div class="space-hero">
+            <div>
+              <h1 class="space-title">Publishing Studio</h1>
+              <p class="space-subtitle">Draft once, tailor per channel, verify Instagram crops, and publish across all 5 networks.</p>
+            </div>
+            <div class="segmented-control" role="tablist" aria-label="Composer mode">
+              <button type="button" class="seg-btn ${!isThreadMode ? 'active' : ''}" data-comp-mode="single">Single Post</button>
+              <button type="button" class="seg-btn ${isThreadMode ? 'active' : ''}" data-comp-mode="thread">Thread Mode (${draft.threadPosts.length})</button>
+            </div>
+          </div>
+
           <div class="write-grid">
             <section class="card">
               <div class="card-header">
-                <h2 class="card-title">Compose Post</h2>
+                <h2 class="card-title">${isThreadMode ? 'Thread Composer' : 'Compose Post'}</h2>
                 <div class="pill-row">${cats}</div>
               </div>
-              <div style="display:flex;flex-direction:column;gap:12px;">
-                <div>
-                  <label class="field-label" for="w-headline">Headline</label>
-                  <input class="input" id="w-headline" value="${esc(draft.headline)}" placeholder="What did you ship or achieve?">
-                </div>
-                <div>
-                  <label class="field-label" for="w-body">Body</label>
-                  <textarea class="textarea" id="w-body" rows="6" placeholder="Write your core message once...">${esc(draft.body)}</textarea>
-                </div>
-              </div>
+              ${composerBodyHtml}
 
               <div class="target-platforms-box">
                 <div class="uploader-header">
-                  <span class="small" style="font-weight:600;">Target Platforms &amp; Media</span>
+                  <span class="small" style="font-weight:600;">Target Platforms &amp; Carousel Media</span>
                   <span class="photo-counter-badge ${overPhotos ? 'over-limit' : ''}" id="photo-limit-badge">${limitText}</span>
                 </div>
                 <div class="pill-row" style="margin-bottom:10px;">${targetPills}</div>
                 <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                   <input type="file" id="photo-file-input" accept="image/*" multiple style="display:none;">
                   <button type="button" class="btn btn-sm" id="add-photos-btn">+ Upload Photos</button>
-                  <button type="button" class="btn btn-sm" id="add-sample-photo-btn">+ Add sample original</button>
+                  <button type="button" class="btn btn-sm" id="add-sample-45-btn">+ Sample 4:5</button>
+                  <button type="button" class="btn btn-sm" id="add-sample-wide-btn">+ Sample 9:16 (Crop Test)</button>
                 </div>
-                ${draft.photos.length ? `<div class="photo-thumb-grid">${thumbsHtml}</div>` : ''}
+                ${draft.photos.length ? `
+                  <div class="small muted" style="margin-top:8px;">Drag slides to reorder your carousel (or use ‹ › on mobile). Slide #1 is the Cover.</div>
+                  <div class="photo-thumb-grid">${thumbsHtml}</div>
+                ` : ''}
               </div>
 
               <div class="composer-toolbar">
@@ -278,31 +598,22 @@
                 </label>
               </div>
 
-              <div class="social-preview-card" style="${isSkipped ? 'opacity:0.5;' : ''}">
-                <div class="preview-author">
-                  <span class="avatar-chip" style="overflow:hidden;">${s.profile.avatarUrl ? `<img src="${esc(s.profile.avatarUrl)}" alt="" style="width:100%;height:100%;object-fit:cover;">` : esc(s.profile.initials || 'LX')}</span>
-                  <div>
-                    <div style="font-weight:600;font-size:13px;">${esc(previewAcc.displayName || s.profile.name)}</div>
-                    <div class="small muted">${esc(previewAcc.handle || previewPlat.placeholder)} · ${previewPlat.name}</div>
-                  </div>
+              ${renderNativePreviewCard(s, previewPid, previewPlat, previewAcc, caption, isSkipped)}
+
+              <div class="char-bar-wrap" style="margin-top:12px;">
+                <div style="display:flex;justify-content:space-between;margin-bottom:4px;" class="small muted">
+                  <span>${previewPlat.name} Length</span>
+                  <span>${caption.length} / ${charMax}</span>
                 </div>
-                <textarea class="preview-caption-input" id="preview-caption-input" rows="5">${esc(caption)}</textarea>
-                ${draft.photos.length ? `<div class="photo-thumb-grid">${draft.photos.slice(0, A.PLATFORM_IMAGE_LIMITS[previewPid] || 4).map(ph => `<div class="photo-thumb" style="width:52px;height:52px;"><img src="${ph.url}" alt=""></div>`).join('')}</div>` : ''}
-                <div class="char-bar-wrap">
-                  <div style="display:flex;justify-content:space-between;margin-bottom:4px;" class="small muted">
-                    <span>Characters</span>
-                    <span>${caption.length} / ${charMax}</span>
-                  </div>
-                  <div class="char-bar-track"><div class="char-bar-fill ${charOver ? 'over' : ''}" style="width:${charPct}%"></div></div>
-                </div>
-                <div style="margin-top:10px;padding-top:8px;border-top:1px solid var(--border);">
-                  <button type="button" class="btn btn-ghost btn-sm" id="toggle-autocomment-btn">+ Auto-comment</button>
-                  ${draft.showAutoComment ? `<input class="input" id="autocomment-input" style="margin-top:6px;" value="${esc(draft.autoComment)}" placeholder="Optional first comment link or context...">` : ''}
-                </div>
+                <div class="char-bar-track"><div class="char-bar-fill ${charOver ? 'over' : ''}" style="width:${charPct}%"></div></div>
+              </div>
+              <div style="margin-top:8px;">
+                <button type="button" class="btn btn-ghost btn-sm" id="toggle-autocomment-btn">+ Auto-comment</button>
+                ${draft.showAutoComment ? `<input class="input" id="autocomment-input" style="margin-top:6px;" value="${esc(draft.autoComment)}" placeholder="Optional first comment link or context...">` : ''}
               </div>
 
               <div class="preflight-box">
-                <span class="preflight-badge ${allPass ? '' : 'warn'}">${allPass ? '✓ Preflight Ready (5/5)' : 'Preflight Attention Needed'}</span>
+                <span class="preflight-badge ${allPass ? '' : 'warn'}">${allPass ? `✓ Preflight Ready (${checks.length}/${checks.length})` : 'Preflight Attention Needed'}</span>
                 <ul class="preflight-list">
                   ${checks.map(c => `<li><span>${c.ok ? '●' : '○'}</span><span>${esc(c.text)}</span></li>`).join('')}
                 </ul>
@@ -344,6 +655,149 @@
         if (st === 'published' || (dests.length && dests.every(d => d.status === 'published'))) return 'published';
         if (st === 'scheduled' || st === 'queued' || st === 'publishing' || dests.some(d => d.status === 'scheduled' || d.status === 'queued' || d.status === 'publishing' || d.status === 'awaiting_verification')) return 'scheduled';
         return 'draft';
+      }
+
+      function groupQueueByDate(items) {
+        const map = {};
+        items.forEach(it => {
+          const k = toLocalDateKey(it.scheduledFor);
+          if (!k) return;
+          if (!map[k]) map[k] = [];
+          map[k].push(it);
+        });
+        return map;
+      }
+
+      function renderCalendarMonth(items) {
+        const byDate = groupQueueByDate(items);
+        const firstDay = new Date(calYear, calMonth, 1);
+        const startOffset = firstDay.getDay();
+        const gridStart = new Date(calYear, calMonth, 1 - startOffset);
+        const todayKey = toLocalDateKey(new Date());
+        const monthTitle = firstDay.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+        const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+        const cells = [];
+        for (let i = 0; i < 42; i++) {
+          const d = new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + i);
+          const key = toLocalDateKey(d);
+          const inMonth = d.getMonth() === calMonth;
+          const isToday = key === todayKey;
+          const isSel = key === selectedCalDate;
+          const dayItems = byDate[key] || [];
+          const pills = dayItems.slice(0, 3).map(it => {
+            const b = queueItemBucket(it);
+            return `<div class="cal-event-pill ${b}" title="${esc(it.headline)}">${esc(it.headline)}</div>`;
+          }).join('');
+          const more = dayItems.length > 3 ? `<div class="small muted" style="font-size:10px;">+${dayItems.length - 3} more</div>` : '';
+          cells.push(`
+            <div class="cal-cell ${inMonth ? '' : 'other-month'} ${isToday ? 'today' : ''} ${isSel ? 'selected' : ''}" data-cal-day="${key}">
+              <span class="cal-day-num">${d.getDate()}</span>
+              ${pills}${more}
+            </div>
+          `);
+        }
+
+        const selItems = byDate[selectedCalDate] || [];
+        const selDateObj = new Date(selectedCalDate + 'T12:00:00');
+        const selLabel = isNaN(selDateObj.getTime()) ? selectedCalDate : selDateObj.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+
+        return `
+          <section class="calendar-shell">
+            <div class="calendar-toolbar">
+              <h2 class="calendar-month-title">${esc(monthTitle)}</h2>
+              <div style="display:flex;gap:6px;align-items:center;">
+                <button type="button" class="btn btn-sm" id="cal-prev-month">‹ Prev</button>
+                <button type="button" class="btn btn-sm" id="cal-today">Today</button>
+                <button type="button" class="btn btn-sm" id="cal-next-month">Next ›</button>
+              </div>
+            </div>
+            <div class="calendar-weekdays">${weekdays.map(w => `<div class="calendar-weekday">${w}</div>`).join('')}</div>
+            <div class="calendar-month-grid">${cells.join('')}</div>
+          </section>
+          <section class="cal-agenda-panel">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
+              <div>
+                <div style="font-weight:600;font-size:14px;">${esc(selLabel)}</div>
+                <div class="small muted">${selItems.length} publication(s) on this day</div>
+              </div>
+              <button type="button" class="btn btn-primary btn-sm" data-sched-on-day="${selectedCalDate}">+ Schedule on this day</button>
+            </div>
+            ${selItems.length ? `
+              <div style="display:flex;flex-direction:column;gap:8px;">
+                ${selItems.map(it => {
+                  const timeStr = new Date(it.scheduledFor).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                  const badges = (it.destinations || []).map(d => {
+                    const p = A.PLATFORMS.find(x => x.id === d.platformId);
+                    return `<span class="dest-badge ${d.status}">${p ? p.code : d.platformId} · ${d.status}</span>`;
+                  }).join('');
+                  return `
+                    <div class="check-row" style="flex-wrap:wrap;">
+                      <div style="min-width:200px;flex:1;">
+                        <div style="font-weight:600;font-size:13px;">${esc(it.headline)}</div>
+                        <div class="small muted">${timeStr} · ${esc(it.category || 'Post')}</div>
+                        <div class="dest-row" style="margin-top:6px;">${badges}</div>
+                      </div>
+                      <button type="button" class="btn btn-sm" data-cal-inspect="${it.id}">Inspect in List</button>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            ` : '<div class="small muted">No posts scheduled on this date. Click "+ Schedule on this day" to compose one.</div>'}
+          </section>
+        `;
+      }
+
+      function renderCalendarWeek(items) {
+        const byDate = groupQueueByDate(items);
+        const todayKey = toLocalDateKey(new Date());
+        const weekEnd = new Date(weekStartDate.getFullYear(), weekStartDate.getMonth(), weekStartDate.getDate() + 6);
+        const rangeTitle = `${weekStartDate.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} – ${weekEnd.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`;
+
+        const cols = [];
+        for (let i = 0; i < 7; i++) {
+          const d = new Date(weekStartDate.getFullYear(), weekStartDate.getMonth(), weekStartDate.getDate() + i);
+          const key = toLocalDateKey(d);
+          const isToday = key === todayKey;
+          const dayItems = byDate[key] || [];
+          cols.push(`
+            <div class="cal-week-col">
+              <div class="cal-week-head" style="${isToday ? 'background:var(--accent-bg);' : ''}">
+                <div>
+                  <div class="small muted" style="text-transform:uppercase;font-size:10px;font-weight:700;">${d.toLocaleDateString(undefined, { weekday: 'short' })}</div>
+                  <div style="font-weight:700;font-size:14px;">${d.getDate()}</div>
+                </div>
+                <button type="button" class="btn btn-ghost btn-sm" data-sched-on-day="${key}" title="Schedule on this day" style="height:24px;padding:0 7px;">+</button>
+              </div>
+              <div class="cal-week-body">
+                ${dayItems.length ? dayItems.map(it => {
+                  const b = queueItemBucket(it);
+                  const t = new Date(it.scheduledFor).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                  return `
+                    <div class="cal-event-pill ${b}" style="flex-direction:column;align-items:flex-start;white-space:normal;padding:7px 8px;cursor:pointer;" data-cal-inspect="${it.id}">
+                      <span style="font-weight:600;line-height:1.3;">${esc(it.headline)}</span>
+                      <span class="small muted" style="font-size:10.5px;">${t} · ${(it.destinations || []).map(x => String(x.platformId || '').toUpperCase()).join(', ')}</span>
+                    </div>
+                  `;
+                }).join('') : '<div class="small muted" style="font-size:11px;padding:4px 2px;">Open slot</div>'}
+              </div>
+            </div>
+          `);
+        }
+
+        return `
+          <section class="calendar-shell">
+            <div class="calendar-toolbar">
+              <h2 class="calendar-month-title">${esc(rangeTitle)}</h2>
+              <div style="display:flex;gap:6px;align-items:center;">
+                <button type="button" class="btn btn-sm" id="cal-prev-week">‹ Prev Week</button>
+                <button type="button" class="btn btn-sm" id="cal-this-week">This Week</button>
+                <button type="button" class="btn btn-sm" id="cal-next-week">Next Week ›</button>
+              </div>
+            </div>
+            <div class="calendar-week-grid">${cols.join('')}</div>
+          </section>
+        `;
       }
 
       function renderScheduleSpace(s) {
@@ -437,7 +891,26 @@
           `;
         }).join('') || `<div class="card"><div class="small muted">${syncingQueue ? 'Syncing your posts from database…' : (allItems.length ? 'No posts match this filter.' : 'No posts in your workspace yet. Publish or schedule a post from Write to see it here.')}</div></div>`;
 
+        const viewContent = scheduleView === 'month'
+          ? renderCalendarMonth(filteredQueue)
+          : (scheduleView === 'week' ? renderCalendarWeek(filteredQueue) : `<section class="queue-list">${queueHtml}</section>`);
+
         return `
+          <div class="space-hero">
+            <div>
+              <h1 class="space-title">Publishing Schedule</h1>
+              <p class="space-subtitle">Inspect your live queue, switch to Month or Week calendar grids, and manage scheduled slots.</p>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <div class="segmented-control" role="tablist" aria-label="Schedule view">
+                <button type="button" class="seg-btn ${scheduleView === 'list' ? 'active' : ''}" data-sched-view="list">List</button>
+                <button type="button" class="seg-btn ${scheduleView === 'month' ? 'active' : ''}" data-sched-view="month">Month</button>
+                <button type="button" class="seg-btn ${scheduleView === 'week' ? 'active' : ''}" data-sched-view="week">Week</button>
+              </div>
+              <button type="button" class="btn btn-sm" id="refresh-queue-btn" ${syncingQueue ? 'disabled' : ''}>${syncingQueue ? 'Syncing…' : '↻ Sync'}</button>
+            </div>
+          </div>
+
           <section class="ai-scheduler-bar">
             <div class="ai-bar-top">
               <div>
@@ -460,11 +933,11 @@
             </div>
             <div class="optimal-slots-grid">${slotsHtml}</div>
           </section>
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
             <div class="pill-row">${filterPills}</div>
-            <button type="button" class="btn btn-sm" id="refresh-queue-btn" ${syncingQueue ? 'disabled' : ''}>${syncingQueue ? 'Syncing…' : '↻ Refresh Queue'}</button>
           </div>
-          <section class="queue-list">${queueHtml}</section>
+          ${viewContent}
         `;
       }
 
@@ -501,16 +974,572 @@
         `).join('');
 
         return `
-          <div class="library-explainer">
-            <div class="small secondary">Record your achievements here without scheduling. When the optimal time arrives, the AI agent will upload them automatically and notify you (or ask for your verification first).</div>
+          <div class="space-hero">
+            <div>
+              <h1 class="space-title">Content Library</h1>
+              <p class="space-subtitle">Capture milestones in your vault and reuse high-performing templates across channels.</p>
+            </div>
             <button type="button" class="btn btn-primary" id="record-ach-btn">+ Record Achievement</button>
           </div>
           <div class="tab-strip">
-            <button type="button" class="chip-pill ${libraryTab === 'achievements' ? 'active' : ''}" data-lib-tab="achievements">Achievements Vault</button>
-            <button type="button" class="chip-pill ${libraryTab === 'templates' ? 'active' : ''}" data-lib-tab="templates">Templates &amp; Hashtags</button>
+            <button type="button" class="chip-pill ${libraryTab === 'achievements' ? 'active' : ''}" data-lib-tab="achievements">Achievements Vault (${s.achievements.length})</button>
+            <button type="button" class="chip-pill ${libraryTab === 'templates' ? 'active' : ''}" data-lib-tab="templates">Templates &amp; Hashtags (${s.templates.length})</button>
           </div>
           <div class="achievement-grid">${libraryTab === 'achievements' ? achHtml : tplHtml}</div>
         `;
+      }
+
+      function renderPlatformDetailView(s, pid, items, allDests) {
+        const p = A.PLATFORMS.find(x => x.id === pid) || A.PLATFORMS[0];
+        const isConn = !!(s.accounts[p.id] && s.accounts[p.id].connected);
+        const pDests = allDests.filter(d => d.platformId === p.id);
+        const pPub = pDests.filter(d => d.status === 'published').length;
+        const pFail = pDests.filter(d => d.status === 'failed').length;
+        const pRate = (pPub + pFail) ? Math.round((pPub / (pPub + pFail)) * 100) : 100;
+        const rangeMult = insightsRange === '7d' ? 1 : (insightsRange === '90d' ? 4 : 2);
+        const seedFactor = Math.max(1, pPub) * rangeMult;
+        const impressions = pPub > 0 ? (p.id === 'li' ? 1240 : p.id === 'x' ? 980 : 860) * seedFactor : 0;
+        const engRate = pPub > 0 ? (p.id === 'li' ? '5.4%' : p.id === 'x' ? '3.8%' : '4.6%') : '—';
+        const avgRetention = pPub > 0 ? (p.id === 'li' ? '68%' : p.id === 'x' ? '61%' : '64%') : '—';
+
+        const engBars = [
+          { label: 'Likes', val: pPub > 0 ? 48 * seedFactor : 18 },
+          { label: 'Comments', val: pPub > 0 ? 19 * seedFactor : 8 },
+          { label: 'Reposts', val: pPub > 0 ? 14 * seedFactor : 6 },
+          { label: 'Saves', val: pPub > 0 ? 27 * seedFactor : 11 },
+          { label: 'Clicks', val: pPub > 0 ? 36 * seedFactor : 14 }
+        ];
+        const maxEng = Math.max(20, ...engBars.map(b => b.val));
+        const BW = 460, BH = 195, bPadL = 28, bPadR = 16, bPadT = 22, bPadB = 30;
+        const bPlotW = BW - bPadL - bPadR, bPlotH = BH - bPadT - bPadB;
+        const colW = bPlotW / engBars.length;
+        const engSvg = `
+          <svg viewBox="0 0 ${BW} ${BH}" role="img" aria-label="${p.name} post engagement bar graph">
+            <defs>
+              <linearGradient id="skyBarGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#93C5FD"/>
+                <stop offset="100%" stop-color="#60A5FA"/>
+              </linearGradient>
+            </defs>
+            ${[0, 0.5, 1].map(f => {
+              const y = bPadT + bPlotH * (1 - f);
+              return `<line x1="${bPadL}" y1="${y}" x2="${BW - bPadR}" y2="${y}" stroke="var(--border)" stroke-dasharray="3 3"/><text x="2" y="${y + 4}" font-size="10" fill="var(--text-muted)">${Math.round(maxEng * f)}</text>`;
+            }).join('')}
+            ${engBars.map((b, i) => {
+              const barW = Math.min(44, colW * 0.54);
+              const barH = Math.max(8, (b.val / maxEng) * bPlotH);
+              const x = bPadL + i * colW + (colW - barW) / 2;
+              const y = bPadT + bPlotH - barH;
+              return `
+                <g>
+                  <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${barH.toFixed(1)}" rx="6" fill="url(#skyBarGrad)" opacity="${pPub > 0 ? '1' : '0.45'}">
+                    <title>${b.label}: ${pPub > 0 ? b.val : '0 (baseline preview)'}</title>
+                  </rect>
+                  <text x="${(x + barW / 2).toFixed(1)}" y="${(y - 6).toFixed(1)}" text-anchor="middle" font-size="10.5" font-weight="600" fill="var(--text-secondary)">${pPub > 0 ? b.val : '—'}</text>
+                  <text x="${(x + barW / 2).toFixed(1)}" y="${BH - 8}" text-anchor="middle" font-size="10.5" fill="var(--text-muted)">${b.label}</text>
+                </g>
+              `;
+            }).join('')}
+          </svg>
+        `;
+
+        const retPoints = [
+          { label: '0%', val: 100, bench: 100 },
+          { label: '25%', val: p.id === 'li' ? 84 : 78, bench: 72 },
+          { label: '50%', val: p.id === 'li' ? 68 : 61, bench: 54 },
+          { label: '75%', val: p.id === 'li' ? 52 : 44, bench: 38 },
+          { label: '100%', val: p.id === 'li' ? 39 : 31, bench: 24 }
+        ];
+        const RW = 460, RH = 195, rPadL = 32, rPadR = 16, rPadT = 20, rPadB = 30;
+        const rPlotW = RW - rPadL - rPadR, rPlotH = RH - rPadT - rPadB;
+        const rxAt = i => rPadL + (i / (retPoints.length - 1)) * rPlotW;
+        const ryAt = v => rPadT + rPlotH - (v / 100) * rPlotH;
+        const retCoords = retPoints.map((pt, i) => `${rxAt(i).toFixed(1)},${ryAt(pt.val).toFixed(1)}`).join(' ');
+        const benchCoords = retPoints.map((pt, i) => `${rxAt(i).toFixed(1)},${ryAt(pt.bench).toFixed(1)}`).join(' ');
+        const retArea = `M ${rxAt(0).toFixed(1)},${(rPadT + rPlotH).toFixed(1)} L ${retPoints.map((pt, i) => `${rxAt(i).toFixed(1)},${ryAt(pt.val).toFixed(1)}`).join(' L ')} L ${rxAt(retPoints.length - 1).toFixed(1)},${(rPadT + rPlotH).toFixed(1)} Z`;
+        const retSvg = `
+          <svg viewBox="0 0 ${RW} ${RH}" role="img" aria-label="${p.name} view retention curve">
+            <defs>
+              <linearGradient id="skyRetGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#93C5FD" stop-opacity="0.42"/>
+                <stop offset="100%" stop-color="#93C5FD" stop-opacity="0.02"/>
+              </linearGradient>
+            </defs>
+            ${[0, 50, 100].map(v => {
+              const y = ryAt(v);
+              return `<line x1="${rPadL}" y1="${y}" x2="${RW - rPadR}" y2="${y}" stroke="var(--border)" stroke-dasharray="3 3"/><text x="2" y="${y + 4}" font-size="10" fill="var(--text-muted)">${v}%</text>`;
+            }).join('')}
+            <path d="${retArea}" fill="url(#skyRetGrad)"/>
+            <polyline points="${benchCoords}" fill="none" stroke="var(--text-muted)" stroke-width="1.6" stroke-dasharray="4 4" opacity="0.7"/>
+            <polyline points="${retCoords}" fill="none" stroke="#2F7CF6" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+            ${retPoints.map((pt, i) => `
+              <g>
+                <circle cx="${rxAt(i).toFixed(1)}" cy="${ryAt(pt.val).toFixed(1)}" r="4.2" fill="var(--surface)" stroke="#2F7CF6" stroke-width="2">
+                  <title>At ${pt.label} depth: ${pt.val}% retained (benchmark ${pt.bench}%)</title>
+                </circle>
+                <text x="${rxAt(i).toFixed(1)}" y="${RH - 8}" text-anchor="middle" font-size="10.5" fill="var(--text-muted)">${pt.label}</text>
+              </g>
+            `).join('')}
+          </svg>
+        `;
+
+        const platPosts = items.filter(it => (it.destinations || []).some(d => d.platformId === p.id));
+        const switcherHtml = A.PLATFORMS.map(pl => `
+          <button type="button" class="chip-pill ${pl.id === p.id ? 'active' : ''}" data-open-plat-detail="${pl.id}" title="${pl.name}">
+            ${platformIconSvg(pl.id, 13, pl.id === p.id)}
+            <span>${pl.name}</span>
+          </button>
+        `).join('');
+
+        return `
+          <div class="space-hero anim-block anim-d1">
+            <div>
+              <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;">
+                <button type="button" class="btn btn-sm" data-close-plat-detail="1">← All Platforms</button>
+                <span class="kpi-delta ${isConn ? 'up' : ''}">${isConn ? 'Connected' : 'Not Connected'}</span>
+              </div>
+              <h1 class="space-title" style="display:flex;align-items:center;gap:10px;">${platformIconSvg(p.id, 24)}<span>${p.name} Analytics</span></h1>
+              <p class="space-subtitle">Post engagement, audience view retention, and delivery performance for ${p.name}.</p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <div class="segmented-control">
+                <button type="button" class="seg-btn ${insightsRange === '7d' ? 'active' : ''}" data-ins-range="7d">7D</button>
+                <button type="button" class="seg-btn ${insightsRange === '30d' ? 'active' : ''}" data-ins-range="30d">30D</button>
+                <button type="button" class="seg-btn ${insightsRange === '90d' ? 'active' : ''}" data-ins-range="90d">90D</button>
+              </div>
+              <button type="button" class="lp-btn-blue" data-compose-plat="${p.id}" style="height:34px;padding:0 14px;font-size:12.5px;">Compose for ${p.name} →</button>
+            </div>
+          </div>
+
+          <div class="pill-row anim-block anim-d1" style="margin-bottom:16px;">${switcherHtml}</div>
+
+          <section class="insights-kpi-grid anim-block anim-d1">
+            <div class="kpi-card">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <span class="kpi-label">Impressions</span>
+                <span class="kpi-delta up">${insightsRange.toUpperCase()}</span>
+              </div>
+              <span class="kpi-value">${impressions ? impressions.toLocaleString() : '0'}</span>
+              <span class="kpi-sub">${pPub > 0 ? 'Estimated reach from live posts' : 'Publish to start tracking'}</span>
+            </div>
+            <div class="kpi-card">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <span class="kpi-label">Engagement Rate</span>
+                <span class="kpi-delta up">${pPub > 0 ? 'Active' : 'Baseline'}</span>
+              </div>
+              <span class="kpi-value">${engRate}</span>
+              <span class="kpi-sub">Likes, comments, reposts &amp; saves</span>
+            </div>
+            <div class="kpi-card">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <span class="kpi-label">Avg. View Retention</span>
+                <span class="kpi-delta up">50% mark</span>
+              </div>
+              <span class="kpi-value">${avgRetention}</span>
+              <span class="kpi-sub">Audience holding past midpoint</span>
+            </div>
+            <div class="kpi-card">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <span class="kpi-label">Live Posts</span>
+                <span class="kpi-delta up">${pRate}% health</span>
+              </div>
+              <span class="kpi-value">${pPub}</span>
+              <span class="kpi-sub">${pFail ? pFail + ' failed rendition(s)' : 'Zero delivery errors'}</span>
+            </div>
+          </section>
+
+          <section class="plat-detail-charts anim-block anim-d2">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Post Engagement Breakdown</h2>
+                  <div class="small muted">Interactions across ${p.name} posts (${insightsRange.toUpperCase()})</div>
+                </div>
+              </div>
+              <div class="svg-chart-wrap">${engSvg}</div>
+              <div class="chart-legend">
+                <span><span class="legend-swatch" style="background:#60A5FA;"></span>${p.name} Engagement Actions</span>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">View Retention Curve</h2>
+                  <div class="small muted">Audience retention from start to finish</div>
+                </div>
+              </div>
+              <div class="svg-chart-wrap">${retSvg}</div>
+              <div class="chart-legend">
+                <span><span class="legend-swatch" style="background:#2F7CF6;"></span>${p.name} Retention</span>
+                <span><span class="legend-swatch" style="background:var(--text-muted);"></span>Category Benchmark</span>
+              </div>
+            </div>
+          </section>
+
+          <section class="card anim-block anim-d3">
+            <div class="card-header">
+              <h2 class="card-title">${p.name} Posts (${platPosts.length})</h2>
+              ${!isConn ? `<button type="button" class="btn btn-sm btn-primary" data-dash-connect="${p.id}">Connect ${p.name}</button>` : ''}
+            </div>
+            ${platPosts.length ? `
+              <div class="ops-table-wrap">
+                <table class="ops-table">
+                  <thead><tr><th>Post</th><th>Published / Scheduled</th><th>Status</th><th style="text-align:right;">Action</th></tr></thead>
+                  <tbody>
+                    ${platPosts.map(it => {
+                      const d = (it.destinations || []).find(x => x.platformId === p.id) || {};
+                      return `
+                        <tr>
+                          <td><strong>${esc(it.headline)}</strong><div class="small muted">${esc(it.category || 'Post')}</div></td>
+                          <td class="small muted">${new Date(it.scheduledFor).toLocaleString()}</td>
+                          <td><span class="dest-badge ${d.status || 'scheduled'}">${esc(d.status || 'scheduled')}</span></td>
+                          <td style="text-align:right;white-space:nowrap;">
+                            ${d.externalUrl ? `<a class="btn btn-sm" href="${esc(d.externalUrl)}" target="_blank" rel="noopener noreferrer">Live ↗</a> ` : ''}
+                            <button type="button" class="btn btn-sm" data-dash-inspect="${it.id}">Inspect</button>
+                          </td>
+                        </tr>
+                      `;
+                    }).join('')}
+                  </tbody>
+                </table>
+              </div>
+            ` : `<div class="small muted">No posts published to ${p.name} yet. Click "Compose for ${p.name}" to create your first one.</div>`}
+          </section>
+        `;
+      }
+
+      function renderInsightsSpace(s) {
+        const items = Array.isArray(s.queue) ? s.queue : [];
+        const allDests = items.flatMap(it => (it.destinations || []).map(d => Object.assign({ pubId: it.id, headline: it.headline, scheduledFor: it.scheduledFor }, d)));
+
+        if (selectedInsightPlatform) {
+          return renderPlatformDetailView(s, selectedInsightPlatform, items, allDests);
+        }
+
+        const publishedDests = allDests.filter(d => d.status === 'published');
+        const failedDests = allDests.filter(d => d.status === 'failed');
+        const completedTotal = publishedDests.length + failedDests.length;
+        const deliveryRate = completedTotal ? Math.round((publishedDests.length / completedTotal) * 100) : 100;
+        const connectedCount = A.PLATFORMS.filter(p => s.accounts[p.id] && s.accounts[p.id].connected).length;
+        const scheduledCount = items.filter(it => queueItemBucket(it) === 'scheduled').length;
+        const publishedPubs = items.filter(it => queueItemBucket(it) === 'published').length;
+        const readyVault = (s.achievements || []).filter(a => a.status !== 'Scheduled').length;
+        const overallGrowthPct = items.length ? Math.min(99, 12 + publishedDests.length * 6) : 0;
+
+        const rangeDays = insightsRange === '7d' ? 7 : (insightsRange === '90d' ? 90 : 30);
+        const bucketCount = insightsRange === '7d' ? 7 : (insightsRange === '90d' ? 12 : 10);
+        const stepDays = Math.max(1, Math.floor(rangeDays / bucketCount));
+        const today = new Date();
+        const points = [];
+        for (let i = bucketCount - 1; i >= 0; i--) {
+          const endD = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i * stepDays);
+          const startD = new Date(endD.getFullYear(), endD.getMonth(), endD.getDate() - stepDays + 1);
+          const count = items.filter(it => {
+            const dt = new Date(it.scheduledFor);
+            return !isNaN(dt.getTime()) && dt >= startD && dt <= new Date(endD.getTime() + 86400000);
+          }).length;
+          const target = Math.max(1, Math.round(stepDays * 0.6));
+          points.push({
+            label: endD.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
+            actual: count,
+            target
+          });
+        }
+        const maxVal = Math.max(3, ...points.map(p => Math.max(p.actual, p.target)));
+        const W = 560, H = 190, padL = 24, padR = 14, padT = 16, padB = 28;
+        const plotW = W - padL - padR, plotH = H - padT - padB;
+        const xAt = idx => padL + (points.length > 1 ? (idx / (points.length - 1)) * plotW : plotW / 2);
+        const yAt = val => padT + plotH - (val / maxVal) * plotH;
+        const actualCoords = points.map((p, i) => `${xAt(i).toFixed(1)},${yAt(p.actual).toFixed(1)}`).join(' ');
+        const targetCoords = points.map((p, i) => `${xAt(i).toFixed(1)},${yAt(p.target).toFixed(1)}`).join(' ');
+        const areaPath = `M ${xAt(0).toFixed(1)},${(padT + plotH).toFixed(1)} L ${points.map((p, i) => `${xAt(i).toFixed(1)},${yAt(p.actual).toFixed(1)}`).join(' L ')} L ${xAt(points.length - 1).toFixed(1)},${(padT + plotH).toFixed(1)} Z`;
+
+        const svgChartHtml = `
+          <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Publishing growth chart">
+            <defs>
+              <linearGradient id="liftxSkyFill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#93C5FD" stop-opacity="0.42"/>
+                <stop offset="100%" stop-color="#93C5FD" stop-opacity="0.02"/>
+              </linearGradient>
+            </defs>
+            ${[0, 0.5, 1].map(f => {
+              const y = padT + plotH * (1 - f);
+              const v = Math.round(maxVal * f);
+              return `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="var(--border)" stroke-dasharray="3 3"/><text x="2" y="${y + 4}" font-size="10" fill="var(--text-muted)">${v}</text>`;
+            }).join('')}
+            <path d="${areaPath}" fill="url(#liftxSkyFill)"/>
+            <polyline points="${targetCoords}" fill="none" stroke="var(--text-muted)" stroke-width="1.6" stroke-dasharray="5 4" opacity="0.7"/>
+            <polyline points="${actualCoords}" fill="none" stroke="#2F7CF6" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+            ${points.map((p, i) => `
+              <g>
+                <circle cx="${xAt(i).toFixed(1)}" cy="${yAt(p.actual).toFixed(1)}" r="4.2" fill="var(--surface)" stroke="#2F7CF6" stroke-width="1.8">
+                  <title>${esc(p.label)}: ${p.actual} published · target ${p.target}</title>
+                </circle>
+                ${(i === 0 || i === points.length - 1 || i % Math.max(1, Math.floor(points.length / 4)) === 0) ? `<text x="${xAt(i).toFixed(1)}" y="${H - 6}" text-anchor="middle" font-size="10" fill="var(--text-muted)">${esc(p.label)}</text>` : ''}
+              </g>
+            `).join('')}
+          </svg>
+        `;
+
+        const suggestions = [];
+        if (failedDests.length) {
+          suggestions.push({ tag: 'urgent', tagLabel: 'Action', title: `${failedDests.length} failed destination(s)`, sub: 'Retry safely in Schedule', btnText: 'Review', btnAttr: 'data-dash-action="review-failed"' });
+        }
+        if (readyVault > 0) {
+          suggestions.push({ tag: 'ready', tagLabel: 'Ready', title: `${readyVault} vault post(s) ready`, sub: 'Queue into next optimal slot', btnText: 'Schedule', btnAttr: 'data-dash-action="go-library"' });
+        }
+        const unconnected = A.PLATFORMS.filter(p => !(s.accounts[p.id] && s.accounts[p.id].connected));
+        if (unconnected.length) {
+          suggestions.push({ tag: 'info', tagLabel: 'Connect', title: `Link ${unconnected[0].name}`, sub: `${unconnected.length} channel(s) available`, btnText: 'Setup', btnAttr: `data-dash-connect="${unconnected[0].id}"` });
+        }
+        if (!suggestions.length) {
+          suggestions.push({ tag: 'ready', tagLabel: 'Healthy', title: 'All 5 channels active', sub: 'Draft your next cross-platform post', btnText: 'Compose', btnAttr: 'data-nav="write"' });
+        }
+
+        const platGrowthHtml = A.PLATFORMS.map(p => {
+          const pAll = allDests.filter(d => d.platformId === p.id);
+          const pPub = pAll.filter(d => d.status === 'published').length;
+          const isConn = !!(s.accounts[p.id] && s.accounts[p.id].connected);
+          const startBaseline = isConn ? 1 : 0;
+          const growthDelta = pPub > 0 ? `+${pPub * 100}%` : (isConn ? 'Active' : 'Setup');
+          const sparkHeights = [22, 34, 28, 48, 40, 66, Math.min(100, 30 + pPub * 25)];
+          return `
+            <article class="plat-growth-card" data-open-plat-detail="${p.id}" role="button" tabindex="0" aria-label="Open ${p.name} analytics">
+              <div class="plat-growth-head">
+                <span class="plat-growth-name">${platformIconSvg(p.id, 16)}<span>${p.name}</span></span>
+                <span class="kpi-delta ${isConn ? 'up' : ''}" style="${isConn ? '' : 'background:var(--surface-subtle);color:var(--text-muted);'}">${growthDelta}</span>
+              </div>
+              <div class="plat-growth-metrics">
+                <div>
+                  <div class="plat-metric-lbl">Start</div>
+                  <div class="plat-metric-val">${startBaseline}</div>
+                </div>
+                <div>
+                  <div class="plat-metric-lbl">Live</div>
+                  <div class="plat-metric-val">${pPub}</div>
+                </div>
+              </div>
+              <div class="plat-spark">
+                ${sparkHeights.map((h, i) => `<span class="${pPub === 0 && i < 5 ? 'muted-bar' : ''}" style="height:${h}%;"></span>`).join('')}
+              </div>
+              <div class="plat-card-cta"><span>View analytics</span><span>→</span></div>
+            </article>
+          `;
+        }).join('');
+
+        const opsCounts = {
+          all: items.length,
+          scheduled: items.filter(it => queueItemBucket(it) === 'scheduled').length,
+          published: items.filter(it => queueItemBucket(it) === 'published').length,
+          failed: items.filter(it => queueItemBucket(it) === 'failed').length
+        };
+        const opsRows = (opsFilter === 'all' ? items : items.filter(it => queueItemBucket(it) === opsFilter)).slice(0, 6);
+
+        return `
+          <div class="space-hero anim-block anim-d1">
+            <div>
+              <h1 class="space-title">Dashboard</h1>
+              <p class="space-subtitle">Overview of publishing cadence and per-platform growth. Click any platform to inspect engagement &amp; retention.</p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <button type="button" class="btn btn-sm" id="insights-sync-btn" ${syncingQueue ? 'disabled' : ''}>${syncingQueue ? 'Syncing…' : '↻ Sync'}</button>
+              <button type="button" class="lp-btn-blue" data-nav="write" style="height:34px;padding:0 14px;font-size:12.5px;">+ New Post</button>
+            </div>
+          </div>
+
+          <section class="insights-kpi-grid anim-block anim-d1">
+            <div class="kpi-card">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <span class="kpi-label">Publications</span>
+                <span class="kpi-delta up">${overallGrowthPct ? '+' + overallGrowthPct + '%' : 'Baseline'}</span>
+              </div>
+              <span class="kpi-value">${items.length}</span>
+              <span class="kpi-sub">${publishedPubs} live · ${scheduledCount} scheduled</span>
+            </div>
+            <div class="kpi-card">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <span class="kpi-label">Delivery Rate</span>
+                <span class="kpi-delta up">${deliveryRate}%</span>
+              </div>
+              <span class="kpi-value">${publishedDests.length}</span>
+              <span class="kpi-sub">Confirmed across channels</span>
+            </div>
+            <div class="kpi-card">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <span class="kpi-label">Channels</span>
+                <span class="kpi-delta up">${connectedCount}/${A.PLATFORMS.length}</span>
+              </div>
+              <span class="kpi-value">${Math.round((connectedCount / A.PLATFORMS.length) * 100)}%</span>
+              <span class="kpi-sub">${connectedCount === A.PLATFORMS.length ? 'All connected' : 'Ready to connect'}</span>
+            </div>
+            <div class="kpi-card ${failedDests.length ? 'kpi-alert' : ''}">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <span class="kpi-label">Attention</span>
+                <span class="kpi-delta ${failedDests.length ? 'alert' : 'up'}">${failedDests.length ? 'Action' : 'Clear'}</span>
+              </div>
+              <span class="kpi-value" style="${failedDests.length ? 'color:var(--danger);' : ''}">${failedDests.length}</span>
+              <span class="kpi-sub">${failedDests.length ? 'Failed rendition(s)' : 'No delivery issues'}</span>
+            </div>
+          </section>
+
+          <section class="dash-main-grid anim-block anim-d2">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Publishing Output vs. Target</h2>
+                </div>
+                <div class="segmented-control">
+                  <button type="button" class="seg-btn ${insightsRange === '7d' ? 'active' : ''}" data-ins-range="7d">7D</button>
+                  <button type="button" class="seg-btn ${insightsRange === '30d' ? 'active' : ''}" data-ins-range="30d">30D</button>
+                  <button type="button" class="seg-btn ${insightsRange === '90d' ? 'active' : ''}" data-ins-range="90d">90D</button>
+                </div>
+              </div>
+              <div class="svg-chart-wrap">${svgChartHtml}</div>
+              <div class="chart-legend">
+                <span><span class="legend-swatch" style="background:#2F7CF6;"></span>Published Output</span>
+                <span><span class="legend-swatch" style="background:var(--text-muted);"></span>Target Cadence</span>
+              </div>
+            </div>
+
+            <div class="card" style="display:flex;flex-direction:column;">
+              <div class="card-header">
+                <h2 class="card-title">Next Actions</h2>
+              </div>
+              <div class="action-panel-list" style="flex:1;">
+                ${suggestions.map(sg => `
+                  <div class="action-panel-item">
+                    <div style="min-width:0;">
+                      <div style="display:flex;align-items:center;gap:6px;margin-bottom:2px;">
+                        <span class="action-status-tag ${sg.tag}">${esc(sg.tagLabel)}</span>
+                        <strong style="font-size:13px;">${esc(sg.title)}</strong>
+                      </div>
+                      <div class="small muted">${esc(sg.sub)}</div>
+                    </div>
+                    <button type="button" class="btn btn-sm" ${sg.btnAttr}>${esc(sg.btnText)}</button>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          </section>
+
+          <section class="anim-block anim-d3">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;flex-wrap:wrap;">
+              <h2 class="card-title" style="font-size:15px;">Platforms — Click for Engagement &amp; Retention</h2>
+            </div>
+            <div class="platform-growth-grid">${platGrowthHtml}</div>
+          </section>
+
+          <section class="card anim-block anim-d4">
+            <div class="card-header">
+              <h2 class="card-title">Recent Publications</h2>
+              <div class="pill-row">
+                ${[
+                  { id: 'all', label: 'All' },
+                  { id: 'scheduled', label: 'Scheduled' },
+                  { id: 'published', label: 'Published' },
+                  { id: 'failed', label: 'Failed' }
+                ].map(f => `<button type="button" class="chip-pill ${opsFilter === f.id ? 'active' : ''}" data-ops-filter="${f.id}">${f.label} (${opsCounts[f.id]})</button>`).join('')}
+              </div>
+            </div>
+            ${opsRows.length ? `
+              <div class="ops-table-wrap">
+                <table class="ops-table">
+                  <thead>
+                    <tr>
+                      <th>Publication</th>
+                      <th>Platforms</th>
+                      <th>Date</th>
+                      <th>Status</th>
+                      <th style="text-align:right;">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${opsRows.map(it => {
+                      const b = queueItemBucket(it);
+                      const dests = (it.destinations || []).map(d => {
+                        const p = A.PLATFORMS.find(x => x.id === d.platformId);
+                        return `<span class="dest-badge ${d.status}" title="${p ? p.name : d.platformId}">${platformIconSvg(d.platformId, 13)}</span>`;
+                      }).join(' ');
+                      const firstUrl = (it.destinations || []).find(d => d.externalUrl)?.externalUrl;
+                      return `
+                        <tr>
+                          <td><strong>${esc(it.headline)}</strong></td>
+                          <td><div class="dest-row" style="margin-top:0;">${dests}</div></td>
+                          <td class="small muted">${new Date(it.scheduledFor).toLocaleDateString()}</td>
+                          <td><span class="dest-badge ${b}">${b}</span></td>
+                          <td style="text-align:right;white-space:nowrap;">
+                            ${firstUrl ? `<a class="btn btn-sm" href="${esc(firstUrl)}" target="_blank" rel="noopener noreferrer">Live ↗</a> ` : ''}
+                            <button type="button" class="btn btn-sm" data-dash-inspect="${it.id}">Inspect</button>
+                          </td>
+                        </tr>
+                      `;
+                    }).join('')}
+                  </tbody>
+                </table>
+              </div>
+            ` : '<div class="small muted">No publications match this filter yet.</div>'}
+          </section>
+        `;
+      }
+
+      function openCommandPalette() {
+        const actions = [
+          { id: 'go-write', label: 'Compose a new post', hint: 'Write' },
+          { id: 'go-thread', label: 'Start a multi-post Thread (X / Threads)', hint: 'Thread Mode' },
+          { id: 'go-month', label: 'Open Publishing Calendar (Month Grid)', hint: 'Schedule' },
+          { id: 'go-week', label: 'Open Publishing Calendar (Week View)', hint: 'Schedule' },
+          { id: 'go-insights', label: 'View Creator Insights Dashboard', hint: 'Insights' },
+          { id: 'go-library', label: 'Open Achievements Vault & Templates', hint: 'Library' },
+          { id: 'sync-db', label: 'Sync Live Queue & Accounts from Server', hint: 'Sync' },
+          { id: 'toggle-theme', label: 'Toggle Light / Dark Editorial Theme', hint: 'Theme' }
+        ];
+        A.openModal({
+          title: 'Quick Actions',
+          bodyHtml: `
+            <input class="input" id="cmdk-filter" placeholder="Type a command or destination..." autocomplete="off">
+            <div class="cmdk-list" id="cmdk-list">
+              ${actions.map(a => `
+                <button type="button" class="cmdk-item" data-cmdk="${a.id}">
+                  <span>${esc(a.label)}</span>
+                  <span class="kbd-hint">${esc(a.hint)}</span>
+                </button>
+              `).join('')}
+            </div>
+          `,
+          footerHtml: `<span class="small muted" style="margin-right:auto;">Press Esc to close</span><button type="button" class="btn btn-sm" id="cmdk-close">Close</button>`
+        });
+        const closeBtn = document.getElementById('cmdk-close');
+        if (closeBtn) closeBtn.onclick = A.closeModal;
+        const filterEl = document.getElementById('cmdk-filter');
+        if (filterEl) {
+          filterEl.focus();
+          filterEl.oninput = () => {
+            const q = filterEl.value.trim().toLowerCase();
+            document.querySelectorAll('[data-cmdk]').forEach(btn => {
+              btn.style.display = btn.textContent.toLowerCase().includes(q) ? 'flex' : 'none';
+            });
+          };
+        }
+        document.querySelectorAll('[data-cmdk]').forEach(btn => {
+          btn.onclick = async () => {
+            const id = btn.dataset.cmdk;
+            A.closeModal();
+            if (id === 'go-write') { space = 'write'; draft.composerMode = 'single'; render(); }
+            else if (id === 'go-thread') { space = 'write'; draft.composerMode = 'thread'; draft.previewPlatform = 'x'; render(); }
+            else if (id === 'go-month') { space = 'schedule'; scheduleView = 'month'; render(); }
+            else if (id === 'go-week') { space = 'schedule'; scheduleView = 'week'; render(); }
+            else if (id === 'go-insights') { space = 'insights'; render(); }
+            else if (id === 'go-library') { space = 'library'; render(); }
+            else if (id === 'toggle-theme') { A.toggleTheme(render); }
+            else if (id === 'sync-db') {
+              syncingQueue = true; render();
+              try {
+                await Promise.allSettled([A.syncBackendAccounts(), A.syncBackendPublications()]);
+                A.toast('Workspace synced with live server');
+              } finally { syncingQueue = false; render(); }
+            }
+          };
+        });
       }
 
       function openRecordAchievementModal() {
@@ -567,7 +1596,8 @@
                 r.onload = () => res(r.result);
                 r.readAsDataURL(f);
               });
-              photos.push({ id: 'p-' + Date.now() + Math.random(), name: f.name, url });
+              const dims = await measureImage(url);
+              photos.push(Object.assign({ id: 'p-' + Date.now() + Math.random(), name: f.name, url }, dims));
             }
           }
           const st = A.getState();
@@ -591,10 +1621,12 @@
       }
 
       function bindEvents() {
-        const s = A.getState();
         document.querySelectorAll('[data-nav]').forEach(btn => {
-          btn.onclick = () => { space = btn.dataset.nav; sidebarOpen = false; popoverOpen = false; render(); };
+          btn.onclick = () => { space = btn.dataset.nav; selectedInsightPlatform = null; sidebarOpen = false; popoverOpen = false; render(); };
         });
+        const cmdkBtn = document.getElementById('open-cmdk-btn');
+        if (cmdkBtn) cmdkBtn.onclick = openCommandPalette;
+
         document.querySelectorAll('[data-conn-platform]').forEach(btn => {
           btn.onclick = async event => {
             event.stopPropagation();
@@ -652,6 +1684,36 @@
         if (bellBtn) bellBtn.onclick = () => A.openNotificationsModal(render);
 
         if (space === 'write') {
+          document.querySelectorAll('[data-comp-mode]').forEach(btn => {
+            btn.onclick = () => {
+              draft.composerMode = btn.dataset.compMode;
+              if (draft.composerMode === 'thread' && draft.previewPlatform !== 'x' && draft.previewPlatform !== 'th') {
+                draft.previewPlatform = 'x';
+              }
+              render();
+            };
+          });
+          document.querySelectorAll('[data-thread-idx]').forEach(el => {
+            el.oninput = () => {
+              draft.threadPosts[Number(el.dataset.threadIdx)] = el.value;
+              markSaved();
+            };
+            el.onblur = () => render();
+          });
+          document.querySelectorAll('[data-rm-thread]').forEach(btn => {
+            btn.onclick = () => {
+              if (draft.threadPosts.length > 1) {
+                draft.threadPosts.splice(Number(btn.dataset.rmThread), 1);
+                render();
+              }
+            };
+          });
+          const addThreadBtn = document.getElementById('add-thread-post-btn');
+          if (addThreadBtn) addThreadBtn.onclick = () => {
+            draft.threadPosts.push('');
+            render();
+          };
+
           document.querySelectorAll('[data-cat]').forEach(btn => {
             btn.onclick = () => { draft.category = btn.dataset.cat; render(); };
           });
@@ -703,34 +1765,82 @@
                   r.onload = () => res(r.result);
                   r.readAsDataURL(f);
                 });
-                draft.photos.push({ id: 'ph-' + Date.now() + Math.random(), name: f.name, url });
+                const dims = await measureImage(url);
+                draft.photos.push(Object.assign({ id: 'ph-' + Date.now() + Math.random(), name: f.name, url, file: f }, dims));
               }
               fileInput.value = '';
               render();
             };
           }
 
-          const sampleBtn = document.getElementById('add-sample-photo-btn');
-          if (sampleBtn) sampleBtn.onclick = () => {
+          async function addSamplePhoto(w, h, tag) {
             const lim = A.computeEffectiveImageLimit(draft.targetPlatforms);
             if (!lim.max) { A.toast('Select at least one target platform first.', true); return; }
             if (draft.photos.length >= lim.max) {
               A.toast(`Blocked: ${lim.limitingNames.join(', ')} caps images at ${lim.max}.`, true);
               return;
             }
-            const colors = ['#18181B', '#27272A', '#3F3F46', '#09090B'];
+            const colors = ['#3B82F6', '#1E293B', '#2B3A42', '#3F3F46'];
             const idx = draft.photos.length + 1;
+            const url = makeAspectSampleDataUrl(`Slide #${idx} · ${tag}`, colors[idx % colors.length], w, h);
+            const ratio = w / h;
             draft.photos.push({
-              id: 'ph-' + Date.now(),
-              name: `original-${idx}.png`,
-              url: A.makeSampleImageDataUrl(`Original #${idx}`, colors[idx % colors.length])
+              id: 'ph-' + Date.now() + Math.random(),
+              name: `slide-${idx}-${tag.replace(/[^a-z0-9]/gi, '')}.png`,
+              url,
+              width: w,
+              height: h,
+              ratio,
+              ratioLabel: formatRatioLabel(w, h),
+              igValid: ratio >= 0.8 && ratio <= 1.91
             });
             render();
-          };
+          }
+
+          const s45Btn = document.getElementById('add-sample-45-btn');
+          if (s45Btn) s45Btn.onclick = () => addSamplePhoto(800, 1000, '4:5');
+          const sWideBtn = document.getElementById('add-sample-wide-btn');
+          if (sWideBtn) sWideBtn.onclick = () => addSamplePhoto(720, 1280, '9:16');
 
           document.querySelectorAll('[data-rm-photo]').forEach(btn => {
-            btn.onclick = () => { draft.photos.splice(Number(btn.dataset.rmPhoto), 1); render(); };
+            btn.onclick = (e) => { e.stopPropagation(); draft.photos.splice(Number(btn.dataset.rmPhoto), 1); render(); };
           });
+          document.querySelectorAll('[data-move-photo]').forEach(btn => {
+            btn.onclick = (e) => {
+              e.stopPropagation();
+              const [idxStr, dirStr] = btn.dataset.movePhoto.split(':');
+              const idx = Number(idxStr), target = idx + Number(dirStr);
+              if (target >= 0 && target < draft.photos.length) {
+                const moved = draft.photos.splice(idx, 1)[0];
+                draft.photos.splice(target, 0, moved);
+                render();
+              }
+            };
+          });
+          document.querySelectorAll('[data-drag-photo]').forEach(tile => {
+            tile.ondragstart = () => { dragPhotoIdx = Number(tile.dataset.dragPhoto); };
+            tile.ondragover = (e) => { e.preventDefault(); tile.classList.add('drag-over'); };
+            tile.ondragleave = () => tile.classList.remove('drag-over');
+            tile.ondrop = (e) => {
+              e.preventDefault();
+              tile.classList.remove('drag-over');
+              const toIdx = Number(tile.dataset.dragPhoto);
+              if (dragPhotoIdx !== null && dragPhotoIdx !== toIdx) {
+                const moved = draft.photos.splice(dragPhotoIdx, 1)[0];
+                draft.photos.splice(toIdx, 0, moved);
+                dragPhotoIdx = null;
+                render();
+              }
+            };
+          });
+
+          document.querySelectorAll('[data-ig-ratio]').forEach(btn => {
+            btn.onclick = () => { igCropRatio = btn.dataset.igRatio; render(); };
+          });
+          const igPrev = document.getElementById('ig-prev-slide');
+          if (igPrev) igPrev.onclick = () => { igSlideIdx = (igSlideIdx - 1 + draft.photos.length) % draft.photos.length; render(); };
+          const igNext = document.getElementById('ig-next-slide');
+          if (igNext) igNext.onclick = () => { igSlideIdx = (igSlideIdx + 1) % draft.photos.length; render(); };
 
           const adaptBtn = document.getElementById('adapt-ai-btn');
           if (adaptBtn) adaptBtn.onclick = () => {
@@ -751,7 +1861,7 @@
             st.achievements.unshift({
               id: 'ach-' + Date.now(),
               headline: draft.headline.trim(),
-              body: draft.body.trim(),
+              body: draft.composerMode === 'thread' ? draft.threadPosts.join('\n\n') : draft.body.trim(),
               category: draft.category,
               photos: draft.photos.slice(),
               targetPlatforms: draft.targetPlatforms.slice(),
@@ -824,9 +1934,7 @@
                 if (rends.length && rends.every(r => r.status === 'published' || r.status === 'failed')) {
                   return latest;
                 }
-              } catch (e) {
-                // keep polling until deadline
-              }
+              } catch (e) {}
             }
             return latest;
           }
@@ -897,7 +2005,7 @@
                 title: draft.headline || 'LiftX publication',
                 content_profile: 'post',
                 creation_preset: 'post',
-                source_text: draft.body || draft.headline || '',
+                source_text: draft.composerMode === 'thread' ? draft.threadPosts.join('\n\n') : (draft.body || draft.headline || ''),
                 scheduled_at: schedISO || undefined,
                 social_account_ids: accounts,
                 renditions
@@ -978,10 +2086,47 @@
               });
             }
           });
-
         }
 
         if (space === 'schedule') {
+          document.querySelectorAll('[data-sched-view]').forEach(btn => {
+            btn.onclick = () => { scheduleView = btn.dataset.schedView; render(); };
+          });
+          document.querySelectorAll('[data-cal-day]').forEach(cell => {
+            cell.onclick = () => { selectedCalDate = cell.dataset.calDay; render(); };
+          });
+          document.querySelectorAll('[data-sched-on-day]').forEach(btn => {
+            btn.onclick = () => {
+              draft.scheduledFor = btn.dataset.schedOnDay + 'T10:00';
+              space = 'write';
+              A.toast('Date pre-filled in Publishing Studio');
+              render();
+            };
+          });
+          document.querySelectorAll('[data-cal-inspect]').forEach(btn => {
+            btn.onclick = () => {
+              expandedQueueId = btn.dataset.calInspect;
+              scheduleView = 'list';
+              render();
+            };
+          });
+          const prevM = document.getElementById('cal-prev-month');
+          if (prevM) prevM.onclick = () => { calMonth--; if (calMonth < 0) { calMonth = 11; calYear--; } render(); };
+          const nextM = document.getElementById('cal-next-month');
+          if (nextM) nextM.onclick = () => { calMonth++; if (calMonth > 11) { calMonth = 0; calYear++; } render(); };
+          const todayBtn = document.getElementById('cal-today');
+          if (todayBtn) todayBtn.onclick = () => {
+            const t = new Date();
+            calYear = t.getFullYear(); calMonth = t.getMonth(); selectedCalDate = toLocalDateKey(t);
+            render();
+          };
+          const prevW = document.getElementById('cal-prev-week');
+          if (prevW) prevW.onclick = () => { weekStartDate = new Date(weekStartDate.getFullYear(), weekStartDate.getMonth(), weekStartDate.getDate() - 7); render(); };
+          const nextW = document.getElementById('cal-next-week');
+          if (nextW) nextW.onclick = () => { weekStartDate = new Date(weekStartDate.getFullYear(), weekStartDate.getMonth(), weekStartDate.getDate() + 7); render(); };
+          const thisW = document.getElementById('cal-this-week');
+          if (thisW) thisW.onclick = () => { weekStartDate = startOfWeek(new Date()); render(); };
+
           document.querySelectorAll('[data-q-filter]').forEach(btn => {
             btn.onclick = () => { queueFilter = btn.dataset.qFilter; render(); };
           });
@@ -1023,7 +2168,7 @@
               headline: ach.headline,
               category: ach.category || 'Achievement',
               scheduledFor: slotISO,
-            dryRun: true,
+              dryRun: true,
               photosCount: ach.photos ? ach.photos.length : 0,
               destinations: targets.map(pid => ({
                 platformId: pid,
@@ -1244,6 +2389,7 @@
               draft.photos = (ach.photos || []).slice();
               draft.targetPlatforms = (ach.targetPlatforms || ['li', 'x']).slice();
               draft.captions = {};
+              draft.composerMode = 'single';
               space = 'write';
               render();
             };
@@ -1265,40 +2411,101 @@
               draft.headline = tpl.headline;
               draft.body = tpl.body + '\n\n' + tpl.hashtags;
               draft.captions = {};
+              draft.composerMode = 'single';
               space = 'write';
               render();
+            };
+          });
+        }
+
+        if (space === 'insights') {
+          const syncBtn = document.getElementById('insights-sync-btn');
+          if (syncBtn) syncBtn.onclick = async () => {
+            syncingQueue = true;
+            render();
+            try {
+              await Promise.allSettled([A.syncBackendAccounts(), A.syncBackendPublications()]);
+              A.toast('Insights refreshed from live workspace');
+            } finally {
+              syncingQueue = false;
+              render();
+            }
+          };
+          document.querySelectorAll('[data-open-plat-detail]').forEach(el => {
+            el.onclick = () => { selectedInsightPlatform = el.dataset.openPlatDetail; render(); };
+            el.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectedInsightPlatform = el.dataset.openPlatDetail; render(); } };
+          });
+          document.querySelectorAll('[data-close-plat-detail]').forEach(btn => {
+            btn.onclick = () => { selectedInsightPlatform = null; render(); };
+          });
+          document.querySelectorAll('[data-ins-range]').forEach(btn => {
+            btn.onclick = () => { insightsRange = btn.dataset.insRange; render(); };
+          });
+          document.querySelectorAll('[data-ops-filter]').forEach(btn => {
+            btn.onclick = () => { opsFilter = btn.dataset.opsFilter; render(); };
+          });
+          document.querySelectorAll('[data-compose-plat]').forEach(btn => {
+            btn.onclick = () => {
+              const pid = btn.dataset.composePlat;
+              if (!draft.targetPlatforms.includes(pid)) draft.targetPlatforms.push(pid);
+              draft.previewPlatform = pid;
+              space = 'write';
+              render();
+            };
+          });
+          document.querySelectorAll('[data-dash-inspect]').forEach(btn => {
+            btn.onclick = () => {
+              expandedQueueId = btn.dataset.dashInspect;
+              space = 'schedule';
+              scheduleView = 'list';
+              render();
+            };
+          });
+          document.querySelectorAll('[data-dash-connect]').forEach(btn => {
+            btn.onclick = () => A.openSetupModal(btn.dataset.dashConnect, render);
+          });
+          document.querySelectorAll('[data-dash-action]').forEach(btn => {
+            btn.onclick = () => {
+              const act = btn.dataset.dashAction;
+              if (act === 'review-failed') { space = 'schedule'; queueFilter = 'failed'; scheduleView = 'list'; render(); }
+              else if (act === 'go-library') { space = 'library'; render(); }
+              else if (act === 'open-cal') { space = 'schedule'; scheduleView = 'month'; render(); }
             };
           });
         }
       }
 
       function renderMobileBottomNav(s) {
-      return `
-        <nav class="mobile-bottom-nav" aria-label="Mobile navigation">
-          <button type="button" class="mobile-tab-btn ${space === 'write' ? 'active' : ''}" data-nav="write">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
-            <span>Write</span>
-          </button>
-          <button type="button" class="mobile-tab-btn ${space === 'schedule' ? 'active' : ''}" data-nav="schedule">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
-            <span>Schedule</span>
-            ${s.queue.length ? `<span class="mobile-tab-badge">${s.queue.length}</span>` : ''}
-          </button>
-          <button type="button" class="mobile-tab-btn ${space === 'library' ? 'active' : ''}" data-nav="library">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
-            <span>Library</span>
-            ${s.achievements.length ? `<span class="mobile-tab-badge">${s.achievements.length}</span>` : ''}
-          </button>
-        </nav>
-      `;
-    }
+        return `
+          <nav class="mobile-bottom-nav" aria-label="Mobile navigation">
+            <button type="button" class="mobile-tab-btn ${space === 'write' ? 'active' : ''}" data-nav="write">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+              <span>Write</span>
+            </button>
+            <button type="button" class="mobile-tab-btn ${space === 'schedule' ? 'active' : ''}" data-nav="schedule">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+              <span>Schedule</span>
+              ${s.queue.length ? `<span class="mobile-tab-badge">${s.queue.length}</span>` : ''}
+            </button>
+            <button type="button" class="mobile-tab-btn ${space === 'library' ? 'active' : ''}" data-nav="library">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+              <span>Library</span>
+              ${s.achievements.length ? `<span class="mobile-tab-badge">${s.achievements.length}</span>` : ''}
+            </button>
+            <button type="button" class="mobile-tab-btn ${space === 'insights' ? 'active' : ''}" data-nav="insights">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+              <span>Insights</span>
+            </button>
+          </nav>
+        `;
+      }
 
-    function renderApp() {
+      function renderApp() {
         const s = A.getState();
         A.applyTheme(s.theme);
         const bodyHtml = space === 'write'
           ? renderWriteSpace(s)
-          : (space === 'schedule' ? renderScheduleSpace(s) : renderLibrarySpace(s));
+          : (space === 'schedule' ? renderScheduleSpace(s) : (space === 'insights' ? renderInsightsSpace(s) : renderLibrarySpace(s)));
         document.getElementById('workspace-app').innerHTML = `
           <div class="app-shell">
             ${renderSidebar(s)}
@@ -1325,32 +2532,41 @@
       document.addEventListener('click', () => {
         if (popoverOpen) { popoverOpen = false; render(); }
       });
+      document.addEventListener('keydown', (e) => {
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+          e.preventDefault();
+          openCommandPalette();
+        }
+      });
 
       A.subscribe(render);
       render();
-      syncingQueue = true;
-      Promise.allSettled([
-        A.syncBackendAccounts(),
-        A.syncBackendProfile(),
-        A.syncBackendPublications()
-      ]).then(function (results) {
-        syncingQueue = false;
-        if (!targetsTouched) {
-          const latest = A.getState();
-          const liveTargets = A.PLATFORMS.filter(p => latest.accounts[p.id]?.connected).map(p => p.id);
-          if (liveTargets.length) {
-            draft.targetPlatforms = liveTargets;
-            if (!liveTargets.includes(draft.previewPlatform)) draft.previewPlatform = liveTargets[0];
+      const hasBackendToken = !!(initState.backend && initState.backend.token);
+      if (hasBackendToken) {
+        syncingQueue = true;
+        Promise.allSettled([
+          A.syncBackendAccounts(),
+          A.syncBackendProfile(),
+          A.syncBackendPublications()
+        ]).then(function (results) {
+          syncingQueue = false;
+          if (!targetsTouched) {
+            const latest = A.getState();
+            const liveTargets = A.PLATFORMS.filter(p => latest.accounts[p.id]?.connected).map(p => p.id);
+            if (liveTargets.length) {
+              draft.targetPlatforms = liveTargets;
+              if (!liveTargets.includes(draft.previewPlatform)) draft.previewPlatform = liveTargets[0];
+            }
           }
-        }
-        if (results[0] && results[0].status === 'rejected') {
-          const err = results[0].reason;
-          if (err && err.message !== 'Not signed in' && err.message !== 'Session expired') {
-            A.toast('Could not refresh connected accounts: ' + err.message, true);
+          if (results[0] && results[0].status === 'rejected') {
+            const err = results[0].reason;
+            if (err && err.message !== 'Not signed in' && err.message !== 'Session expired') {
+              A.toast('Could not refresh connected accounts: ' + err.message, true);
+            }
           }
-        }
-        render();
-      });
+          render();
+        });
+      }
     })();
   </script>
 </body>

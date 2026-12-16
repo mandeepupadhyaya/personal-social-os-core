@@ -222,7 +222,6 @@
     }
   }
 
-
  const listeners = []; function subscribe(fn) { listeners.push(fn); return () => { const i = listeners.indexOf(fn); if (i >= 0) listeners.splice(i, 1); }; } function escapeHtml(str) { return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
   function saveState(s) {
     try {
@@ -815,6 +814,7 @@
       }
     }
   }
+  
 
   function openManageModal(platformId, onDone) {
     const p = PLATFORMS.find(x => x.id === platformId);
@@ -920,7 +920,6 @@
       if (onDone) onDone();
     };
   }
-
 
   function openAccountsModal(onDone) {
     const s = loadState();

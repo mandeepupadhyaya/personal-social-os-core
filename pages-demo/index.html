@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>LiftX</title>
+  <title>LiftX — Multi-Platform Publishing Studio &amp; Growth OS</title>
   <link rel="icon" type="image/png" href="liftx-favicon.png">
   <script>
     (function () {
@@ -17,10 +17,11 @@
           window.location.replace(destination + (query ? '?' + query : ''));
           return;
         }
+        var searchParams = new URLSearchParams(window.location.search);
+        if (searchParams.get('preview') === '1') return;
         var raw = localStorage.getItem('social_media_agent_v2');
         if (raw) {
           var s = JSON.parse(raw);
-          if (s && s.theme === 'dark') document.documentElement.dataset.theme = 'dark';
           if (s && s.auth && s.auth.signedIn && s.backend && s.backend.token) {
             s.sessionActive = true;
             localStorage.setItem('social_media_agent_v2', JSON.stringify(s));
@@ -30,34 +31,293 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=20261216g">
+  <link rel="stylesheet" href="styles.css?v=20261216m">
 </head>
-<body>
-  <main class="welcome-viewport">
-    <section class="welcome-card" aria-label="Welcome">
-      <a href="index.html" class="brand-logo-wrap brand-home-link welcome-logo" aria-label="LiftX Home">
-        <img src="liftx-logo.png" alt="LiftX" class="brand-logo brand-logo-light" draggable="false">
-        <img src="liftx-logo-dark.png" alt="LiftX" class="brand-logo brand-logo-dark" draggable="false">
-      </a>
-      <h1 class="display-title">Welcome to LiftX.</h1>
-      <p class="welcome-subtitle">
-        An editorial workspace for drafting, verifying, and scheduling multi-platform updates across LinkedIn, Instagram, Facebook Pages, Threads, and X with human-in-the-loop control.
-      </p>
-      <ul style="margin:0 0 24px;padding-left:18px;color:var(--text-secondary);font-size:13.5px;line-height:1.65;">
-        <li>Write once and preview platform-ready captions and media limits side by side.</li>
-        <li>Connect your own accounts via official OAuth and revoke access anytime.</li>
-        <li>Approve every post before publishing live or scheduling to optimal windows.</li>
-      </ul>
-      <a href="signin.html" class="btn btn-primary">Get Started →</a>
-      <footer style="margin-top:24px;padding-top:16px;border-top:1px solid var(--border);display:flex;flex-wrap:wrap;gap:12px 16px;align-items:center;justify-content:space-between;font-size:12px;color:var(--text-muted);">
-        <span>© 2026 LIFTX</span>
-        <nav aria-label="Legal" style="display:flex;flex-wrap:wrap;gap:12px;">
-          <a href="privacy.html" style="text-decoration:underline;text-underline-offset:3px;">Privacy Policy</a>
-          <a href="terms.html" style="text-decoration:underline;text-underline-offset:3px;">Terms of Service</a>
-          <a href="data-deletion.html" style="text-decoration:underline;text-underline-offset:3px;">Data Deletion</a>
+<body class="landing-page">
+  <div class="lp-sky-wrap">
+    <header class="lp-nav">
+      <div class="lp-nav-inner">
+        <a href="index.html" class="brand-home-link" aria-label="LiftX Home">
+          <img src="liftx-logo.png" alt="LiftX" class="brand-logo" style="height:28px;" draggable="false">
+        </a>
+        <nav class="lp-links" aria-label="Landing navigation">
+          <a href="#studio-demo">Live Studio</a>
+          <a href="#shift">Why LiftX</a>
+          <a href="#features">Features</a>
         </nav>
-      </footer>
-    </section>
-  </main>
+        <div class="lp-nav-actions">
+          <a href="signin.html" class="lp-btn-white" style="height:36px;padding:0 15px;font-size:13px;">Sign In</a>
+          <a href="workspace.html" class="lp-btn-blue" style="height:36px;padding:0 16px;font-size:13px;">Open Workspace →</a>
+        </div>
+      </div>
+    </header>
+
+    <div class="lp-container">
+      <section class="lp-hero anim-block anim-d1">
+        <h1 class="lp-h1">Publish once, everywhere.</h1>
+        <p class="lp-lead">
+          LiftX writes, previews, verifies Instagram crops, schedules across your calendar, and tracks per-platform growth in one calm studio.
+        </p>
+        <div class="lp-hero-ctas">
+          <a href="signin.html" class="lp-btn-blue">Get Started Free →</a>
+          <a href="#studio-demo" class="lp-btn-white">Try Live Studio ↓</a>
+        </div>
+        <div class="lp-hero-note">Works seamlessly on laptops &amp; mobile phones · 5 social networks connected</div>
+      </section>
+
+      <section id="studio-demo" class="lp-showcase anim-block anim-d2" aria-label="Interactive Workspace Preview">
+        <div class="lp-showcase-bar">
+          <div style="display:flex;align-items:center;gap:12px;">
+            <div class="lp-window-dots"><span></span><span></span><span></span></div>
+            <span class="small muted" style="font-weight:500;">liftx.studio / workspace</span>
+          </div>
+          <div class="segmented-control" id="lp-mode-tabs">
+            <button type="button" class="seg-btn active" data-lp-tab="li">LinkedIn</button>
+            <button type="button" class="seg-btn" data-lp-tab="x">X Thread</button>
+            <button type="button" class="seg-btn" data-lp-tab="ig">Instagram Crop</button>
+            <button type="button" class="seg-btn" data-lp-tab="cal">Calendar</button>
+          </div>
+        </div>
+
+        <div class="lp-showcase-body">
+          <div class="lp-demo-card">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;">
+              <strong style="font-size:14px;">Master Draft</strong>
+              <span class="kpi-delta up">Preflight Ready · 5/5</span>
+            </div>
+            <label class="field-label" for="lp-live-input">Edit below to see live platform adaptation</label>
+            <textarea id="lp-live-input" class="textarea" rows="4" style="margin-bottom:12px;">We just unified our publishing studio: write once, check Instagram aspect ratios automatically, drag-reorder carousel slides, and track growth per network.</textarea>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-top:10px;border-top:1px solid #E2E8F0;">
+              <span class="small muted">Instant preview across all 5 channels</span>
+              <a href="workspace.html" class="lp-btn-blue" style="height:34px;padding:0 15px;font-size:12.5px;">Launch Studio →</a>
+            </div>
+          </div>
+
+          <div class="lp-demo-card" id="lp-preview-output"></div>
+        </div>
+      </section>
+
+      <div class="lp-dock-wrap anim-block anim-d3" aria-label="Supported networks dock">
+        <div class="lp-dock">
+          <span class="lp-dock-icon li" title="LinkedIn" aria-label="LinkedIn">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 1 1 0-4.125 2.062 2.062 0 0 1 0 4.125zM7.119 20.452H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/></svg>
+          </span>
+          <span class="lp-dock-icon x" title="X" aria-label="X">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
+          </span>
+          <span class="lp-dock-icon ig" title="Instagram" aria-label="Instagram">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zM12 0C8.741 0 8.333.014 7.053.072 2.695.272.273 2.69.073 7.052.014 8.333 0 8.741 0 12c0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98C8.333 23.986 8.741 24 12 24c3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98C15.668.014 15.259 0 12 0zm0 5.838a6.162 6.162 0 1 0 0 12.324 6.162 6.162 0 0 0 0-12.324zM12 16a4 4 0 1 1 0-8 4 4 0 0 1 0 8zm6.406-11.845a1.44 1.44 0 1 0 0 2.881 1.44 1.44 0 0 0 0-2.881z"/></svg>
+          </span>
+          <span class="lp-dock-icon th" title="Threads" aria-label="Threads">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12.186 24h-.007c-3.581-.024-6.334-1.205-8.184-3.509C2.35 18.44 1.5 15.586 1.472 12.01v-.017c.03-3.579.879-6.43 2.525-8.482C5.845 1.205 8.6.024 12.18 0h.014c2.746.02 5.043.725 6.826 2.098 1.677 1.29 2.858 3.13 3.509 5.467l-2.04.569c-1.104-3.96-3.898-5.984-8.304-6.015-2.91.022-5.11.936-6.54 2.717C4.307 6.504 3.616 8.914 3.589 12c.027 3.086.718 5.496 2.057 7.164 1.43 1.783 3.631 2.698 6.54 2.717 2.623-.02 4.358-.631 5.8-2.045 1.647-1.613 1.618-3.593 1.09-4.798-.31-.71-.873-1.3-1.634-1.75-.192 1.352-.622 2.446-1.284 3.272-.886 1.102-2.14 1.704-3.73 1.79-1.202.065-2.361-.218-3.259-.801-1.063-.689-1.685-1.74-1.752-2.964-.065-1.19.408-2.285 1.33-3.082.88-.76 2.119-1.207 3.583-1.291a13.853 13.853 0 0 1 3.02.142c-.126-.742-.375-1.332-.75-1.757-.513-.586-1.308-.883-2.359-.89h-.029c-.844 0-1.992.232-2.721 1.32L7.734 7.847c.98-1.454 2.568-2.256 4.478-2.256h.044c3.194.02 5.097 1.975 5.287 5.388.108.046.216.094.321.142 1.49.7 2.58 1.761 3.154 3.07.797 1.82.871 4.79-1.548 7.158-1.85 1.81-4.094 2.628-7.277 2.65zm1.003-11.69c-.242 0-.487.007-.739.021-1.836.103-2.98.946-2.916 2.143.067 1.256 1.452 1.839 2.784 1.767 1.224-.065 2.818-.543 3.086-3.71a10.5 10.5 0 0 0-2.215-.221z"/></svg>
+          </span>
+          <span class="lp-dock-icon fb" title="Facebook" aria-label="Facebook">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg>
+          </span>
+        </div>
+      </div>
+
+      <div class="lp-trust-strip">
+        <span>Works everywhere you publish:</span>
+        <strong>LinkedIn</strong>
+        <strong>X (Twitter)</strong>
+        <strong>Instagram</strong>
+        <strong>Threads</strong>
+        <strong>Facebook</strong>
+      </div>
+    </div>
+  </div>
+
+  <section id="shift" class="lp-blue-band">
+    <div class="lp-container">
+      <div class="lp-band-eyebrow">The shift</div>
+      <p class="lp-band-statement">
+        You create faster than five tabs can keep up. LiftX closes the gap. <span>Draft once, verify every crop and thread, and watch growth happen across every network.</span>
+      </p>
+      <div class="lp-stat-grid">
+        <div class="lp-stat-tile">
+          <div class="lp-stat-num">5x</div>
+          <div class="lp-stat-lbl">Faster cross-posting across LinkedIn, X, Instagram, Threads &amp; Facebook.</div>
+        </div>
+        <div class="lp-stat-tile">
+          <div class="lp-stat-num">100%</div>
+          <div class="lp-stat-lbl">Instagram 4:5 to 1.91:1 crop verification before a single photo goes live.</div>
+        </div>
+        <div class="lp-stat-tile">
+          <div class="lp-stat-num">1 view</div>
+          <div class="lp-stat-lbl">List, Month &amp; Week publishing calendar synced with your live queue.</div>
+        </div>
+        <div class="lp-stat-tile">
+          <div class="lp-stat-num">Live</div>
+          <div class="lp-stat-lbl">Per-platform growth cards tracking your starting baseline and active momentum.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="features" class="lp-section">
+    <div class="lp-container">
+      <div class="lp-section-head">
+        <h2 class="lp-h2">Calm design. Serious creator power.</h2>
+        <p class="lp-lead" style="font-size:15.5px;margin-bottom:0;">
+          Every tool you need to publish consistently across desktop and mobile without messy dashboards.
+        </p>
+      </div>
+
+      <div class="lp-bento">
+        <article class="lp-bento-card">
+          <span class="lp-bento-tag">Native Previews &amp; Crop Check</span>
+          <h3 class="lp-bento-title">Realistic previews for all 5 platforms</h3>
+          <p class="lp-bento-desc">
+            Inspect LinkedIn, X, Instagram, Threads, and Facebook card frames live. Toggle 1:1, 4:5, and 1.91:1 Instagram crop stages with instant aspect-ratio alerts.
+          </p>
+        </article>
+
+        <article class="lp-bento-card">
+          <span class="lp-bento-tag">Threads &amp; Carousels</span>
+          <h3 class="lp-bento-title">Multi-post threads &amp; drag-to-reorder photos</h3>
+          <p class="lp-bento-desc">
+            Switch into Thread Mode for connected X &amp; Threads chains with per-post character limits, and drag carousel slides (or tap mobile arrows) to pick your Cover photo.
+          </p>
+        </article>
+
+        <article class="lp-bento-card">
+          <span class="lp-bento-tag">Visual Calendar</span>
+          <h3 class="lp-bento-title">Month &amp; Week grids alongside your list</h3>
+          <p class="lp-bento-desc">
+            Click any date to review its agenda or jump straight into Write with that slot pre-filled, backed by optimal-interval auto-scheduling.
+          </p>
+        </article>
+
+        <article class="lp-bento-card">
+          <span class="lp-bento-tag">Per-Platform Growth OS</span>
+          <h3 class="lp-bento-title">Track starting baseline &amp; active growth</h3>
+          <p class="lp-bento-desc">
+            Dedicated growth boxes for every platform paired with 7D / 30D / 90D output graphs and a Next Growth Actions panel so you always know what to publish next.
+          </p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <footer class="lp-footer-wrap">
+    <div class="lp-container">
+      <div class="lp-footer-cols">
+        <div>
+          <img src="liftx-logo.png" alt="LiftX" style="height:26px;margin-bottom:10px;" draggable="false">
+          <p style="margin:0;max-width:260px;line-height:1.5;">Publish once, everywhere. One editorial workspace for LinkedIn, X, Instagram, Threads, and Facebook.</p>
+        </div>
+        <div>
+          <h4>Product</h4>
+          <ul>
+            <li><a href="#studio-demo">Live Studio</a></li>
+            <li><a href="workspace.html">Workspace</a></li>
+            <li><a href="#features">Features</a></li>
+          </ul>
+        </div>
+        <div>
+          <h4>Policies</h4>
+          <ul>
+            <li><a href="privacy.html">Privacy Policy</a></li>
+            <li><a href="terms.html">Terms of Service</a></li>
+            <li><a href="data-deletion.html">Data Deletion</a></li>
+          </ul>
+        </div>
+        <div>
+          <h4>Account</h4>
+          <ul>
+            <li><a href="signin.html">Sign In</a></li>
+            <li><a href="setup.html">Connect Accounts</a></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+    <div class="lp-big-wordmark" aria-hidden="true">LiftX</div>
+  </footer>
+
+  <script>
+    (function () {
+      var activeTab = 'li';
+      var igRatio = '4-5';
+      var input = document.getElementById('lp-live-input');
+      var output = document.getElementById('lp-preview-output');
+
+      function esc(s) {
+        return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+
+      function renderPreview() {
+        var text = (input && input.value.trim()) || 'Write once, publish everywhere with LiftX.';
+        if (activeTab === 'li') {
+          output.innerHTML =
+            '<div class="native-preview-frame">' +
+              '<div class="native-preview-chrome"><span><span class="plat-dot li" style="margin-right:6px;"></span>LinkedIn Native Card</span><span class="small muted">' + text.length + ' / 3000</span></div>' +
+              '<div class="native-preview-body">' +
+                '<div class="preview-author"><span class="avatar-chip" style="width:32px;height:32px;font-size:12px;">LX</span><div><div style="font-weight:600;font-size:13px;">LiftX Creator</div><div class="small muted">Founder · Just now · 🌐</div></div></div>' +
+                '<div style="font-size:13.5px;line-height:1.5;white-space:pre-wrap;">' + esc(text) + '</div>' +
+              '</div>' +
+              '<div class="native-action-bar"><span>👍 Like</span><span>💬 Comment</span><span>↻ Repost</span><span>✈ Send</span></div>' +
+            '</div>';
+        } else if (activeTab === 'x') {
+          var half = Math.ceil(text.length / 2);
+          var p1 = text.slice(0, half).trim();
+          var p2 = text.slice(half).trim() || 'Scheduled cleanly across X & Threads with per-post character limits.';
+          output.innerHTML =
+            '<div class="native-preview-frame">' +
+              '<div class="native-preview-chrome"><span><span class="plat-dot x" style="margin-right:6px;"></span>X Connected Thread (2 posts)</span><span class="kpi-delta up">Within 280</span></div>' +
+              '<div class="native-preview-body">' +
+                '<div class="thread-preview-item"><div class="thread-preview-rail"><span class="avatar-chip" style="width:30px;height:30px;font-size:11px;">LX</span><div class="thread-preview-line"></div></div><div style="flex:1;padding-bottom:12px;"><div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:3px;"><strong>LiftX Creator</strong><span class="thread-badge">1/2</span></div><div style="font-size:13px;line-height:1.45;">' + esc(p1) + '</div></div></div>' +
+                '<div class="thread-preview-item"><div class="thread-preview-rail"><span class="avatar-chip" style="width:30px;height:30px;font-size:11px;">LX</span></div><div style="flex:1;"><div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:3px;"><strong>LiftX Creator</strong><span class="thread-badge">2/2</span></div><div style="font-size:13px;line-height:1.45;">' + esc(p2) + '</div></div></div>' +
+              '</div>' +
+            '</div>';
+        } else if (activeTab === 'ig') {
+          output.innerHTML =
+            '<div class="native-preview-frame">' +
+              '<div class="native-preview-chrome">' +
+                '<span><span class="plat-dot ig" style="margin-right:6px;"></span>Instagram Crop Check</span>' +
+                '<div class="segmented-control" style="padding:2px;">' +
+                  '<button type="button" class="seg-btn ' + (igRatio === '1-1' ? 'active' : '') + '" data-lp-ratio="1-1" style="height:22px;padding:0 7px;font-size:11px;">1:1</button>' +
+                  '<button type="button" class="seg-btn ' + (igRatio === '4-5' ? 'active' : '') + '" data-lp-ratio="4-5" style="height:22px;padding:0 7px;font-size:11px;">4:5</button>' +
+                  '<button type="button" class="seg-btn ' + (igRatio === '191-1' ? 'active' : '') + '" data-lp-ratio="191-1" style="height:22px;padding:0 7px;font-size:11px;">1.91:1</button>' +
+                '</div>' +
+              '</div>' +
+              '<div style="background:linear-gradient(135deg,#1E3A8A,#2F7CF6);color:#FFFFFF;padding:28px 18px;text-align:center;">' +
+                '<div style="font-size:11px;text-transform:uppercase;letter-spacing:0.08em;color:#BAE6FD;font-weight:700;margin-bottom:6px;">Active Frame · ' + igRatio.replace('-', ':').replace('191', '1.91') + '</div>' +
+                '<div style="font-size:14px;font-weight:600;">Carousel Slide #1 · Safe Feed Ratio</div>' +
+              '</div>' +
+              '<div class="ig-crop-alert ok"><span>✓ Aspect ratio verified within Instagram 4:5–1.91:1 feed bounds.</span></div>' +
+            '</div>';
+          output.querySelectorAll('[data-lp-ratio]').forEach(function (b) {
+            b.onclick = function () { igRatio = b.dataset.lpRatio; renderPreview(); };
+          });
+        } else {
+          output.innerHTML =
+            '<div class="native-preview-frame">' +
+              '<div class="native-preview-chrome"><span>Visual Publishing Calendar</span><span class="kpi-delta blue">Month &amp; Week</span></div>' +
+              '<div class="native-preview-body">' +
+                '<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:10px;">' +
+                  '<div style="border:1px solid #E2E8F0;border-radius:8px;padding:8px;font-size:11px;"><div class="muted">MON</div><div style="font-weight:700;margin:2px 0 6px;">14</div><div class="cal-event-pill published">LI Launch</div></div>' +
+                  '<div style="border:1px solid #E2E8F0;border-radius:8px;padding:8px;font-size:11px;"><div class="muted">TUE</div><div style="font-weight:700;margin:2px 0 6px;">15</div><div class="cal-event-pill scheduled">X Thread</div></div>' +
+                  '<div style="border:1px solid #2F7CF6;background:#EFF6FF;border-radius:8px;padding:8px;font-size:11px;"><div style="font-weight:700;color:#1D4ED8;">WED</div><div style="font-weight:700;margin:2px 0 6px;">16</div><div class="cal-event-pill published">IG 4:5</div></div>' +
+                  '<div style="border:1px solid #E2E8F0;border-radius:8px;padding:8px;font-size:11px;"><div class="muted">THU</div><div style="font-weight:700;margin:2px 0 6px;">17</div><div class="cal-event-pill scheduled">Threads</div></div>' +
+                  '<div style="border:1px solid #E2E8F0;border-radius:8px;padding:8px;font-size:11px;"><div class="muted">FRI</div><div style="font-weight:700;margin:2px 0 6px;">18</div><div class="cal-event-pill scheduled">FB Update</div></div>' +
+                '</div>' +
+                '<div class="small muted">Click any day in Workspace Schedule to inspect posts or schedule directly on that date.</div>' +
+              '</div>' +
+            '</div>';
+        }
+      }
+
+      document.querySelectorAll('[data-lp-tab]').forEach(function (btn) {
+        btn.onclick = function () {
+          activeTab = btn.dataset.lpTab;
+          document.querySelectorAll('[data-lp-tab]').forEach(function (b) { b.classList.toggle('active', b === btn); });
+          renderPreview();
+        };
+      });
+      if (input) input.oninput = renderPreview;
+      renderPreview();
+    })();
+  </script>
 </body>
 </html>
