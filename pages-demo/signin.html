@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>LiftX — Sign In</title>
   <link rel="icon" type="image/png" href="liftx-favicon.png">
   <script>
@@ -21,7 +21,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=20261216d">
+  <link rel="stylesheet" href="styles.css?v=20261216g">
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <style>
     .auth-card {
@@ -237,6 +237,11 @@
       color: var(--text-muted);
       margin-top: 5px;
     }
+    @media (max-width: 480px) {
+      .auth-card { padding: 26px 20px 24px; border-radius: 14px; }
+      .auth-btn-full, .auth-btn-secondary { min-height: 44px; }
+      .auth-input, .auth-username-wrap input { font-size: 16px; }
+    }
   </style>
 </head>
 <body>
@@ -322,7 +327,7 @@
     </div>
   </main>
 
-  <script src="app.js?v=20261216d"></script>
+  <script src="app.js?v=20261216k"></script>
   <script>
     (function () {
       var STORAGE_KEY = 'social_media_agent_v2';
