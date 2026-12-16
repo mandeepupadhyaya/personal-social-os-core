@@ -92,6 +92,9 @@ func providerErrorDetails(body []byte) (string, string) {
 		errorName = ""
 	}
 	description := providerErrorText(payload["error_description"])
+	if description == "" {
+		description = providerErrorText(payload["message"])
+	}
 	return errorName, description
 }
 
