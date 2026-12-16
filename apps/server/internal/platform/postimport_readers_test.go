@@ -142,3 +142,57 @@ func TestApprovedLinkedInMemberImportsRequestTheirReadPermission(t *testing.T) {
 		require.Equal(t, enabled, support.Supported)
 	}
 }
+
+func TestMetaNativePostReadersClampThreadsSinceAndNormalizeErrors(t *testing.T) {
+	original := httpClient
+	t.Cleanup(func() { httpClient = original })
+
+	t.Run("threads_clamps_since_before_launch", func(t *testing.T) {
+		var capturedSince string
+		httpClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			capturedSince = r.URL.Query().Get("since")
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": {"application/json"}},
+				Body:       io.NopCloser(strings.NewReader(`{"data":[]}`)),
+				Request:    r,
+			}, nil
+		})}
+		adapter := NewThreadsAdapter("", "", "")
+		_, err := adapter.ListNativePosts(context.Background(), "token", NativePostRequest{
+			AccountID:      "42",
+			PublishedAfter: time.Date(2016, 12, 17, 0, 0, 0, 0, time.UTC),
+		})
+		require.NoError(t, err)
+		require.Equal(t, "1688540400", capturedSince)
+	})
+
+	for _, tc := range []struct {
+		name     string
+		body     string
+		wantCode string
+	}{
+		{name: "code_190", body: `{"error":{"code":190}}`, wantCode: "meta:token_expired:190"},
+		{name: "code_200", body: `{"error":{"code":200}}`, wantCode: "meta:permission:200"},
+	} {
+		t.Run("normalizes_400_"+tc.name, func(t *testing.T) {
+			httpClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				return &http.Response{
+					StatusCode: http.StatusBadRequest,
+					Header:     http.Header{"Content-Type": {"application/json"}},
+					Body:       io.NopCloser(strings.NewReader(tc.body)),
+					Request:    r,
+				}, nil
+			})}
+			for _, provider := range []string{providerThreads, providerInstagram, providerFacebook} {
+				reader, ok := NewNativePostReader(provider, "")
+				require.True(t, ok)
+				_, err := reader.ListNativePosts(context.Background(), "token", NativePostRequest{AccountID: "42"})
+				var nativeErr *NativePostError
+				require.ErrorAs(t, err, &nativeErr)
+				require.Equal(t, NativePostPermissionRequired, nativeErr.Status)
+				require.Equal(t, tc.wantCode, nativeErr.Code)
+			}
+		})
+	}
+}

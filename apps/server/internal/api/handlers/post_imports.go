@@ -58,6 +58,7 @@ type PostImportOverviewResponse struct {
 	Status            string                 `json:"status"`
 	LastSuccessAt     *time.Time             `json:"last_success_at,omitempty"`
 	NextEligibleAt    *time.Time             `json:"next_eligible_at,omitempty"`
+	FailureCode       string                 `json:"failure_code,omitempty"`
 	FailureMessage    string                 `json:"failure_message,omitempty"`
 	Posts             []ImportedPostResponse `json:"posts"`
 	NextCursor        string                 `json:"next_cursor,omitempty"`
@@ -142,6 +143,7 @@ func (h *PostImportHandler) read(ctx context.Context, workspaceID, accountID, cu
 	if overview.State != nil {
 		response.Enabled = overview.State.Enabled
 		response.Status = overview.State.Status
+		response.FailureCode = overview.State.FailureCode
 		response.FailureMessage = overview.State.FailureMessage
 		if !overview.State.LastSuccessAt.IsZero() {
 			last := overview.State.LastSuccessAt

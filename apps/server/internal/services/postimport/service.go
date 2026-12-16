@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"strings"
 	"sync"
 	"time"
@@ -823,6 +824,7 @@ func importUpdateResult(result sql.Result, err error) error {
 }
 
 func (s *Service) recordReadFailure(ctx context.Context, state *models.PostImportState, err error, now time.Time) error {
+	log.Printf("post import sync for %s account %s failed: %v", state.Platform, state.SocialAccountID, err)
 	var nativeErr *platform.NativePostError
 	if errors.As(err, &nativeErr) {
 		switch nativeErr.Status {

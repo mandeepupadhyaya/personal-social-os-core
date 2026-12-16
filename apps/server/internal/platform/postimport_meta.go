@@ -74,6 +74,9 @@ func (f *FacebookAdapter) ListNativePosts(ctx context.Context, token string, inp
 	// so a provider-side feed change cannot import somebody else's content.
 	return listNativeGraphPosts(ctx, token, input, f.graphURL(url.PathEscape(input.AccountID)+"/posts"), "id,message,created_time,permalink_url,from,attachments{target,subattachments{target}}", providerFacebook)
 }
+
+const threadsMinSinceUnix int64 = 1688540400 // July 5, 2023 (Threads launch; Threads API rejects older `since` values)
+
 func listNativeGraphPosts(ctx context.Context, token string, input NativePostRequest, endpoint, fields, provider string) (NativePostPage, error) {
 	if strings.TrimSpace(input.AccountID) == "" {
 		return NativePostPage{}, NewNativePostError(NativePostFailed, "missing_account", 0)
@@ -83,11 +86,15 @@ func listNativeGraphPosts(ctx context.Context, token string, input NativePostReq
 		query.Set("after", input.Cursor)
 	}
 	if !input.PublishedAfter.IsZero() {
-		query.Set("since", strconv.FormatInt(input.PublishedAfter.Unix(), 10))
+		sinceUnix := input.PublishedAfter.Unix()
+		if provider == providerThreads && sinceUnix < threadsMinSinceUnix {
+			sinceUnix = threadsMinSinceUnix
+		}
+		query.Set("since", strconv.FormatInt(sinceUnix, 10))
 	}
 	result, err := DoBearerJSON[nativeGraphResponse](ctx, http.MethodGet, endpoint+"?"+query.Encode(), token, nil, "native posts")
 	if err != nil {
-		return NativePostPage{}, classifyNativePostError(err)
+		return NativePostPage{}, classifyNativePostError(normalizeMetaPublishError(err))
 	}
 	if result == nil || result.Data == nil {
 		return NativePostPage{}, NewNativePostError(NativePostFailed, "empty_provider_response", 0)

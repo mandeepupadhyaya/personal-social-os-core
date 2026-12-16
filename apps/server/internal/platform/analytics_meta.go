@@ -54,7 +54,7 @@ func (f *FacebookAdapter) FetchAccountAnalytics(ctx context.Context, accessToken
 	}
 	body, err := DoRequest(ctx, http.MethodGet, f.graphURL(input.AccountID)+"?"+query.Encode(), nil, nil)
 	if err != nil {
-		return nil, fmt.Errorf("facebook account analytics: %w", err)
+		return nil, fmt.Errorf("facebook account analytics: %w", normalizeMetaPublishError(err))
 	}
 	var response struct {
 		FollowersCount *int64 `json:"followers_count"`
@@ -127,7 +127,7 @@ func (f *FacebookAdapter) fetchFacebookFeedEngagement(ctx context.Context, acces
 	}
 	body, err := DoRequest(ctx, http.MethodGet, f.graphURL(externalID)+"?"+query.Encode(), nil, nil)
 	if err != nil {
-		return fmt.Errorf("facebook content analytics: %w", err)
+		return fmt.Errorf("facebook content analytics: %w", normalizeMetaPublishError(err))
 	}
 	var response struct {
 		Reactions struct {
@@ -168,7 +168,7 @@ func (i *InstagramAdapter) FetchAccountAnalytics(ctx context.Context, accessToke
 	}
 	body, err := DoRequest(ctx, http.MethodGet, i.graphURL(input.AccountID)+"?"+query.Encode(), nil, nil)
 	if err != nil {
-		return nil, fmt.Errorf("instagram account analytics: %w", err)
+		return nil, fmt.Errorf("instagram account analytics: %w", normalizeMetaPublishError(err))
 	}
 	var response struct {
 		FollowersCount *int64 `json:"followers_count"`
@@ -192,7 +192,7 @@ func (i *InstagramAdapter) FetchContentAnalytics(ctx context.Context, accessToke
 		}
 		body, err := DoRequest(ctx, http.MethodGet, i.graphURL(externalID)+"?"+baseQuery.Encode(), nil, nil)
 		if err != nil {
-			return nil, fmt.Errorf("instagram content analytics: %w", err)
+			return nil, fmt.Errorf("instagram content analytics: %w", normalizeMetaPublishError(err))
 		}
 		var base struct {
 			LikeCount     *int64 `json:"like_count"`

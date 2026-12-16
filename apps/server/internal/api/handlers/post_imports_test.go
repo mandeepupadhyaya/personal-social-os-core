@@ -59,10 +59,11 @@ func testPostImportsLifecycle(t *testing.T, db *bun.DB) {
 	}
 	path := "/api/v1/accounts/account-1/post-imports?workspace_id=workspace-1"
 	var overview struct {
-		Supported  bool   `json:"supported"`
-		Enabled    bool   `json:"enabled"`
-		NextCursor string `json:"next_cursor"`
-		Posts      []struct {
+		Supported   bool   `json:"supported"`
+		Enabled     bool   `json:"enabled"`
+		FailureCode string `json:"failure_code"`
+		NextCursor  string `json:"next_cursor"`
+		Posts       []struct {
 			ID string `json:"id"`
 		} `json:"posts"`
 	}
@@ -132,4 +133,15 @@ func testPostImportsLifecycle(t *testing.T, db *bun.DB) {
 
 	res = request(http.MethodGet, "/api/v1/accounts/account-1/post-imports?workspace_id=workspace-2", nil)
 	require.Equal(t, http.StatusNotFound, res.Code, res.Body.String())
+
+	_, err = db.NewUpdate().Model((*models.PostImportState)(nil)).
+		Set("status = ?", "permission_required").
+		Set("failure_code = ?", "meta:token_expired:190").
+		Where("social_account_id = ?", "account-1").
+		Exec(ctx)
+	require.NoError(t, err)
+	res = request(http.MethodGet, path, nil)
+	require.Equal(t, http.StatusOK, res.Code, res.Body.String())
+	require.NoError(t, json.Unmarshal(res.Body.Bytes(), &overview))
+	require.Equal(t, "meta:token_expired:190", overview.FailureCode)
 }

@@ -177,3 +177,53 @@ func TestMetaInsightFallbackKeepsSupportedMetricsAndRejectsEntirelyInvalidReques
 		})
 	}
 }
+
+func TestMetaAnalyticsNormalizeHTTP400TokenExpiredError(t *testing.T) {
+	originalClient := httpClient
+	t.Cleanup(func() { httpClient = originalClient })
+	httpClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		return jsonResponseWithStatus(req, http.StatusBadRequest, `{"error":{"code":190}}`), nil
+	})}
+
+	for _, tc := range []struct {
+		name string
+		call func() error
+	}{
+		{
+			name: "facebook_account",
+			call: func() error {
+				_, err := NewFacebookAdapter("", "", "").FetchAccountAnalytics(t.Context(), "token", AccountAnalyticsRequest{AccountID: "page"})
+				return err
+			},
+		},
+		{
+			name: "instagram_account",
+			call: func() error {
+				_, err := NewInstagramAdapter("", "", "").FetchAccountAnalytics(t.Context(), "token", AccountAnalyticsRequest{AccountID: "person"})
+				return err
+			},
+		},
+		{
+			name: "facebook_feed_engagement",
+			call: func() error {
+				_, err := NewFacebookAdapter("", "", "").FetchContentAnalytics(t.Context(), "token", ContentAnalyticsRequest{ExternalIDs: []string{"page_post"}})
+				return err
+			},
+		},
+		{
+			name: "instagram_content",
+			call: func() error {
+				_, err := NewInstagramAdapter("", "", "").FetchContentAnalytics(t.Context(), "token", ContentAnalyticsRequest{ExternalIDs: []string{"post"}})
+				return err
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := tc.call()
+			var providerErr *HTTPError
+			require.ErrorAs(t, err, &providerErr)
+			require.Equal(t, http.StatusUnauthorized, providerErr.StatusCode)
+			require.Equal(t, "meta:token_expired:190", providerErr.Code)
+		})
+	}
+}
