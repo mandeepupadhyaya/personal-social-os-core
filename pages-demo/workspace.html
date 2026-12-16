@@ -21,7 +21,7 @@
 </head>
 <body>
   <div id="workspace-app"></div>
-  <script src="app.js?v=20261216i"></script>
+  <script src="app.js?v=20261216j"></script>
   <script>
     (function () {
       const A = window.App;
@@ -1208,7 +1208,6 @@
       render();
       A.syncBackendAccounts().then(function () {
         render();
-        if (A.consumePendingOAuthChain) A.consumePendingOAuthChain(false);
       }).catch(function (err) {
         A.toast('Could not refresh connected accounts: ' + (err && err.message ? err.message : 'request failed'), true);
       });
