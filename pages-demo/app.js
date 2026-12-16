@@ -662,7 +662,39 @@
     return accounts;
   }
 
-  async function openSetupModal(platformId, onDone) {
+  const OAUTH_CHAIN_KEY = 'liftx_oauth_chain';
+
+  function setPendingOAuthChain(nextPlatformId) {
+    try {
+      if (!nextPlatformId) {
+        localStorage.removeItem(OAUTH_CHAIN_KEY);
+        return;
+      }
+      localStorage.setItem(OAUTH_CHAIN_KEY, JSON.stringify({ next: nextPlatformId, ts: Date.now() }));
+    } catch (e) {}
+  }
+
+  function consumePendingOAuthChain(hadError) {
+    try {
+      const raw = localStorage.getItem(OAUTH_CHAIN_KEY);
+      if (!raw) return false;
+      localStorage.removeItem(OAUTH_CHAIN_KEY);
+      if (hadError) return false;
+      const parsed = JSON.parse(raw);
+      if (!parsed || !parsed.next || (Date.now() - (parsed.ts || 0)) > 15 * 60 * 1000) return false;
+      const st = loadState();
+      if (parsed.next === 'ig' && st.accounts && st.accounts.th && st.accounts.th.connected && !(st.accounts.ig && st.accounts.ig.connected)) {
+        toast('Threads connected! Continuing to connect Instagram…');
+        setTimeout(() => { startPlatformOAuth('ig'); }, 900);
+        return true;
+      }
+      return false;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  async function startPlatformOAuth(platformId) {
     const p = PLATFORMS.find(x => x.id === platformId);
     if (!p) return;
     try {
@@ -682,6 +714,49 @@
         toast((err && err.message) ? err.message : ('Failed to start ' + p.name + ' OAuth'), true);
       }
     }
+  }
+
+  async function openSetupModal(platformId, onDone) {
+    const p = PLATFORMS.find(x => x.id === platformId);
+    if (!p) return;
+    if (platformId === 'th') {
+      const st = loadState();
+      const igConnected = !!(st.accounts && st.accounts.ig && st.accounts.ig.connected);
+      openModal({
+        title: 'Connect Threads',
+        bodyHtml: `
+          <div style="display:grid;gap:10px;">
+            <div class="small muted">Choose how you want to connect your Threads account:</div>
+            <div class="card" style="padding:12px;display:grid;gap:8px;">
+              <div style="font-weight:600;">Continue with Instagram (Threads + Instagram)</div>
+              <div class="small muted">${igConnected ? 'Instagram is already connected — this will sign in to Threads via Instagram.' : 'Connects Threads first, then automatically continues to connect your Instagram account too.'}</div>
+              <button type="button" class="btn btn-primary btn-sm" id="sa-th-with-ig">Continue with Instagram →</button>
+            </div>
+            <div class="card" style="padding:12px;display:grid;gap:8px;">
+              <div style="font-weight:600;">Connect Threads Only</div>
+              <div class="small muted">Sign in directly on Threads and manage only your Threads account here.</div>
+              <button type="button" class="btn btn-sm" id="sa-th-only">Connect Threads Only →</button>
+            </div>
+          </div>
+        `
+      });
+      const withIgBtn = document.getElementById('sa-th-with-ig');
+      if (withIgBtn) withIgBtn.onclick = () => {
+        withIgBtn.disabled = true;
+        setPendingOAuthChain(igConnected ? null : 'ig');
+        closeModal();
+        startPlatformOAuth('th');
+      };
+      const onlyBtn = document.getElementById('sa-th-only');
+      if (onlyBtn) onlyBtn.onclick = () => {
+        onlyBtn.disabled = true;
+        setPendingOAuthChain(null);
+        closeModal();
+        startPlatformOAuth('th');
+      };
+      return;
+    }
+    return startPlatformOAuth(platformId);
   }
   
 
@@ -969,6 +1044,8 @@
     logOut,
     renderTopbar,
     ensureBackendSession,
+    startPlatformOAuth,
+    consumePendingOAuthChain,
     syncBackendAccounts, apiFetch, wakeBackend, createPublication, upsertPublicationRenditions, approvePublication, getPublication, publishPublication, uploadMedia
   };
 

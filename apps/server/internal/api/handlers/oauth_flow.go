@@ -5,11 +5,13 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/api/middleware"
@@ -358,8 +360,14 @@ func (h *OAuthHandler) resolveOAuthCallbackSession(ctx context.Context, input *O
 			return nil, resp, err
 		}
 	}
-	statePayload, err := h.oauthStates.Consume(ctx, input.State)
+	rawState := strings.TrimSpace(input.State)
+	statePayload, err := h.oauthStates.Consume(ctx, rawState)
+	if err != nil && input.Platform == "instagram" && strings.TrimSpace(input.Code) != "" && errors.Is(err, oauthstate.ErrInvalidState) {
+		log.Printf("[OAuth Callback] platform=%q state_len=%d falling back to latest unexpired instagram oauth state", input.Platform, len(rawState))
+		statePayload, err = h.oauthStates.ConsumeLatestForPlatform(ctx, input.Platform, middleware.GetUserID(ctx), 5*time.Minute)
+	}
 	if err != nil {
+		log.Printf("[OAuth Callback] platform=%q reason=invalid_state state_len=%d err=%v", input.Platform, len(rawState), err)
 		resp, err := h.redirectWithOAuthFailure(input.Platform, "invalid_state", nil)
 		return nil, resp, err
 	}
