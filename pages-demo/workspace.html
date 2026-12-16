@@ -1396,22 +1396,55 @@
         return Number(c && c.metrics && c.metrics[key]) || 0;
       }
 
-      function getPlatformStatusMeta(accAn, isConn) {
-        if (!isConn) return { badge: 'Setup', cls: 'warn', foot: 'Not linked', note: '', canEnable: false };
-        if (!accAn) return { badge: 'Live', cls: '', foot: 'Connected', note: '', canEnable: false };
+      function getPlatformStatusMeta(accAn, isConn, featAn) {
+        if (!isConn) return { badge: 'Setup', cls: 'warn', foot: 'Not linked', note: '', canEnable: false, needsReconnect: false };
+        if (!accAn) return { badge: 'Live', cls: '', foot: 'Connected', note: '', canEnable: false, needsReconnect: false };
         const st = String(accAn.status || '').toLowerCase();
         const errCode = String(accAn.error_code || '').toLowerCase();
         const missing = []
           .concat(Array.isArray(accAn.missing_account_scopes) ? accAn.missing_account_scopes : [])
-          .concat(Array.isArray(accAn.missing_content_scopes) ? accAn.missing_content_scopes : []);
+          .concat(Array.isArray(accAn.missing_content_scopes) ? accAn.missing_content_scopes : [])
+          .concat(Array.isArray(featAn && featAn.missing_scopes) ? featAn.missing_scopes : []);
+        const uniqMissing = Array.from(new Set(missing.filter(Boolean)));
         const errMsg = String(accAn.error_message || '').trim();
         if (errCode === 'feature_disabled') {
+          if (featAn && featAn.availability === 'missing_scope') {
+            return {
+              badge: 'Reconnect',
+              cls: 'warn',
+              foot: 'Grant insights scope',
+              note: uniqMissing.length ? ('Reconnect to grant analytics permissions: ' + uniqMissing.join(', ')) : 'Reconnect this account to grant analytics permissions.',
+              canEnable: false,
+              needsReconnect: true
+            };
+          }
+          if (featAn && featAn.availability === 'unsupported') {
+            return {
+              badge: 'API Tier',
+              cls: 'warn',
+              foot: 'API access needed',
+              note: featAn.unavailable_reason || 'Platform analytics requires elevated API access.',
+              canEnable: false,
+              needsReconnect: false
+            };
+          }
+          if (featAn && featAn.stored_enabled) {
+            return {
+              badge: 'Syncing',
+              cls: '',
+              foot: 'Collecting metrics…',
+              note: 'Analytics is enabled — collecting your live followers and post engagement in the background. Click ↻ in a moment.',
+              canEnable: false,
+              needsReconnect: false
+            };
+          }
           return {
             badge: 'Enable',
             cls: 'warn',
             foot: 'Turn on analytics',
             note: 'Analytics is off by default on newly linked accounts. Turn it on to collect live followers and post metrics.',
-            canEnable: true
+            canEnable: true,
+            needsReconnect: false
           };
         }
         if (st === 'permission_required') {
@@ -1493,7 +1526,8 @@
         const an = s.analytics || null;
         const accAn = getPlatformAccountAnalytics(an, p.id);
         const pContent = getPlatformContentAnalytics(an, p.id);
-        const statusMeta = getPlatformStatusMeta(accAn, isConn);
+        const featAn = (s.accountFeatures && s.accountFeatures[p.id] && s.accountFeatures[p.id].analytics) || null;
+        const statusMeta = getPlatformStatusMeta(accAn, isConn, featAn);
         const importData = (s.postImports && s.postImports[p.id]) || null;
         const importedPosts = Array.isArray(importData && importData.posts) ? importData.posts : [];
 
@@ -1659,7 +1693,9 @@
               <span style="font-size:12.5px;color:var(--lx-text);">${esc(statusMeta.note)}</span>
               ${statusMeta.canEnable && accBackendId
                 ? `<button type="button" class="btn btn-primary btn-sm" data-enable-analytics="${esc(accBackendId)}" data-enable-plat="${p.id}" style="flex-shrink:0;">Enable Analytics</button>`
-                : `<span class="lx-pill ${statusMeta.cls}" style="flex-shrink:0;">${esc(statusMeta.badge)}</span>`}
+                : (statusMeta.needsReconnect
+                    ? `<button type="button" class="btn btn-primary btn-sm" data-reconnect-plat="${p.id}" style="flex-shrink:0;">Reconnect ${p.name}</button>`
+                    : `<span class="lx-pill ${statusMeta.cls}" style="flex-shrink:0;">${esc(statusMeta.badge)}</span>`)}
             </div>
           ` : ''}
 
@@ -1819,7 +1855,8 @@
           .map(p => {
             const acc = s.accounts[p.id];
             const accAn = getPlatformAccountAnalytics(an, p.id);
-            if (acc && acc.connected && acc.backendAccountId && accAn && String(accAn.error_code || '').toLowerCase() === 'feature_disabled') {
+            const featAn = (s.accountFeatures && s.accountFeatures[p.id] && s.accountFeatures[p.id].analytics) || null;
+            if (acc && acc.connected && acc.backendAccountId && accAn && String(accAn.error_code || '').toLowerCase() === 'feature_disabled' && !(featAn && (featAn.stored_enabled || featAn.availability === 'missing_scope' || featAn.availability === 'unsupported'))) {
               return acc.backendAccountId;
             }
             return null;
@@ -1858,7 +1895,8 @@
           const isConn = !!(s.accounts[p.id]?.connected);
           const accAn = getPlatformAccountAnalytics(an, p.id);
           const pContent = getPlatformContentAnalytics(an, p.id);
-          const statusMeta = getPlatformStatusMeta(accAn, isConn);
+          const featAn = (s.accountFeatures && s.accountFeatures[p.id] && s.accountFeatures[p.id].analytics) || null;
+        const statusMeta = getPlatformStatusMeta(accAn, isConn, featAn);
           const followers = Number(accAn && accAn.metrics && accAn.metrics.followers) || 0;
           const pEng = pContent.reduce((sum, c) => sum + (Number(c.engagement) || 0), 0);
           const pImpCount = (s.postImports && s.postImports[p.id] && Array.isArray(s.postImports[p.id].posts)) ? s.postImports[p.id].posts.length : 0;
@@ -2296,13 +2334,17 @@
               try {
                 await A.enableAccountAnalytics([accId]);
                 await A.refreshBackendAnalytics().catch(() => {});
-                await new Promise(r => setTimeout(r, 1800));
+                await new Promise(r => setTimeout(r, 2500));
                 await A.syncBackendAnalytics(analyticsDaysFromRange(insightsRange));
+                setTimeout(() => { A.syncBackendAnalytics(analyticsDaysFromRange(insightsRange)).then(render).catch(() => {}); }, 5000);
                 A.toast('Analytics enabled — collecting live metrics');
               } catch (err) {
                 A.toast((err && err.message) || 'Could not enable analytics', true);
               } finally { render(); }
             };
+          });
+          document.querySelectorAll('[data-reconnect-plat]').forEach(btn => {
+            btn.onclick = () => A.openSetupModal(btn.dataset.reconnectPlat, render);
           });
           document.querySelectorAll('[data-toggle-import]').forEach(btn => {
             btn.onclick = async () => {

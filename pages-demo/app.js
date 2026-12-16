@@ -899,7 +899,7 @@
     if (!ids.length) return { enabledCount: 0, features: [] };
     const features = await syncAccountFeatures(ids);
     const toEnable = features
-      .filter(f => f && f.feature === 'analytics' && f.supported && !f.stored_exists)
+      .filter(f => f && f.feature === 'analytics' && f.supported && !f.stored_enabled)
       .map(f => f.social_account_id)
       .filter(Boolean);
     if (toEnable.length) {
@@ -931,15 +931,28 @@
   async function setAccountPostImports(accountId, enabled, pidHint, backfillDays) {
     if (!accountId) return null;
     const { workspaceId } = await ensureBackendSession();
-    const payload = { workspace_id: workspaceId, enabled: !!enabled };
+    const basePayload = { workspace_id: workspaceId, enabled: !!enabled };
+    const payload = Object.assign({}, basePayload);
     if (enabled) {
       const days = Number.isFinite(Number(backfillDays)) ? Number(backfillDays) : 3650;
       if (days > 0) payload.backfill_days = days;
     }
-    const res = await apiFetch('/accounts/' + encodeURIComponent(accountId) + '/post-imports', {
-      method: 'PUT',
-      body: JSON.stringify(payload)
-    });
+    let res;
+    try {
+      res = await apiFetch('/accounts/' + encodeURIComponent(accountId) + '/post-imports', {
+        method: 'PUT',
+        body: JSON.stringify(payload)
+      });
+    } catch (err) {
+      if (payload.backfill_days && err && (err.status === 422 || err.status === 400)) {
+        res = await apiFetch('/accounts/' + encodeURIComponent(accountId) + '/post-imports', {
+          method: 'PUT',
+          body: JSON.stringify(basePayload)
+        });
+      } else {
+        throw err;
+      }
+    }
     const data = await res.json();
     const pid = pidHint || normalizeAnalyticsPlatform(data && data.platform);
     if (pid) {
