@@ -17,7 +17,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=20261216m">
+  <link rel="stylesheet" href="styles.css?v=20261216n">
 </head>
 <body>
   <div id="workspace-app"></div>
@@ -29,6 +29,8 @@
       let libraryTab = 'achievements';
       let scheduleView = 'list';
       let queueFilter = 'all';
+      let calPlatformFilter = 'all';
+      let dragEventId = null;
       let insightsRange = '30d';
       let selectedInsightPlatform = null;
       let opsFilter = 'all';
@@ -668,8 +670,37 @@
         return map;
       }
 
+      function filterCalendarItems(items) {
+        if (calPlatformFilter === 'all') return items;
+        return items.filter(it => (it.destinations || []).some(d => d.platformId === calPlatformFilter));
+      }
+
+      function renderCalendarFilterBar() {
+        const pills = [
+          `<button type="button" class="chip-pill ${calPlatformFilter === 'all' ? 'active' : ''}" data-cal-plat="all">All Platforms</button>`,
+          ...A.PLATFORMS.map(p => `<button type="button" class="chip-pill ${calPlatformFilter === p.id ? 'active' : ''}" data-cal-plat="${p.id}" title="Filter ${p.name}">${platformIconSvg(p.id, 13, calPlatformFilter === p.id)}<span>${p.name}</span></button>`)
+        ].join('');
+        return `
+          <div class="calendar-filter-bar">
+            <div class="pill-row">${pills}</div>
+            <span class="calendar-kbd-tip">Drag posts to reschedule · <span class="kbd-hint">←</span> <span class="kbd-hint">→</span> <span class="kbd-hint">T</span></span>
+          </div>
+        `;
+      }
+
+      function formatShortTime(iso) {
+        const d = new Date(iso);
+        if (isNaN(d.getTime())) return '';
+        let h = d.getHours();
+        const m = d.getMinutes();
+        const suf = h >= 12 ? 'p' : 'a';
+        h = h % 12 || 12;
+        return m ? `${h}:${String(m).padStart(2, '0')}${suf}` : `${h}${suf}`;
+      }
+
       function renderCalendarMonth(items) {
-        const byDate = groupQueueByDate(items);
+        const visibleItems = filterCalendarItems(items);
+        const byDate = groupQueueByDate(visibleItems);
         const firstDay = new Date(calYear, calMonth, 1);
         const startOffset = firstDay.getDay();
         const gridStart = new Date(calYear, calMonth, 1 - startOffset);
@@ -684,34 +715,48 @@
           const inMonth = d.getMonth() === calMonth;
           const isToday = key === todayKey;
           const isSel = key === selectedCalDate;
-          const dayItems = byDate[key] || [];
+          const dayItems = (byDate[key] || []).slice().sort((a, b) => new Date(a.scheduledFor) - new Date(b.scheduledFor));
           const pills = dayItems.slice(0, 3).map(it => {
             const b = queueItemBucket(it);
-            return `<div class="cal-event-pill ${b}" title="${esc(it.headline)}">${esc(it.headline)}</div>`;
+            const firstPlat = (it.destinations && it.destinations[0]) ? it.destinations[0].platformId : 'li';
+            return `
+              <div class="cal-event-pill ${b}" draggable="true" data-cal-event="${it.id}" title="${esc(it.headline)} — Click to inspect, drag to reschedule">
+                ${platformIconSvg(firstPlat, 11)}
+                <span class="cal-event-time">${formatShortTime(it.scheduledFor)}</span>
+                <span style="overflow:hidden;text-overflow:ellipsis;">${esc(it.headline)}</span>
+              </div>
+            `;
           }).join('');
-          const more = dayItems.length > 3 ? `<div class="small muted" style="font-size:10px;">+${dayItems.length - 3} more</div>` : '';
+          const more = dayItems.length > 3 ? `<div class="small muted" style="font-size:10px;padding-left:4px;">+${dayItems.length - 3} more</div>` : '';
           cells.push(`
-            <div class="cal-cell ${inMonth ? '' : 'other-month'} ${isToday ? 'today' : ''} ${isSel ? 'selected' : ''}" data-cal-day="${key}">
-              <span class="cal-day-num">${d.getDate()}</span>
+            <div class="cal-cell ${inMonth ? '' : 'other-month'} ${isToday ? 'today' : ''} ${isSel ? 'selected' : ''}" data-cal-day="${key}" data-drop-date="${key}">
+              <div class="cal-cell-head">
+                <span class="cal-day-num">${d.getDate()}</span>
+                <button type="button" class="cal-add-btn" data-quick-sched="${key}:10" title="Quick schedule on ${key}" aria-label="Quick schedule on ${key}">+</button>
+              </div>
               ${pills}${more}
             </div>
           `);
         }
 
-        const selItems = byDate[selectedCalDate] || [];
+        const selItems = (byDate[selectedCalDate] || []).slice().sort((a, b) => new Date(a.scheduledFor) - new Date(b.scheduledFor));
         const selDateObj = new Date(selectedCalDate + 'T12:00:00');
         const selLabel = isNaN(selDateObj.getTime()) ? selectedCalDate : selDateObj.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
 
         return `
           <section class="calendar-shell">
             <div class="calendar-toolbar">
-              <h2 class="calendar-month-title">${esc(monthTitle)}</h2>
-              <div style="display:flex;gap:6px;align-items:center;">
-                <button type="button" class="btn btn-sm" id="cal-prev-month">‹ Prev</button>
+              <div class="calendar-toolbar-left">
                 <button type="button" class="btn btn-sm" id="cal-today">Today</button>
-                <button type="button" class="btn btn-sm" id="cal-next-month">Next ›</button>
+                <div style="display:inline-flex;gap:4px;">
+                  <button type="button" class="btn btn-sm" id="cal-prev-month" aria-label="Previous month">‹</button>
+                  <button type="button" class="btn btn-sm" id="cal-next-month" aria-label="Next month">›</button>
+                </div>
+                <h2 class="calendar-month-title">${esc(monthTitle)}</h2>
               </div>
+              <button type="button" class="btn btn-primary btn-sm" data-quick-sched="${selectedCalDate}:10">+ Quick Schedule</button>
             </div>
+            ${renderCalendarFilterBar()}
             <div class="calendar-weekdays">${weekdays.map(w => `<div class="calendar-weekday">${w}</div>`).join('')}</div>
             <div class="calendar-month-grid">${cells.join('')}</div>
           </section>
@@ -719,9 +764,9 @@
             <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
               <div>
                 <div style="font-weight:600;font-size:14px;">${esc(selLabel)}</div>
-                <div class="small muted">${selItems.length} publication(s) on this day</div>
+                <div class="small muted">${selItems.length} publication(s) on this day · Click any day's + button or drag posts across dates</div>
               </div>
-              <button type="button" class="btn btn-primary btn-sm" data-sched-on-day="${selectedCalDate}">+ Schedule on this day</button>
+              <button type="button" class="btn btn-primary btn-sm" data-quick-sched="${selectedCalDate}:10">+ Quick Schedule</button>
             </div>
             ${selItems.length ? `
               <div style="display:flex;flex-direction:column;gap:8px;">
@@ -729,73 +774,118 @@
                   const timeStr = new Date(it.scheduledFor).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
                   const badges = (it.destinations || []).map(d => {
                     const p = A.PLATFORMS.find(x => x.id === d.platformId);
-                    return `<span class="dest-badge ${d.status}">${p ? p.code : d.platformId} · ${d.status}</span>`;
+                    return `<span class="dest-badge ${d.status}">${platformIconSvg(d.platformId, 12)}<span>${p ? p.name : d.platformId} · ${d.status}</span></span>`;
                   }).join('');
                   return `
-                    <div class="check-row" style="flex-wrap:wrap;">
+                    <div class="check-row" style="flex-wrap:wrap;cursor:pointer;" data-cal-event="${it.id}">
                       <div style="min-width:200px;flex:1;">
                         <div style="font-weight:600;font-size:13px;">${esc(it.headline)}</div>
                         <div class="small muted">${timeStr} · ${esc(it.category || 'Post')}</div>
                         <div class="dest-row" style="margin-top:6px;">${badges}</div>
                       </div>
-                      <button type="button" class="btn btn-sm" data-cal-inspect="${it.id}">Inspect in List</button>
+                      <button type="button" class="btn btn-sm" data-cal-event="${it.id}">Open Card</button>
                     </div>
                   `;
                 }).join('')}
               </div>
-            ` : '<div class="small muted">No posts scheduled on this date. Click "+ Schedule on this day" to compose one.</div>'}
+            ` : '<div class="small muted">No posts scheduled on this date. Click "+ Quick Schedule" to add one.</div>'}
           </section>
         `;
       }
 
       function renderCalendarWeek(items) {
-        const byDate = groupQueueByDate(items);
-        const todayKey = toLocalDateKey(new Date());
+        const visibleItems = filterCalendarItems(items);
+        const byDate = groupQueueByDate(visibleItems);
+        const today = new Date();
+        const todayKey = toLocalDateKey(today);
         const weekEnd = new Date(weekStartDate.getFullYear(), weekStartDate.getMonth(), weekStartDate.getDate() + 6);
         const rangeTitle = `${weekStartDate.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} – ${weekEnd.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`;
+        const startHour = 6;
+        const endHour = 23;
+        const hourH = 52;
+        const hours = [];
+        for (let h = startHour; h <= endHour; h++) hours.push(h);
 
-        const cols = [];
+        const nowMinutesFromStart = (today.getHours() - startHour) * 60 + today.getMinutes();
+        const showNowLine = nowMinutesFromStart >= 0 && nowMinutesFromStart <= (endHour - startHour + 1) * 60;
+        const nowTopPx = Math.round((nowMinutesFromStart / 60) * hourH);
+
+        const dayHeads = [];
+        const dayCols = [];
         for (let i = 0; i < 7; i++) {
           const d = new Date(weekStartDate.getFullYear(), weekStartDate.getMonth(), weekStartDate.getDate() + i);
           const key = toLocalDateKey(d);
           const isToday = key === todayKey;
           const dayItems = byDate[key] || [];
-          cols.push(`
-            <div class="cal-week-col">
-              <div class="cal-week-head" style="${isToday ? 'background:var(--accent-bg);' : ''}">
-                <div>
-                  <div class="small muted" style="text-transform:uppercase;font-size:10px;font-weight:700;">${d.toLocaleDateString(undefined, { weekday: 'short' })}</div>
-                  <div style="font-weight:700;font-size:14px;">${d.getDate()}</div>
+
+          dayHeads.push(`
+            <div class="cal-tg-day-head ${isToday ? 'today' : ''}">
+              <div style="display:flex;align-items:center;gap:6px;">
+                <span class="small muted" style="text-transform:uppercase;font-size:10px;font-weight:700;">${d.toLocaleDateString(undefined, { weekday: 'short' })}</span>
+                <span class="cal-tg-day-num">${d.getDate()}</span>
+              </div>
+              <button type="button" class="btn btn-ghost btn-sm" data-quick-sched="${key}:10" title="Quick schedule on ${key}" style="height:24px;padding:0 7px;">+</button>
+            </div>
+          `);
+
+          const slotsHtml = hours.map(h => `<div class="cal-hour-slot" data-quick-sched="${key}:${h}" data-drop-slot="${key}:${h}" title="Click to schedule at ${h > 12 ? h - 12 : h}:00 ${h >= 12 ? 'PM' : 'AM'}"></div>`).join('');
+          const eventsHtml = dayItems.map(it => {
+            const dt = new Date(it.scheduledFor);
+            const rawHour = isNaN(dt.getTime()) ? 10 : dt.getHours();
+            const rawMin = isNaN(dt.getTime()) ? 0 : dt.getMinutes();
+            const clampedHour = Math.max(startHour, Math.min(endHour, rawHour));
+            const topPx = Math.round(((clampedHour - startHour) + rawMin / 60) * hourH) + 2;
+            const b = queueItemBucket(it);
+            const icons = (it.destinations || []).slice(0, 3).map(x => platformIconSvg(x.platformId, 11)).join('');
+            return `
+              <div class="cal-week-event ${b}" draggable="true" data-cal-event="${it.id}" style="top:${topPx}px;" title="${esc(it.headline)} — Click to inspect, drag to reschedule">
+                <div class="cal-week-event-title">${esc(it.headline)}</div>
+                <div class="cal-week-event-meta">
+                  <span>${formatShortTime(it.scheduledFor)}</span>
+                  ${icons}
                 </div>
-                <button type="button" class="btn btn-ghost btn-sm" data-sched-on-day="${key}" title="Schedule on this day" style="height:24px;padding:0 7px;">+</button>
               </div>
-              <div class="cal-week-body">
-                ${dayItems.length ? dayItems.map(it => {
-                  const b = queueItemBucket(it);
-                  const t = new Date(it.scheduledFor).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-                  return `
-                    <div class="cal-event-pill ${b}" style="flex-direction:column;align-items:flex-start;white-space:normal;padding:7px 8px;cursor:pointer;" data-cal-inspect="${it.id}">
-                      <span style="font-weight:600;line-height:1.3;">${esc(it.headline)}</span>
-                      <span class="small muted" style="font-size:10.5px;">${t} · ${(it.destinations || []).map(x => String(x.platformId || '').toUpperCase()).join(', ')}</span>
-                    </div>
-                  `;
-                }).join('') : '<div class="small muted" style="font-size:11px;padding:4px 2px;">Open slot</div>'}
-              </div>
+            `;
+          }).join('');
+
+          dayCols.push(`
+            <div class="cal-day-col">
+              ${slotsHtml}
+              ${isToday && showNowLine ? `<div class="cal-now-line" style="top:${nowTopPx}px;"></div>` : ''}
+              ${eventsHtml}
             </div>
           `);
         }
 
+        const gutterHtml = hours.map(h => {
+          const lbl = h === 12 ? '12 PM' : (h > 12 ? `${h - 12} PM` : `${h} AM`);
+          return `<div class="cal-time-label">${lbl}</div>`;
+        }).join('');
+
         return `
           <section class="calendar-shell">
             <div class="calendar-toolbar">
-              <h2 class="calendar-month-title">${esc(rangeTitle)}</h2>
-              <div style="display:flex;gap:6px;align-items:center;">
-                <button type="button" class="btn btn-sm" id="cal-prev-week">‹ Prev Week</button>
-                <button type="button" class="btn btn-sm" id="cal-this-week">This Week</button>
-                <button type="button" class="btn btn-sm" id="cal-next-week">Next Week ›</button>
+              <div class="calendar-toolbar-left">
+                <button type="button" class="btn btn-sm" id="cal-this-week">Today</button>
+                <div style="display:inline-flex;gap:4px;">
+                  <button type="button" class="btn btn-sm" id="cal-prev-week" aria-label="Previous week">‹</button>
+                  <button type="button" class="btn btn-sm" id="cal-next-week" aria-label="Next week">›</button>
+                </div>
+                <h2 class="calendar-month-title">${esc(rangeTitle)}</h2>
+              </div>
+              <button type="button" class="btn btn-primary btn-sm" data-quick-sched="${todayKey}:10">+ Quick Schedule</button>
+            </div>
+            ${renderCalendarFilterBar()}
+            <div class="cal-timegrid-wrap">
+              <div class="cal-timegrid-header">
+                <div class="cal-tg-gutter-head">Time</div>
+                ${dayHeads.join('')}
+              </div>
+              <div class="cal-timegrid-body">
+                <div class="cal-time-gutter">${gutterHtml}</div>
+                ${dayCols.join('')}
               </div>
             </div>
-            <div class="calendar-week-grid">${cols.join('')}</div>
           </section>
         `;
       }
@@ -1542,6 +1632,208 @@
         });
       }
 
+      function rescheduleCalendarItem(itemId, dateKey, hourOpt) {
+        const st = A.getState();
+        const item = (st.queue || []).find(q => q.id === itemId);
+        if (!item) return;
+        const oldDt = new Date(item.scheduledFor);
+        const h = (hourOpt !== undefined && hourOpt !== null) ? Number(hourOpt) : (isNaN(oldDt.getTime()) ? 10 : oldDt.getHours());
+        const m = (hourOpt !== undefined && hourOpt !== null) ? 0 : (isNaN(oldDt.getTime()) ? 0 : oldDt.getMinutes());
+        const [y, mo, da] = dateKey.split('-').map(Number);
+        const nextDt = new Date(y, mo - 1, da, h, m, 0, 0);
+        item.scheduledFor = nextDt.toISOString();
+        A.saveState(st);
+        A.addAudit('Rescheduled post', `"${item.headline}" moved to ${nextDt.toLocaleString()}`);
+        A.toast(`Rescheduled to ${nextDt.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} at ${nextDt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`);
+        selectedCalDate = dateKey;
+        render();
+      }
+
+      function openCalendarEventModal(itemId) {
+        const st = A.getState();
+        const item = (st.queue || []).find(q => q.id === itemId);
+        if (!item) return;
+        const dt = new Date(item.scheduledFor);
+        const localVal = isNaN(dt.getTime()) ? '' : new Date(dt.getTime() - dt.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+        const destHtml = (item.destinations || []).map(d => {
+          const p = A.PLATFORMS.find(x => x.id === d.platformId);
+          return `<span class="dest-badge ${d.status}">${platformIconSvg(d.platformId, 13)}<span>${p ? p.name : d.platformId} · ${d.status}</span>${d.externalUrl ? ` <a href="${esc(d.externalUrl)}" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;">Live ↗</a>` : ''}</span>`;
+        }).join('');
+        const firstCaption = (item.destinations && item.destinations[0] && item.destinations[0].caption) ? item.destinations[0].caption : '';
+        A.openModal({
+          title: item.headline || 'Scheduled Post',
+          bodyHtml: `
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span class="status-pill">${esc(item.category || 'Post')}</span>
+              <span class="small muted">${isNaN(dt.getTime()) ? '' : dt.toLocaleString()}</span>
+            </div>
+            <div class="dest-row" style="margin-top:2px;">${destHtml || '<span class="small muted">No destinations</span>'}</div>
+            ${firstCaption ? `<div style="background:var(--surface-subtle);border:1px solid var(--border);border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.5;max-height:140px;overflow:auto;white-space:pre-wrap;">${esc(firstCaption)}</div>` : ''}
+            <div>
+              <label class="field-label" for="cal-ev-dt">Reschedule Date &amp; Time</label>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <input type="datetime-local" class="input" id="cal-ev-dt" value="${esc(localVal)}" style="flex:1;min-width:190px;">
+                <button type="button" class="btn btn-primary btn-sm" id="cal-ev-save-dt">Save Time</button>
+              </div>
+            </div>
+          `,
+          footerHtml: `
+            <button type="button" class="btn btn-danger btn-sm" id="cal-ev-del" style="margin-right:auto;">Delete</button>
+            <button type="button" class="btn btn-sm" id="cal-ev-dup">Duplicate</button>
+            <button type="button" class="btn btn-sm" id="cal-ev-edit">Edit in Write</button>
+            <button type="button" class="btn btn-sm" id="cal-ev-close">Close</button>
+          `
+        });
+        document.getElementById('cal-ev-close').onclick = A.closeModal;
+        document.getElementById('cal-ev-save-dt').onclick = () => {
+          const val = document.getElementById('cal-ev-dt').value;
+          if (!val) return;
+          const next = new Date(val);
+          if (isNaN(next.getTime())) return;
+          const s2 = A.getState();
+          const target = s2.queue.find(q => q.id === itemId);
+          if (target) {
+            target.scheduledFor = next.toISOString();
+            A.saveState(s2);
+            selectedCalDate = toLocalDateKey(next);
+            A.toast('Post rescheduled');
+          }
+          A.closeModal();
+          render();
+        };
+        document.getElementById('cal-ev-dup').onclick = () => {
+          const s2 = A.getState();
+          const orig = s2.queue.find(q => q.id === itemId);
+          if (orig) {
+            const nextDt = new Date(new Date(orig.scheduledFor).getTime() + 86400000);
+            const copy = JSON.parse(JSON.stringify(orig));
+            copy.id = 'q-' + Date.now();
+            copy.sourcePostId = copy.id;
+            copy.backend = false;
+            copy.scheduledFor = nextDt.toISOString();
+            copy.destinations = (copy.destinations || []).map(d => Object.assign({}, d, { status: 'scheduled', externalUrl: '' }));
+            s2.queue.unshift(copy);
+            A.saveState(s2);
+            A.toast('Duplicated to next day');
+          }
+          A.closeModal();
+          render();
+        };
+        document.getElementById('cal-ev-edit').onclick = () => {
+          draft.headline = item.headline || '';
+          draft.body = firstCaption || '';
+          draft.category = item.category || 'Achievement';
+          draft.scheduledFor = localVal;
+          draft.targetPlatforms = (item.destinations || []).map(d => d.platformId);
+          draft.captions = {};
+          A.closeModal();
+          space = 'write';
+          render();
+        };
+        document.getElementById('cal-ev-del').onclick = () => {
+          const s2 = A.getState();
+          s2.queue = s2.queue.filter(q => q.id !== itemId);
+          A.saveState(s2);
+          A.closeModal();
+          A.toast('Removed from schedule');
+          render();
+        };
+      }
+
+      function openQuickScheduleModal(dateKey, hourOpt) {
+        const st = A.getState();
+        const h = Number.isFinite(Number(hourOpt)) ? Number(hourOpt) : 10;
+        const defaultDt = `${dateKey}T${String(h).padStart(2, '0')}:00`;
+        const connIds = A.PLATFORMS.filter(p => st.accounts[p.id]?.connected).map(p => p.id);
+        const selectedSet = new Set(connIds.length ? connIds : ['li', 'x']);
+        A.openModal({
+          title: 'Quick Schedule Post',
+          bodyHtml: `
+            <div>
+              <label class="field-label" for="qs-headline">Headline</label>
+              <input class="input" id="qs-headline" placeholder="What are you publishing?">
+            </div>
+            <div>
+              <label class="field-label" for="qs-body">Post Copy</label>
+              <textarea class="textarea" id="qs-body" rows="3" style="min-height:84px;" placeholder="Write a quick caption or draft notes..."></textarea>
+            </div>
+            <div>
+              <label class="field-label">Platforms</label>
+              <div class="pill-row" id="qs-plats">
+                ${A.PLATFORMS.map(p => `<button type="button" class="chip-pill ${selectedSet.has(p.id) ? 'active' : ''}" data-qs-plat="${p.id}">${platformIconSvg(p.id, 13, selectedSet.has(p.id))}<span>${p.name}</span></button>`).join('')}
+              </div>
+            </div>
+            <div>
+              <label class="field-label" for="qs-dt">Date &amp; Time</label>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <input type="datetime-local" class="input" id="qs-dt" value="${esc(defaultDt)}" style="flex:1;min-width:190px;">
+                <button type="button" class="btn btn-sm" id="qs-ai-slot">AI Optimal Slot</button>
+              </div>
+            </div>
+          `,
+          footerHtml: `
+            <button type="button" class="btn btn-sm" id="qs-open-studio" style="margin-right:auto;">Full Studio →</button>
+            <button type="button" class="btn btn-sm" id="qs-cancel">Cancel</button>
+            <button type="button" class="btn btn-primary btn-sm" id="qs-save">Schedule Post</button>
+          `
+        });
+        document.getElementById('qs-headline').focus();
+        document.querySelectorAll('[data-qs-plat]').forEach(btn => {
+          btn.onclick = () => {
+            const pid = btn.dataset.qsPlat;
+            if (selectedSet.has(pid)) selectedSet.delete(pid);
+            else selectedSet.add(pid);
+            btn.classList.toggle('active', selectedSet.has(pid));
+          };
+        });
+        document.getElementById('qs-ai-slot').onclick = () => {
+          const first = Array.from(selectedSet)[0] || 'li';
+          const iso = A.getNextOptimalSlotISO(first);
+          const d = new Date(iso);
+          document.getElementById('qs-dt').value = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+          A.toast('Applied AI optimal slot');
+        };
+        document.getElementById('qs-open-studio').onclick = () => {
+          draft.headline = document.getElementById('qs-headline').value.trim() || draft.headline;
+          draft.body = document.getElementById('qs-body').value.trim() || draft.body;
+          draft.scheduledFor = document.getElementById('qs-dt').value;
+          draft.targetPlatforms = Array.from(selectedSet);
+          A.closeModal();
+          space = 'write';
+          render();
+        };
+        document.getElementById('qs-cancel').onclick = A.closeModal;
+        document.getElementById('qs-save').onclick = () => {
+          const hl = document.getElementById('qs-headline').value.trim();
+          const bd = document.getElementById('qs-body').value.trim();
+          const dtVal = document.getElementById('qs-dt').value;
+          if (!hl) { A.toast('Enter a headline first', true); return; }
+          if (!selectedSet.size) { A.toast('Pick at least one platform', true); return; }
+          const dt = dtVal ? new Date(dtVal) : new Date();
+          const s2 = A.getState();
+          s2.queue.unshift({
+            id: 'q-' + Date.now(),
+            sourcePostId: 'cal-' + Math.floor(1000 + Math.random() * 9000),
+            headline: hl,
+            category: 'Update',
+            scheduledFor: dt.toISOString(),
+            dryRun: false,
+            photosCount: 0,
+            destinations: Array.from(selectedSet).map(pid => ({
+              platformId: pid,
+              status: 'scheduled',
+              caption: bd || hl,
+              checkedStatus: false
+            }))
+          });
+          A.saveState(s2);
+          selectedCalDate = toLocalDateKey(dt);
+          A.closeModal();
+          A.toast('Added to publishing calendar');
+          render();
+        };
+      }
+
       function openRecordAchievementModal() {
         const s = A.getState();
         const platChecks = A.PLATFORMS.map(p => `
@@ -2092,22 +2384,49 @@
           document.querySelectorAll('[data-sched-view]').forEach(btn => {
             btn.onclick = () => { scheduleView = btn.dataset.schedView; render(); };
           });
+          document.querySelectorAll('[data-cal-plat]').forEach(btn => {
+            btn.onclick = () => { calPlatformFilter = btn.dataset.calPlat; render(); };
+          });
+          document.querySelectorAll('[data-cal-event]').forEach(el => {
+            el.onclick = (e) => { e.stopPropagation(); openCalendarEventModal(el.dataset.calEvent); };
+            el.ondragstart = (e) => {
+              dragEventId = el.dataset.calEvent;
+              if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', dragEventId); }
+            };
+            el.ondragend = () => { dragEventId = null; };
+          });
+          document.querySelectorAll('[data-quick-sched]').forEach(el => {
+            el.onclick = (e) => {
+              e.stopPropagation();
+              const [dateKey, hr] = el.dataset.quickSched.split(':');
+              openQuickScheduleModal(dateKey, hr);
+            };
+          });
           document.querySelectorAll('[data-cal-day]').forEach(cell => {
             cell.onclick = () => { selectedCalDate = cell.dataset.calDay; render(); };
           });
-          document.querySelectorAll('[data-sched-on-day]').forEach(btn => {
-            btn.onclick = () => {
-              draft.scheduledFor = btn.dataset.schedOnDay + 'T10:00';
-              space = 'write';
-              A.toast('Date pre-filled in Publishing Studio');
-              render();
+          document.querySelectorAll('[data-drop-date]').forEach(cell => {
+            cell.ondragover = (e) => { e.preventDefault(); cell.classList.add('drag-over'); };
+            cell.ondragleave = () => cell.classList.remove('drag-over');
+            cell.ondrop = (e) => {
+              e.preventDefault();
+              cell.classList.remove('drag-over');
+              const id = dragEventId || (e.dataTransfer && e.dataTransfer.getData('text/plain'));
+              if (id) { rescheduleCalendarItem(id, cell.dataset.dropDate, null); dragEventId = null; }
             };
           });
-          document.querySelectorAll('[data-cal-inspect]').forEach(btn => {
-            btn.onclick = () => {
-              expandedQueueId = btn.dataset.calInspect;
-              scheduleView = 'list';
-              render();
+          document.querySelectorAll('[data-drop-slot]').forEach(slot => {
+            slot.ondragover = (e) => { e.preventDefault(); slot.classList.add('drag-over'); };
+            slot.ondragleave = () => slot.classList.remove('drag-over');
+            slot.ondrop = (e) => {
+              e.preventDefault();
+              slot.classList.remove('drag-over');
+              const id = dragEventId || (e.dataTransfer && e.dataTransfer.getData('text/plain'));
+              if (id) {
+                const [dateKey, hr] = slot.dataset.dropSlot.split(':');
+                rescheduleCalendarItem(id, dateKey, Number(hr));
+                dragEventId = null;
+              }
             };
           });
           const prevM = document.getElementById('cal-prev-month');
@@ -2536,6 +2855,24 @@
         if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
           e.preventDefault();
           openCommandPalette();
+          return;
+        }
+        const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+        if (tag === 'input' || tag === 'textarea' || tag === 'select' || document.querySelector('.modal-backdrop.open')) return;
+        if (space === 'schedule' && (scheduleView === 'month' || scheduleView === 'week')) {
+          if (e.key === 'ArrowLeft') {
+            if (scheduleView === 'month') { calMonth--; if (calMonth < 0) { calMonth = 11; calYear--; } }
+            else { weekStartDate = new Date(weekStartDate.getFullYear(), weekStartDate.getMonth(), weekStartDate.getDate() - 7); }
+            render();
+          } else if (e.key === 'ArrowRight') {
+            if (scheduleView === 'month') { calMonth++; if (calMonth > 11) { calMonth = 0; calYear++; } }
+            else { weekStartDate = new Date(weekStartDate.getFullYear(), weekStartDate.getMonth(), weekStartDate.getDate() + 7); }
+            render();
+          } else if (e.key.toLowerCase() === 't') {
+            const t = new Date();
+            calYear = t.getFullYear(); calMonth = t.getMonth(); selectedCalDate = toLocalDateKey(t); weekStartDate = startOfWeek(t);
+            render();
+          }
         }
       });
 
