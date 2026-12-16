@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -62,6 +64,99 @@ func TestLinkedInOAuthCallbackExchangesAndSavesWithoutSessionCookie(t *testing.T
 	var accounts []models.SocialAccount
 	require.NoError(t, db.NewSelect().Model(&accounts).Where("workspace_id = ? AND platform = ?", "ws-1", "linkedin").Scan(t.Context()))
 	require.Len(t, accounts, 1, "callback should persist the linked account")
+}
+
+func TestOAuthCallbackConcurrentDuplicatesReuseFirstRedirect(t *testing.T) {
+	adapter := &blockingOAuthCallbackAdapter{
+		exchangeStarted: make(chan struct{}, 1),
+		releaseExchange: make(chan struct{}),
+	}
+	e, state, db := newOAuthCallbackRedirectTestServer(t, "linkedin", adapter)
+	callbackPath := "/api/v1/accounts/linkedin/callback?code=provider-code&state=" + url.QueryEscape(state)
+
+	results := make(chan *httptest.ResponseRecorder, 4)
+	runCallback := func() {
+		recorder := httptest.NewRecorder()
+		e.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, callbackPath, nil))
+		results <- recorder
+	}
+
+	go runCallback()
+	select {
+	case <-adapter.exchangeStarted:
+	case <-time.After(5 * time.Second):
+		t.Fatal("first callback did not reach token exchange")
+	}
+
+	for range 3 {
+		go runCallback()
+	}
+	close(adapter.releaseExchange)
+
+	var redirect string
+	for range 4 {
+		select {
+		case recorder := <-results:
+			require.Equal(t, http.StatusTemporaryRedirect, recorder.Code)
+			if redirect == "" {
+				redirect = recorder.Header().Get("Location")
+			}
+			require.Equal(t, redirect, recorder.Header().Get("Location"))
+		case <-time.After(5 * time.Second):
+			t.Fatal("duplicate callback did not finish")
+		}
+	}
+	require.EqualValues(t, 1, adapter.calls.Load(), "duplicate callbacks must not exchange the code again")
+
+	var accounts []models.SocialAccount
+	require.NoError(t, db.NewSelect().Model(&accounts).Where("workspace_id = ? AND platform = ?", "ws-1", "linkedin").Scan(t.Context()))
+	require.Len(t, accounts, 1, "duplicate callbacks must not persist another account")
+}
+
+type blockingOAuthCallbackAdapter struct {
+	directOAuthTestAdapter
+	calls           atomic.Int32
+	exchangeStarted chan struct{}
+	releaseExchange chan struct{}
+}
+
+func (a *blockingOAuthCallbackAdapter) ExchangeCode(ctx context.Context, _ string, _ map[string]string) (*platform.TokenResult, error) {
+	a.calls.Add(1)
+	select {
+	case a.exchangeStarted <- struct{}{}:
+	default:
+	}
+	select {
+	case <-a.releaseExchange:
+		return &platform.TokenResult{AccessToken: "access-token", TokenType: "Bearer"}, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+func TestOAuthCallbackIncludesProviderDescriptionInRedirect(t *testing.T) {
+	adapter := &directOAuthTestAdapter{
+		exchangeErr: &platform.HTTPError{
+			StatusCode:               http.StatusBadRequest,
+			ProviderError:            "OAuthException",
+			Code:                     "100",
+			ProviderErrorDescription: "Invalid authorization code",
+		},
+	}
+	e, state, _ := newOAuthCallbackRedirectTestServer(t, "linkedin", adapter)
+
+	rec := oauthSelectionRequest(t, e, http.MethodGet,
+		"/api/v1/accounts/linkedin/callback?code=provider-code&state="+url.QueryEscape(state), nil, false)
+	result := rec.Result()
+	t.Cleanup(func() { _ = result.Body.Close() })
+
+	require.Equal(t, http.StatusTemporaryRedirect, result.StatusCode)
+	redirect, err := url.Parse(result.Header.Get("Location"))
+	require.NoError(t, err)
+	require.Equal(t,
+		"HTTP 400; provider_error=OAuthException; provider_error_description=Invalid authorization code; code=100",
+		redirect.Query().Get("oauth_diagnostic"),
+	)
 }
 
 func TestXOAuthCallbackAcceptsStoredPKCEStateWithoutSessionCookie(t *testing.T) {
