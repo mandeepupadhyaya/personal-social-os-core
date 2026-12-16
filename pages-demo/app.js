@@ -970,8 +970,27 @@
       .map(p => ({ pid: p.id, id: state.accounts && state.accounts[p.id] && state.accounts[p.id].connected ? state.accounts[p.id].backendAccountId : null }))
       .filter(x => x.id);
     if (!pairs.length) return {};
-    await Promise.allSettled(pairs.map(x => syncAccountPostImports(x.id, x.pid)));
-    return loadState().postImports || {};
+    const { workspaceId } = await ensureBackendSession();
+    const results = await Promise.allSettled(pairs.map(async x => {
+      const res = await apiFetch(
+        '/accounts/' + encodeURIComponent(x.id) +
+        '/post-imports?workspace_id=' + encodeURIComponent(workspaceId) +
+        '&limit=50'
+      );
+      const data = await res.json();
+      return { pid: x.pid, data };
+    }));
+    const latest = loadState();
+    latest.postImports = Object.assign({}, latest.postImports || {});
+    let changed = false;
+    results.forEach(r => {
+      if (r.status === 'fulfilled' && r.value && r.value.pid) {
+        latest.postImports[r.value.pid] = r.value.data;
+        changed = true;
+      }
+    });
+    if (changed) saveState(latest);
+    return latest.postImports;
   }
 
   async function enableAllSupportedPostImports(backfillDays) {

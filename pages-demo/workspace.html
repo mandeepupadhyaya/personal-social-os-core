@@ -1406,7 +1406,7 @@
           .concat(Array.isArray(accAn.missing_content_scopes) ? accAn.missing_content_scopes : [])
           .concat(Array.isArray(featAn && featAn.missing_scopes) ? featAn.missing_scopes : []);
         const uniqMissing = Array.from(new Set(missing.filter(Boolean)));
-        const errMsg = String(accAn.error_message || '').trim();
+        const errMsg = String(accAn.error_message || '').replace(/OpenPost/gi, 'LIFTX').trim();
         if (errCode === 'feature_disabled') {
           if (featAn && featAn.availability === 'missing_scope') {
             return {
@@ -2295,7 +2295,7 @@
         if (space === 'dashboard') {
           const syncBtn = document.getElementById('insights-sync-btn');
           if (syncBtn) syncBtn.onclick = async () => {
-            syncingQueue = true; render();
+            syncingQueue = true; suppressSubRender = true; render();
             try {
               await A.ensureAnalyticsEnabledForConnected().catch(() => {});
               await A.enableAllSupportedPostImports(3650).catch(() => {});
@@ -2309,7 +2309,7 @@
               ]);
               A.toast('Live analytics refreshed');
             }
-            finally { syncingQueue = false; render(); }
+            finally { suppressSubRender = false; syncingQueue = false; render(); }
           };
           const enableAllBtn = document.getElementById('enable-all-analytics-btn');
           if (enableAllBtn) enableAllBtn.onclick = async () => {
@@ -2839,10 +2839,21 @@
         }
       });
 
-      A.subscribe(render);
+      let subRenderTimer = null;
+      let suppressSubRender = false;
+      function scheduleSubRender() {
+        if (suppressSubRender) return;
+        if (subRenderTimer) clearTimeout(subRenderTimer);
+        subRenderTimer = setTimeout(() => {
+          subRenderTimer = null;
+          render();
+        }, 120);
+      }
+      A.subscribe(scheduleSubRender);
       render();
       if (initState.backend && initState.backend.token) {
         syncingQueue = true;
+        suppressSubRender = true;
         Promise.allSettled([A.syncBackendAccounts(), A.syncBackendProfile(), A.syncBackendPublications()]).then(async () => {
           try {
             const [anRes, impRes] = await Promise.all([
@@ -2862,6 +2873,7 @@
               }, 4000);
             }
           } finally {
+            suppressSubRender = false;
             syncingQueue = false;
             if (!targetsTouched) {
               const latest = A.getState();
