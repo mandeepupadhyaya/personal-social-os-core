@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Terms of Service — LiftX</title>
+  <link rel="icon" type="image/png" href="liftx-favicon.png">
+  <script>
+    (function () {
+      try {
+        var raw = localStorage.getItem('social_media_agent_v2');
+        if (raw) {
+          var s = JSON.parse(raw);
+          if (s && s.theme === 'dark') document.documentElement.dataset.theme = 'dark';
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="styles.css?v=20261216g">
+  <style>
+    .legal-container { max-width: 760px; margin: 0 auto; padding: 36px 20px 64px; }
+    .legal-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 32px 28px; box-shadow: var(--shadow-sm); }
+    .legal-card h1 { font-family: var(--font-serif); font-weight: 400; font-size: clamp(1.75rem, 5vw, 2.3rem); margin: 8px 0 8px; line-height: 1.15; }
+    .legal-card h2 { font-size: 16px; font-weight: 600; margin: 24px 0 8px; }
+    .legal-card p, .legal-card li { color: var(--text-secondary); font-size: 14px; line-height: 1.65; }
+    .legal-card ul { padding-left: 20px; margin: 8px 0 12px; }
+    .legal-nav { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 28px; padding-top: 18px; border-top: 1px solid var(--border); font-size: 13px; }
+    .legal-nav a { color: var(--accent-text); text-decoration: underline; text-underline-offset: 3px; }
+    @media (max-width: 640px) { .legal-container { padding: 20px 14px 48px; } .legal-card { padding: 22px 18px; } }
+  </style>
+</head>
+<body>
+  <main class="legal-container">
+    <article class="legal-card">
+      <a href="index.html" class="brand-logo-wrap brand-home-link auth-logo" aria-label="LiftX Home">
+        <img src="liftx-logo.png" alt="LiftX" class="brand-logo brand-logo-light" draggable="false">
+        <img src="liftx-logo-dark.png" alt="LiftX" class="brand-logo brand-logo-dark" draggable="false">
+      </a>
+      <div class="eyebrow">Last Updated: December 16, 2026</div>
+      <h1>LiftX Terms of Service</h1>
+      <p>By accessing or using LiftX ("the Service"), you agree to these Terms of Service. LiftX is a multi-platform publishing workspace that enables authorized users to draft, review, schedule, and publish content to social accounts they own or manage.</p>
+
+      <h2>1. Account &amp; Authorized Platforms</h2>
+      <p>You may only connect social media accounts (such as Facebook Pages, Instagram Professional accounts, Threads, LinkedIn, or X) that you own or are authorized to manage. You are responsible for maintaining the security of your login credentials and reviewing every post before publishing.</p>
+
+      <h2>2. User Content &amp; Acceptable Use</h2>
+      <ul>
+        <li>You retain full ownership of all text, images, and media you create or upload in LiftX.</li>
+        <li>You grant LiftX a limited license strictly to format, upload, schedule, and publish your content to the destinations you explicitly approve.</li>
+        <li>You agree to comply with the terms and community policies of every connected platform (including Meta, LinkedIn, and X) and not to use LiftX for spam, unauthorized automation, or unlawful content.</li>
+      </ul>
+
+      <h2>3. Service Availability &amp; Third-Party APIs</h2>
+      <p>LiftX relies on official third-party platform APIs. Publishing availability, rate limits, and supported media formats may change based on each platform's policies. The Service is provided "as is" without warranties of uninterrupted availability.</p>
+
+      <h2>4. Termination &amp; Data Deletion</h2>
+      <p>You may disconnect any platform or request full deletion of your LiftX workspace data at any time by following our <a href="data-deletion.html" style="color:var(--accent-text);text-decoration:underline;">Data Deletion Instructions</a>.</p>
+
+      <nav class="legal-nav" aria-label="Legal navigation">
+        <a href="index.html">← Back to LiftX</a>
+        <a href="privacy.html">Privacy Policy</a>
+        <a href="data-deletion.html">Data Deletion Instructions</a>
+      </nav>
+    </article>
+  </main>
+</body>
+</html>
