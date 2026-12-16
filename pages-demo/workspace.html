@@ -633,7 +633,36 @@
         const label = labels[space] || 'Dashboard';
         const unread = s.notifications.some(n => !n.read);
         const connCount = A.PLATFORMS.filter(p => s.accounts[p.id]?.connected).length;
-        const displayName = (s.profile.name || 'Mandeep').split(' ')[0];
+        function resolveProfileNames(st) {
+          const rawName = String(st.profile.name || '').trim();
+          const rawUser = String(st.profile.username || '').trim().replace(/^@+/, '');
+          const isEmailLike = (v) => !v || /@/.test(v) || /^[a-z0-9._+-]+\d{2,}$/i.test(v);
+          const titleCase = (w) => w ? w.charAt(0).toUpperCase() + w.slice(1) : '';
+          const cleanToken = (v) => {
+            const base = String(v || '').split('@')[0].split(/[\s._-]+/)[0];
+            const letters = base.replace(/\d+.*$/, '').replace(/[^a-zA-Z]/g, '');
+            return titleCase(letters || base.replace(/\d+/g, '') || 'Creator');
+          };
+
+          let fullName = '';
+          if (rawName && !isEmailLike(rawName)) {
+            fullName = rawName;
+          } else if (rawUser && !isEmailLike(rawUser)) {
+            fullName = rawUser;
+          } else {
+            const connAcc = A.PLATFORMS.map(p => st.accounts[p.id]).find(a => a && a.connected && a.displayName && !isEmailLike(a.displayName));
+            if (connAcc) {
+              fullName = connAcc.displayName.trim();
+            } else {
+              fullName = cleanToken(rawUser || rawName || st.profile.email || 'Creator');
+            }
+          }
+          const firstName = fullName.split(/\s+/)[0];
+          const initials = (fullName.split(/\s+/).map(w => w[0]).join('').slice(0, 2) || 'LX').toUpperCase();
+          return { firstName, fullName, initials, username: rawUser && !/@/.test(rawUser) ? rawUser : '' };
+        }
+        const profNames = resolveProfileNames(s);
+        const displayName = profNames.firstName;
         return `
           <header class="lx-topbar">
             <div class="lx-topbar-left">
@@ -657,13 +686,13 @@
 
               <div class="lx-profile-wrap">
                 <button type="button" class="lx-profile-chip" id="profile-menu-btn" aria-expanded="${popoverOpen}">
-                  <span class="lx-avatar">${s.profile.avatarUrl ? `<img src="${esc(s.profile.avatarUrl)}" alt="" style="width:100%;height:100%;object-fit:cover;">` : esc(s.profile.initials || 'MU')}</span>
+                  <span class="lx-avatar">${s.profile.avatarUrl ? `<img src="${esc(s.profile.avatarUrl)}" alt="" style="width:100%;height:100%;object-fit:cover;">` : esc(profNames.initials)}</span>
                   <span class="lx-profile-name">${esc(displayName)}</span>
                 </button>
                 <div class="lx-profile-menu ${popoverOpen ? 'open' : ''}" id="profile-popover">
                   <div class="lx-pm-head">
-                    <div style="font-size:13px;font-weight:700;">${esc(s.profile.name || 'Mandeep Upadhyaya')}</div>
-                    <div style="font-size:11px;color:var(--lx-muted);">${s.globalPause ? 'Workspace Paused' : 'Online · LIFTX OS'}</div>
+                    <div style="font-size:13px;font-weight:700;">${esc(profNames.fullName)}</div>
+                    <div style="font-size:11px;color:var(--lx-muted);">${s.globalPause ? 'Workspace Paused' : (profNames.username ? '@' + esc(profNames.username) + ' · LIFTX OS' : 'Online · LIFTX OS')}</div>
                   </div>
                   <button type="button" class="lx-pm-item" id="pop-profile"><span>Profile</span><span class="lx-pm-badge">Edit</span></button>
                   <button type="button" class="lx-pm-item" id="pop-accounts"><span>Connected Accounts</span><span class="lx-pm-badge">${connCount}/${A.PLATFORMS.length}</span></button>
