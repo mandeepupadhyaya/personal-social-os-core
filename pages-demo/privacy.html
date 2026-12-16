@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Privacy Policy — LiftX</title>
+  <link rel="icon" type="image/png" href="liftx-favicon.png">
+  <script>
+    (function () {
+      try {
+        var raw = localStorage.getItem('social_media_agent_v2');
+        if (raw) {
+          var s = JSON.parse(raw);
+          if (s && s.theme === 'dark') document.documentElement.dataset.theme = 'dark';
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="styles.css?v=20261216g">
+  <style>
+    .legal-container { max-width: 760px; margin: 0 auto; padding: 36px 20px 64px; }
+    .legal-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 32px 28px; box-shadow: var(--shadow-sm); }
+    .legal-card h1 { font-family: var(--font-serif); font-weight: 400; font-size: clamp(1.75rem, 5vw, 2.3rem); margin: 8px 0 8px; line-height: 1.15; }
+    .legal-card h2 { font-size: 16px; font-weight: 600; margin: 24px 0 8px; }
+    .legal-card p, .legal-card li { color: var(--text-secondary); font-size: 14px; line-height: 1.65; }
+    .legal-card ul { padding-left: 20px; margin: 8px 0 12px; }
+    .legal-nav { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 28px; padding-top: 18px; border-top: 1px solid var(--border); font-size: 13px; }
+    .legal-nav a { color: var(--accent-text); text-decoration: underline; text-underline-offset: 3px; }
+    @media (max-width: 640px) { .legal-container { padding: 20px 14px 48px; } .legal-card { padding: 22px 18px; } }
+  </style>
+</head>
+<body>
+  <main class="legal-container">
+    <article class="legal-card">
+      <a href="index.html" class="brand-logo-wrap brand-home-link auth-logo" aria-label="LiftX Home">
+        <img src="liftx-logo.png" alt="LiftX" class="brand-logo brand-logo-light" draggable="false">
+        <img src="liftx-logo-dark.png" alt="LiftX" class="brand-logo brand-logo-dark" draggable="false">
+      </a>
+      <div class="eyebrow">Last Updated: December 16, 2026</div>
+      <h1>LiftX Privacy Policy</h1>
+      <p>LiftX ("we", "our", or "the Service") is a multi-platform social publishing workspace that lets you draft, schedule, and publish content to social accounts you explicitly connect (including Facebook Pages, Instagram Professional accounts, Threads, LinkedIn, and X). This Privacy Policy explains what information we collect, how we use it, and how you can revoke access or delete your data.</p>
+
+      <h2>1. Information We Collect</h2>
+      <ul>
+        <li><strong>Account &amp; Profile Information:</strong> Your name, email address, and workspace username when you sign in via Google Sign-In or email verification.</li>
+        <li><strong>Connected Social Account Data:</strong> When you authorize a platform via OAuth (including Meta Facebook Login for Business, Instagram, Threads, LinkedIn, or X), we store your platform account/Page ID, public username/display name, granted permission scopes, and OAuth access/refresh tokens required to publish on your behalf.</li>
+        <li><strong>User Content &amp; Media:</strong> Post headlines, captions, uploaded images, scheduling preferences, and publication status logs created by you inside LiftX.</li>
+      </ul>
+
+      <h2>2. How We Use Information</h2>
+      <ul>
+        <li>To authenticate your workspace session and display your connected social destinations.</li>
+        <li>To adapt captions, upload media, schedule posts, and publish content strictly when you explicitly approve or schedule a post.</li>
+        <li>To display delivery status, audit logs, and error diagnostics for your own workspace.</li>
+      </ul>
+      <p>We do <strong>not</strong> sell, rent, or share your personal data or Meta platform data with third-party advertisers or data brokers.</p>
+
+      <h2>3. Data Storage, Security &amp; Retention</h2>
+      <p>Workspace records and encrypted OAuth credentials are stored on our cloud database infrastructure and retained only while your account or social connection remains active. Temporary uploaded media is retained only as needed to complete publishing and delivery tracking.</p>
+
+      <h2>4. Revoking Access &amp; Deleting Your Data</h2>
+      <p>You can disconnect any social account at any time inside LiftX under <strong>My Accounts → Manage → Disconnect</strong>, or revoke permissions directly through your Facebook, Instagram, Threads, LinkedIn, or X account settings. For full step-by-step account and data deletion instructions, visit our <a href="data-deletion.html" style="color:var(--accent-text);text-decoration:underline;">Data Deletion Instructions</a> page.</p>
+
+      <h2>5. Contact</h2>
+      <p>If you have questions about this Privacy Policy or want to request manual data export or deletion, contact the LiftX developer via the support email listed on the LiftX app listing in Meta App Settings or submit a request from the <a href="data-deletion.html" style="color:var(--accent-text);text-decoration:underline;">Data Deletion page</a>.</p>
+
+      <nav class="legal-nav" aria-label="Legal navigation">
+        <a href="index.html">← Back to LiftX</a>
+        <a href="data-deletion.html">Data Deletion Instructions</a>
+      </nav>
+    </article>
+  </main>
+</body>
+</html>
