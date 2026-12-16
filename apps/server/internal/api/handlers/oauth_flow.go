@@ -261,17 +261,19 @@ func (h *OAuthHandler) Callback(api huma.API) {
 		Errors:      []int{400},
 		Hidden:      true,
 	}, func(ctx context.Context, input *OAuthCallbackInput) (*huma.StreamResponse, error) {
-		if resp, err := h.oauthCallbackDenialResponse(ctx, input); err != nil || resp != nil {
-			return resp, err
-		}
-		session, resp, err := h.resolveOAuthCallbackSession(ctx, input)
-		if err != nil || resp != nil {
-			return resp, err
-		}
-		if resp, err := h.resolveOAuthCallbackAdapter(ctx, input, session); err != nil || resp != nil {
-			return resp, err
-		}
-		return h.finishOAuthCallback(ctx, input, session)
+		return sharedOAuthCallbackDeduper.Do(ctx, input, func() (*huma.StreamResponse, error) {
+			if resp, err := h.oauthCallbackDenialResponse(ctx, input); err != nil || resp != nil {
+				return resp, err
+			}
+			session, resp, err := h.resolveOAuthCallbackSession(ctx, input)
+			if err != nil || resp != nil {
+				return resp, err
+			}
+			if resp, err := h.resolveOAuthCallbackAdapter(ctx, input, session); err != nil || resp != nil {
+				return resp, err
+			}
+			return h.finishOAuthCallback(ctx, input, session)
+		})
 	})
 }
 
