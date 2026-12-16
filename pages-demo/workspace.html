@@ -221,7 +221,8 @@
 
     .lx-right-stack { display: flex; flex-direction: column; gap: 14px; }
     .lx-pie-card { padding: 16px 18px; display: flex; flex-direction: column; }
-    .lx-pie-svg-wrap { width: 100%; display: flex; justify-content: center; align-items: center; }
+    .lx-pie-svg-wrap { width: 100%; display: flex; justify-content: center; align-items: center; touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
+    .lx-pie-svg-wrap.is-dragging { cursor: grabbing; }
     .lx-pie-svg-wrap svg { width: 100%; max-width: 388px; height: auto; display: block; overflow: visible; }
     .lx-pie-slice { cursor: pointer; transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease, filter 0.18s ease; outline: none; }
     .lx-pie-svg.has-active .lx-pie-slice:not(.is-active) { opacity: 0.72; }
@@ -289,6 +290,9 @@
       let calPlatformFilter = 'all';
       let dragEventId = null;
       let insightsRange = '30d';
+      let pieYaw = 0;
+      let piePitch = 0.69;
+      let lastPieSlices = [];
       let selectedInsightPlatform = null;
       let syncingQueue = false;
       let targetsTouched = false;
@@ -452,21 +456,26 @@
         return d;
       }
 
-      /* Interactive 3D-Tilted Multi-Color Pie Chart with Official Platform SVG Logos */
-      function render3DPieChartSvg(slices) {
-        const cx = 184, cy = 108, rx = 74, ry = 51, depth = 17;
+      /* Interactive, Revolvable & Rotatable 3D Multi-Color Pie Chart with Official Platform SVG Logos */
+      function render3DPieChartSvg(slices, yaw, pitch) {
+        const cx = 184, cy = 108, rx = 74;
+        const pRatio = Math.max(0.38, Math.min(0.90, pitch != null ? pitch : piePitch));
+        const ry = Math.round(rx * pRatio);
+        const depth = Math.max(8, Math.round(9 + (1 - pRatio) * 26));
         const tiltDeg = -9;
         const tiltRad = (tiltDeg * Math.PI) / 180;
         const cosT = Math.cos(tiltRad), sinT = Math.sin(tiltRad);
+        const TWO_PI = Math.PI * 2;
         const total = slices.reduce((sum, x) => sum + x.val, 0) || 1;
-        let angle = -Math.PI / 2;
+        let angle = -Math.PI / 2 + (yaw != null ? yaw : pieYaw);
+
         const computed = slices.map(sl => {
-          const span = (sl.val / total) * Math.PI * 2;
+          const span = (sl.val / total) * TWO_PI;
           const start = angle;
           const end = angle + span;
           const mid = start + span / 2;
           angle = end;
-          return Object.assign({}, sl, { start, end, mid, pct: Math.round((sl.val / total) * 100) });
+          return Object.assign({}, sl, { start, end, mid, span, pct: Math.round((sl.val / total) * 100) });
         });
 
         function pt(a, radX, radY, yOff) {
@@ -477,12 +486,12 @@
           return { x: cx + dx * cosT - dy * sinT, y: cy + dx * sinT + dy * cosT };
         }
 
-        // Build each interactive slice group (3D extrusion wall + tilted top face)
         const sliceGroups = computed.map(sl => {
-          const s = sl.start, e = sl.end;
+          const sNorm = ((sl.start % TWO_PI) + TWO_PI) % TWO_PI;
+          const eNorm = sNorm + sl.span;
           const segments = [];
-          [[0, Math.PI], [Math.PI * 2, Math.PI * 3]].forEach(([lo, hi]) => {
-            const a0 = Math.max(s, lo), a1 = Math.min(e, hi);
+          [[0, Math.PI], [TWO_PI, TWO_PI + Math.PI]].forEach(([lo, hi]) => {
+            const a0 = Math.max(sNorm, lo), a1 = Math.min(eNorm, hi);
             if (a1 - a0 > 0.01) segments.push([a0, a1]);
           });
           const wallHtml = segments.map(([a0, a1]) => {
@@ -492,26 +501,24 @@
             return `<path d="M ${p0.x.toFixed(1)},${p0.y.toFixed(1)} A ${rx},${ry} 0 ${large} 1 ${p1.x.toFixed(1)},${p1.y.toFixed(1)} L ${b1.x.toFixed(1)},${b1.y.toFixed(1)} A ${rx},${ry} 0 ${large} 0 ${b0.x.toFixed(1)},${b0.y.toFixed(1)} Z" fill="${sl.side}"/>`;
           }).join('');
 
-          const p0 = pt(s, rx, ry, 0);
-          const p1 = pt(e, rx, ry, 0);
-          const large = (e - s) > Math.PI ? 1 : 0;
+          const p0 = pt(sl.start, rx, ry, 0);
+          const p1 = pt(sl.end, rx, ry, 0);
+          const large = sl.span > Math.PI ? 1 : 0;
           const topHtml = `<path d="M ${cx},${cy} L ${p0.x.toFixed(1)},${p0.y.toFixed(1)} A ${rx},${ry} 0 ${large} 1 ${p1.x.toFixed(1)},${p1.y.toFixed(1)} Z" fill="${sl.color}" stroke="var(--lx-surface)" stroke-width="1.5"/>`;
 
-          // Pop-out vector along the slice's radial bisector (in rotated disc coordinates)
           const popX = (Math.cos(sl.mid) * 8.5).toFixed(1);
-          const popY = (Math.sin(sl.mid) * 6.5).toFixed(1);
+          const popY = (Math.sin(sl.mid) * Math.max(4.5, 8.5 * pRatio)).toFixed(1);
           const metaLabel = `${sl.name} · ${sl.pct}%` + (sl.posts !== undefined ? ` · ${sl.posts} posts` : '');
 
           return `
             <g class="lx-pie-slice" data-pie-slice="${sl.id}" data-dx="${popX}" data-dy="${popY}" data-meta="${esc(metaLabel)}" data-open-plat-detail="${sl.id}" tabindex="0" role="button" aria-label="${esc(metaLabel)}">
               ${wallHtml}
               ${topHtml}
-              <title>${esc(metaLabel)} — Click for analytics</title>
+              <title>${esc(metaLabel)} — Drag to revolve/tilt · Click for analytics</title>
             </g>
           `;
         });
 
-        // Compute upright callout positions with collision separation
         const rawCallouts = computed.map(sl => {
           const pIn = rot(pt(sl.mid, rx * 0.72, ry * 0.72, 0));
           const pOut = rot(pt(sl.mid, rx + 20, ry + 16, 0));
@@ -525,20 +532,15 @@
           };
         });
 
-        // Prevent vertical overlap on left & right sides
         [true, false].forEach(sideRight => {
           const group = rawCallouts.filter(c => c.isRight === sideRight).sort((a, b) => a.ly - b.ly);
           const minGap = 28;
           for (let i = 1; i < group.length; i++) {
-            if (group[i].ly - group[i - 1].ly < minGap) {
-              group[i].ly = group[i - 1].ly + minGap;
-            }
+            if (group[i].ly - group[i - 1].ly < minGap) group[i].ly = group[i - 1].ly + minGap;
           }
           for (let i = group.length - 1; i >= 0; i--) {
             if (group[i].ly > 220) group[i].ly = 220;
-            if (i < group.length - 1 && group[i + 1].ly - group[i].ly < minGap) {
-              group[i].ly = group[i + 1].ly - minGap;
-            }
+            if (i < group.length - 1 && group[i + 1].ly - group[i].ly < minGap) group[i].ly = group[i + 1].ly - minGap;
           }
         });
 
@@ -565,7 +567,7 @@
         });
 
         return `
-          <svg class="lx-pie-svg" id="portfolio-mix-svg" viewBox="0 0 368 238" role="img" aria-label="Interactive 3D Portfolio Mix Pie Chart">
+          <svg class="lx-pie-svg" id="portfolio-mix-svg" viewBox="0 0 368 238" role="img" aria-label="Interactive Revolvable 3D Portfolio Mix Pie Chart">
             <defs>
               <filter id="pieShadow" x="-20%" y="-20%" width="140%" height="140%">
                 <feDropShadow dx="0" dy="9" stdDeviation="6" flood-color="#0F172A" flood-opacity="0.18"/>
@@ -1518,7 +1520,7 @@
           fb: { short: 'FB', color: '#0EA5E9', side: '#0369A1', base: 5 }
         };
         const hasRealCounts = allDests.length > 0;
-        const pieSlices = A.PLATFORMS.map(p => {
+        const pieSlices = lastPieSlices = A.PLATFORMS.map(p => {
           const cfg = piePalette[p.id] || { short: p.code, color: '#2563EB', side: '#1D4ED8', base: 20 };
           const realCount = allDests.filter(d => d.platformId === p.id).length;
           return { id: p.id, name: p.name, short: cfg.short, color: cfg.color, side: cfg.side, posts: realCount, val: hasRealCounts ? Math.max(0.2, realCount) : cfg.base };
@@ -1606,9 +1608,12 @@
               <div class="lx-card lx-pie-card">
                 <div class="lx-panel-head" style="margin-bottom:4px;">
                   <h2 class="lx-panel-title">Portfolio Mix</h2>
-                  <span class="lx-pill" id="pie-live-pill" data-default="${hasRealCounts ? allDests.length + ' Posts' : '5 Channels'}">${hasRealCounts ? allDests.length + ' Posts' : '5 Channels'}</span>
+                  <div style="display:flex;align-items:center;gap:6px;">
+                    <span class="lx-pill" id="pie-live-pill" data-default="${hasRealCounts ? allDests.length + ' Posts' : '5 Channels'}">${hasRealCounts ? allDests.length + ' Posts' : '5 Channels'}</span>
+                    <button type="button" class="btn btn-sm" id="pie-spin-btn" title="Revolve 3D pie (or drag to spin & tilt)" style="padding:3px 7px;min-height:24px;font-size:12px;">↻</button>
+                  </div>
                 </div>
-                <div class="lx-pie-svg-wrap">${render3DPieChartSvg(pieSlices)}</div>
+                <div class="lx-pie-svg-wrap" id="portfolio-mix-wrap">${render3DPieChartSvg(pieSlices, pieYaw, piePitch)}</div>
               </div>
 
               <div class="lx-card lx-focus-card">
@@ -1908,11 +1913,17 @@
             try { await Promise.allSettled([A.syncBackendAccounts(), A.syncBackendPublications()]); A.toast('Synced'); }
             finally { syncingQueue = false; render(); }
           };
-          // Interactive 3D Portfolio Mix Pie Chart (hover/focus slice pop-out + live readout)
-        const mixSvg = document.getElementById('portfolio-mix-svg');
+          // Interactive, Revolvable & Rotatable 3D Portfolio Mix Pie Chart
+        const mixWrap = document.getElementById('portfolio-mix-wrap');
         const mixPill = document.getElementById('pie-live-pill');
-        if (mixSvg) {
+        const pieSpinBtn = document.getElementById('pie-spin-btn');
+        let pieJustDragged = false;
+
+        function bindPieHoverAndClick() {
+          const mixSvg = document.getElementById('portfolio-mix-svg');
+          if (!mixSvg) return;
           const activateSlice = (pid) => {
+            if (mixWrap && mixWrap.classList.contains('is-dragging')) return;
             mixSvg.classList.add('has-active');
             mixSvg.querySelectorAll('.lx-pie-slice').forEach(s => {
               const active = s.dataset.pieSlice === pid;
@@ -1939,10 +1950,86 @@
             el.addEventListener('focus', () => activateSlice(pid));
             el.addEventListener('mouseleave', clearSlice);
             el.addEventListener('blur', clearSlice);
+            el.onclick = () => {
+              if (pieJustDragged) { pieJustDragged = false; return; }
+              selectedInsightPlatform = pid;
+              render();
+            };
           });
         }
 
+        if (mixWrap) {
+          bindPieHoverAndClick();
+          let dragging = false, startX = 0, startY = 0, startYaw = pieYaw, startPitch = piePitch, movedDist = 0;
+
+          const onMove = (e) => {
+            if (!dragging) return;
+            const dx = e.clientX - startX;
+            const dy = e.clientY - startY;
+            movedDist = Math.max(movedDist, Math.hypot(dx, dy));
+            if (movedDist > 4 && lastPieSlices.length) {
+              pieYaw = startYaw + dx * 0.015;
+              piePitch = Math.max(0.38, Math.min(0.90, startPitch + dy * 0.004));
+              mixWrap.innerHTML = render3DPieChartSvg(lastPieSlices, pieYaw, piePitch);
+            }
+          };
+          const onUp = () => {
+            if (!dragging) return;
+            dragging = false;
+            mixWrap.classList.remove('is-dragging');
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', onUp);
+            if (movedDist > 5) {
+              pieJustDragged = true;
+              setTimeout(() => { pieJustDragged = false; }, 120);
+              bindPieHoverAndClick();
+            }
+          };
+
+          mixWrap.addEventListener('pointerdown', (e) => {
+            dragging = true;
+            movedDist = 0;
+            startX = e.clientX;
+            startY = e.clientY;
+            startYaw = pieYaw;
+            startPitch = piePitch;
+            mixWrap.classList.add('is-dragging');
+            window.addEventListener('pointermove', onMove);
+            window.addEventListener('pointerup', onUp);
+          });
+
+          mixWrap.addEventListener('wheel', (e) => {
+            if (Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.shiftKey) {
+              e.preventDefault();
+              pieYaw += (e.deltaX || e.deltaY) * 0.009;
+              if (lastPieSlices.length) {
+                mixWrap.innerHTML = render3DPieChartSvg(lastPieSlices, pieYaw, piePitch);
+                bindPieHoverAndClick();
+              }
+            }
+          }, { passive: false });
+        }
+
+        if (pieSpinBtn && mixWrap) {
+          pieSpinBtn.onclick = () => {
+            const targetYaw = pieYaw + Math.PI / 2;
+            const startY = pieYaw;
+            const t0 = performance.now();
+            const dur = 420;
+            function step(now) {
+              const p = Math.min(1, (now - t0) / dur);
+              const ease = 1 - Math.pow(1 - p, 3);
+              pieYaw = startY + (targetYaw - startY) * ease;
+              mixWrap.innerHTML = render3DPieChartSvg(lastPieSlices, pieYaw, piePitch);
+              if (p < 1) requestAnimationFrame(step);
+              else bindPieHoverAndClick();
+            }
+            requestAnimationFrame(step);
+          };
+        }
+
         document.querySelectorAll('[data-open-plat-detail]').forEach(el => {
+            if (el.closest('#portfolio-mix-wrap')) return;
             el.onclick = () => { selectedInsightPlatform = el.dataset.openPlatDetail; render(); };
           });
           document.querySelectorAll('[data-close-plat-detail]').forEach(btn => {
