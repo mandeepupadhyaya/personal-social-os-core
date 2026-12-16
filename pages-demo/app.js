@@ -553,7 +553,7 @@
   }
 
   async function uploadMedia(file, options) {
-    const { workspaceId } = await ensureBackendSession();
+    const { token, workspaceId } = await ensureBackendSession();
     const opts = options || {};
     const session = await apiFetch('/media/upload-session', {
       method: 'POST',
@@ -569,9 +569,15 @@
     }).then(r => r.json());
     if (!session.deduped) {
       const upload = session.upload || {};
-      const uploadResponse = await fetch(upload.url, {
+      const backendOrigin = new URL(BACKEND_API_BASE).origin;
+      const uploadUrl = new URL(upload.url, backendOrigin).toString();
+      const uploadHeaders = Object.assign({}, upload.headers || {});
+      if (new URL(uploadUrl).origin === backendOrigin && token && !uploadHeaders.Authorization) {
+        uploadHeaders.Authorization = 'Bearer ' + token;
+      }
+      const uploadResponse = await fetch(uploadUrl, {
         method: upload.method || 'PUT',
-        headers: upload.headers || {},
+        headers: uploadHeaders,
         body: file
       });
       if (!uploadResponse.ok) throw new Error('Media upload failed (' + uploadResponse.status + ')');
@@ -604,7 +610,7 @@
     const { workspaceId } = await ensureBackendSession();
     const state = loadState();
     const userId = (state.auth && (state.auth.sub || state.auth.email)) || (state.profile && state.profile.email) || 'liftx-workspace-user';
-    const response = await apiFetch('/api/v1/personal-os/posts/' + encodeURIComponent(publicationId) + '/approve', {
+    const response = await apiFetch('/personal-os/posts/' + encodeURIComponent(publicationId) + '/approve', {
       method: 'POST',
       body: JSON.stringify({
         workspace_id: workspaceId,
