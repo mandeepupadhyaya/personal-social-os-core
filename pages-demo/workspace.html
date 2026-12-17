@@ -1783,7 +1783,7 @@
                 const ringStyle = hasStories
                   ? 'background:linear-gradient(135deg,#F58529 0%,#DD2A7B 50%,#8134AF 100%);padding:2.5px;border-radius:50%;border:0;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;'
                   : 'background:var(--lx-border);padding:2px;border-radius:50%;border:0;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;';
-                return `<button type="button" id="ig-story-ring-btn" data-story-account="${esc(accBackendId)}" title="${hasStories ? ('View ' + igStoryList.length + ' live Instagram ' + (igStoryList.length === 1 ? 'Story' : 'Stories')) : 'View live Instagram Stories'}" style="${ringStyle}"><span style="width:30px;height:30px;border-radius:50%;background:var(--lx-surface);display:grid;place-items:center;">${platformIconSvg('ig', 16)}</span></button><span style="font-size:16px;font-weight:700;">${p.name}</span>${hasStories ? `<span class="lx-pill" style="background:linear-gradient(135deg,#F58529,#DD2A7B);color:#fff;">${igStoryList.length} Live ${igStoryList.length === 1 ? 'Story' : 'Stories'}</span>` : ''}`;
+                return `<button type="button" id="ig-story-ring-btn" data-story-account="${esc(accBackendId)}" title="${hasStories ? ('View ' + igStoryList.length + ' live Instagram ' + (igStoryList.length === 1 ? 'Story' : 'Stories')) : 'View live Instagram Stories'}" style="${ringStyle}"><span style="width:30px;height:30px;border-radius:50%;background:var(--lx-surface);display:grid;place-items:center;">${platformIconSvg('ig', 16)}</span></button><span style="font-size:16px;font-weight:700;">${p.name}</span>${hasStories ? `<button type="button" id="ig-story-pill-btn" class="lx-pill" style="border:0;cursor:pointer;background:linear-gradient(135deg,#F58529,#DD2A7B);color:#fff;">${igStoryList.length} Live ${igStoryList.length === 1 ? 'Story' : 'Stories'}</button>` : ''}`;
               })() : `<span style="display:inline-flex;align-items:center;gap:8px;font-size:16px;font-weight:700;">${platformIconSvg(p.id, 18)}${p.name}</span>`}
               <span class="lx-pill ${statusMeta.cls}">${esc(statusMeta.badge)}</span>
             </div>
@@ -2836,6 +2836,8 @@
             };
           });
           const storyRingBtn = document.getElementById('ig-story-ring-btn');
+          const storyPillBtn = document.getElementById('ig-story-pill-btn');
+          if (storyPillBtn && storyRingBtn) storyPillBtn.onclick = () => storyRingBtn.click();
           if (storyRingBtn) {
             storyRingBtn.onclick = async () => {
               const accId = storyRingBtn.dataset.storyAccount;
