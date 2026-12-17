@@ -22,12 +22,15 @@ const (
 
 // TextVariantRequest captures authentic source material for text-only platform adaptation.
 type TextVariantRequest struct {
-	WorkspaceID       string   `json:"workspace_id"`
-	PublicationID     string   `json:"publication_id,omitempty" required:"false"`
-	SourceTitle       string   `json:"source_title"`
-	SourceNotes       string   `json:"source_notes,omitempty" required:"false"`
-	Platforms         []string `json:"platforms"`
-	HasAuthenticMedia bool     `json:"has_authentic_media" required:"false"`
+	WorkspaceID        string            `json:"workspace_id"`
+	PublicationID      string            `json:"publication_id,omitempty" required:"false"`
+	SourceTitle        string            `json:"source_title"`
+	SourceNotes        string            `json:"source_notes,omitempty" required:"false"`
+	Category           string            `json:"category,omitempty" required:"false"`
+	Platforms          []string          `json:"platforms"`
+	HasAuthenticMedia  bool              `json:"has_authentic_media" required:"false"`
+	PublishedPostCount int               `json:"published_post_count,omitempty" required:"false"`
+	PortfolioSignals   map[string]string `json:"portfolio_signals,omitempty" required:"false"`
 }
 
 // UsageRecord maps directly to personal_os_ai_usage_events (migration 0074).
@@ -61,8 +64,13 @@ type modelPricing struct {
 }
 
 var geminiPricing = map[string]modelPricing{
-	"gemini-2.5-flash": {InputPer1M: 0.15, OutputPer1M: 0.60},
-	"gemini-2.5-pro":   {InputPer1M: 1.25, OutputPer1M: 10.00},
+	"gemini-2.5-flash":      {InputPer1M: 0.30, OutputPer1M: 2.50},
+	"gemini-2.5-flash-lite": {InputPer1M: 0.10, OutputPer1M: 0.40},
+	"gemini-2.5-pro":        {InputPer1M: 1.25, OutputPer1M: 10.00},
+	"gemini-3.1-flash-lite": {InputPer1M: 0.25, OutputPer1M: 1.50},
+	"gemini-3.5-flash-lite": {InputPer1M: 0.25, OutputPer1M: 1.50},
+	"gemini-3.8-flash":      {InputPer1M: 0.50, OutputPer1M: 3.00},
+	"gemini-4-hydrogen":     {InputPer1M: 0.50, OutputPer1M: 3.00},
 }
 
 // EstimateGeminiCostUSD computes estimated USD cost for a Gemini call.
@@ -134,20 +142,8 @@ func (c *GeminiClient) DraftPlatformVariants(ctx context.Context, req TextVarian
 }
 
 func (c *GeminiClient) callLiveAPI(ctx context.Context, req TextVariantRequest, model string) (*TextVariantResponse, error) {
-	systemPrompt := strings.Join([]string{
-		"You are the text-only Personal Social OS drafter.",
-		"Rules:",
-		"1. Adapt only facts and links provided by the user. Never invent personal experiences.",
-		"2. Never generate or suggest synthetic images for ordinary personal posts.",
-		"3. Return a valid JSON object mapping each requested platform ID to a concise caption within its character limit.",
-	}, "\n")
-
-	userInput, err := json.Marshal(map[string]any{
-		"source_title":        req.SourceTitle,
-		"source_notes":        req.SourceNotes,
-		"platforms":           req.Platforms,
-		"has_authentic_media": req.HasAuthenticMedia,
-	})
+	systemPrompt := BuildAdaptationSystemPrompt(req)
+	userInput, err := BuildAdaptationUserPrompt(req)
 	if err != nil {
 		return nil, err
 	}

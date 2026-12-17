@@ -2,12 +2,14 @@ package handlers
 
 import (
 	"context"
-	"encoding/json"
-	"encoding/hex"
 	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -38,6 +40,13 @@ type PersonalOSHandler struct {
 	idempotencyStore  map[string]personalOSIdempotencyEntry
 	aiUsageEvents     []ai.UsageRecord
 	workspacePolicies map[string]personalos.WorkspacePolicy
+	aiVariantCache    map[string]aiVariantCacheEntry
+	aiWorkspaceCalls  map[string][]time.Time
+}
+
+type aiVariantCacheEntry struct {
+	ExpiresAt time.Time
+	Output    AIVariantsOutput
 }
 
 type personalOSIdempotencyEntry struct {
@@ -745,6 +754,61 @@ type AIVariantsOutput struct {
 	}
 }
 
+func aiEnvIntLimit(key string, fallback int) int {
+	raw := strings.TrimSpace(os.Getenv(key))
+	if raw == "" {
+		return fallback
+	}
+	v, err := strconv.Atoi(raw)
+	if err != nil || v <= 0 {
+		return fallback
+	}
+	return v
+}
+
+func (h *PersonalOSHandler) aiCacheKey(body ai.TextVariantRequest) string {
+	raw, _ := json.Marshal(body)
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
+}
+
+func (h *PersonalOSHandler) checkAIRateLimit(workspaceID string, now time.Time) error {
+	ws := strings.TrimSpace(workspaceID)
+	if ws == "" {
+		ws = "default"
+	}
+	rpmLimit := aiEnvIntLimit("AI_USER_RPM_LIMIT", 5)
+	rpdLimit := aiEnvIntLimit("AI_USER_RPD_LIMIT", 30)
+
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.aiWorkspaceCalls == nil {
+		h.aiWorkspaceCalls = make(map[string][]time.Time)
+	}
+	dayCutoff := now.Add(-24 * time.Hour)
+	minCutoff := now.Add(-1 * time.Minute)
+	kept := make([]time.Time, 0, len(h.aiWorkspaceCalls[ws]))
+	minCount := 0
+	for _, ts := range h.aiWorkspaceCalls[ws] {
+		if ts.After(dayCutoff) {
+			kept = append(kept, ts)
+			if ts.After(minCutoff) {
+				minCount++
+			}
+		}
+	}
+	if minCount >= rpmLimit {
+		h.aiWorkspaceCalls[ws] = kept
+		return fmt.Errorf("AI cooldown: max %d adaptations per minute per workspace — wait a moment and try again", rpmLimit)
+	}
+	if len(kept) >= rpdLimit {
+		h.aiWorkspaceCalls[ws] = kept
+		return fmt.Errorf("Daily AI adaptation limit (%d/day) reached for this workspace", rpdLimit)
+	}
+	h.aiWorkspaceCalls[ws] = append(kept, now)
+	return nil
+}
+
 func (h *PersonalOSHandler) handleAIVariants(ctx context.Context, input *AIVariantsInput) (*AIVariantsOutput, error) {
 	var cached AIVariantsOutput
 	if hit, err := h.checkIdempotency(ctx, "ai_variants", input.IdempotencyKey, input.Body, &cached); err != nil {
@@ -752,6 +816,23 @@ func (h *PersonalOSHandler) handleAIVariants(ctx context.Context, input *AIVaria
 	} else if hit {
 		return &cached, nil
 	}
+
+	now := time.Now().UTC()
+	cacheKey := h.aiCacheKey(input.Body)
+	h.mu.RLock()
+	if h.aiVariantCache != nil {
+		if entry, ok := h.aiVariantCache[cacheKey]; ok && now.Before(entry.ExpiresAt) {
+			h.mu.RUnlock()
+			outCopy := entry.Output
+			return &outCopy, nil
+		}
+	}
+	h.mu.RUnlock()
+
+	if err := h.checkAIRateLimit(input.Body.WorkspaceID, now); err != nil {
+		return nil, huma.Error429TooManyRequests(err.Error())
+	}
+
 	var provider ai.TextVariantProvider
 	if h.coordinator != nil && h.coordinator.AI != nil {
 		if p, ok := h.coordinator.AI.(ai.TextVariantProvider); ok {
@@ -785,14 +866,24 @@ func (h *PersonalOSHandler) handleAIVariants(ctx context.Context, input *AIVaria
 		}
 	}
 
-	h.mu.Lock()
-	h.aiUsageEvents = append(h.aiUsageEvents, resp.Usage)
-	h.mu.Unlock()
-
 	out := &AIVariantsOutput{}
 	out.Body.Variants = resp.Variants
 	out.Body.Usage = resp.Usage
 	out.Body.CostMicroUS = personalos.CostMicroUSD(resp.Usage.EstimatedCostUSD)
+
+	h.mu.Lock()
+	h.aiUsageEvents = append(h.aiUsageEvents, resp.Usage)
+	if resp.Usage.ExecutionMode == ai.ExecutionModeLive {
+		if h.aiVariantCache == nil {
+			h.aiVariantCache = make(map[string]aiVariantCacheEntry)
+		}
+		h.aiVariantCache[cacheKey] = aiVariantCacheEntry{
+			ExpiresAt: now.Add(10 * time.Minute),
+			Output:    *out,
+		}
+	}
+	h.mu.Unlock()
+
 	h.storeIdempotency(ctx, "ai_variants", input.IdempotencyKey, input.Body, out)
 	return out, nil
 }

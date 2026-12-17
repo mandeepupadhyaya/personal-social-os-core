@@ -291,7 +291,7 @@
 </head>
 <body>
   <div id="workspace-app"></div>
-  <script src="app.js?v=20261218a"></script>
+  <script src="app.js?v=20261218b"></script>
   <script>
     (function () {
       const A = window.App;
@@ -3113,7 +3113,10 @@
                 : { captions: Object.fromEntries(allIds.map(id => [id, A.adaptWithAI(draft.headline, draft.body, draft.category, id)])), live: false };
               Object.keys(result.captions || {}).forEach(pid => { draft.captions[pid] = result.captions[pid]; });
               if (result.live && result.usage && result.usage.model) {
-                A.toast('Adapted with ' + result.usage.model + ' for all 5 platforms');
+                const modeLabel = result.mode === 'niche_75_portfolio_25' ? '75% Niche + 25% Portfolio' : 'Niche Mode';
+                A.toast('Adapted with ' + result.usage.model + ' · ' + modeLabel);
+              } else if (result.rateLimited && result.error) {
+                A.toast(result.error, true);
               } else {
                 A.toast('Adapted for all platforms (fallback mode)');
               }

@@ -86,8 +86,24 @@ func NewProviderFromEnv(defaultModel string, enableFallback bool) TextVariantPro
 		selector = strings.ToLower(strings.TrimSpace(os.Getenv("AI_PROVIDER")))
 	}
 	switch selector {
-	case "", ProviderGemini:
+	case "auto":
+		return NewAutoFailoverProviderFromEnv(defaultModel, enableFallback)
+	case "":
+		if strings.TrimSpace(os.Getenv("GROQ_API_KEY")) != "" {
+			return NewAutoFailoverProviderFromEnv(defaultModel, enableFallback)
+		}
 		return NewGeminiClientFromEnv(defaultModel, enableFallback)
+	case ProviderGemini:
+		return NewGeminiClientFromEnv(defaultModel, enableFallback)
+	case ProviderGroq:
+		providers := NewGroqProvidersFromEnv(false)
+		if len(providers) == 0 {
+			return NewOpenAICompatibleProviderFromEnv(DefaultGroqModel, enableFallback)
+		}
+		return &FailoverTextVariantProvider{
+			Providers:             providers,
+			DeterministicFallback: enableFallback,
+		}
 	case ProviderOpenAICompat, "ollama", "openrouter", "openai":
 		p := NewOpenAICompatibleProviderFromEnv(defaultModel, enableFallback)
 		if selector == "ollama" || selector == "openrouter" {
@@ -169,18 +185,22 @@ func (p *OpenAICompatibleProvider) DraftPlatformVariants(ctx context.Context, re
 		platforms = []string{"instagram", "facebook", "threads", "x", "linkedin"}
 	}
 
+	userPrompt, err := BuildAdaptationUserPrompt(req)
+	if err != nil {
+		return fallback("marshal_prompt_error")
+	}
 	payload := openAIChatRequest{
 		Model:          model,
-		Temperature:    0.2,
+		Temperature:    0.3,
 		ResponseFormat: map[string]string{"type": "json_object"},
 		Messages: []openAIChatMessage{
 			{
 				Role:    "system",
-				Content: "Return a JSON object mapping each requested platform key to a concise authentic caption. Never invent facts.",
+				Content: BuildAdaptationSystemPrompt(req),
 			},
 			{
 				Role:    "user",
-				Content: fmt.Sprintf("Platforms: %s\nTitle: %s\nNotes: %s", strings.Join(platforms, ", "), title, notes),
+				Content: userPrompt,
 			},
 		},
 	}

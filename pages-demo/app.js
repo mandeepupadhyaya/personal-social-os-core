@@ -331,6 +331,63 @@
     return core;
   }
 
+  function buildAIPortfolioContext(state, ids) {
+    const st = state || loadState();
+    const seenIds = new Set();
+    const byPlatform = {};
+    ids.forEach(id => { byPlatform[id] = []; });
+
+    const contentList = (st.analytics && Array.isArray(st.analytics.content)) ? st.analytics.content : [];
+    contentList.forEach(item => {
+      if (!item) return;
+      const pid = normalizeAnalyticsPlatform(item.platformId || item.platform);
+      const key = String(item.external_id || item.publication_id || item.id || item.title || '').trim();
+      if (key) seenIds.add(pid + ':' + key);
+      if (byPlatform[pid]) {
+        const eng = Number(item.engagements || item.engagement || ((item.likes || 0) + (item.comments || 0) + (item.shares || 0))) || 0;
+        const text = String(item.title || item.caption || item.body || '').replace(/\s+/g, ' ').trim();
+        if (text) byPlatform[pid].push({ text: text.slice(0, 120), eng });
+      }
+    });
+
+    const imports = st.postImports || {};
+    Object.keys(imports).forEach(pid => {
+      const posts = imports[pid] && Array.isArray(imports[pid].posts) ? imports[pid].posts : [];
+      posts.forEach(post => {
+        if (!post) return;
+        const key = String(post.external_id || post.id || post.permalink || '').trim();
+        if (key) seenIds.add(pid + ':' + key);
+        if (byPlatform[pid]) {
+          const eng = Number(post.engagement || ((post.likes || 0) + (post.comments || 0) + (post.shares || 0))) || 0;
+          const text = String(post.caption || post.text || post.title || '').replace(/\s+/g, ' ').trim();
+          if (text) byPlatform[pid].push({ text: text.slice(0, 120), eng });
+        }
+      });
+    });
+
+    (Array.isArray(st.queue) ? st.queue : []).forEach(q => {
+      if (!q || q.dryRun) return;
+      if (String(q.status || '').toLowerCase() === 'published') {
+        seenIds.add('q:' + String(q.id || q.headline || ''));
+      }
+    });
+
+    const publishedPostCount = seenIds.size;
+    const portfolioSignals = {};
+    if (publishedPostCount >= 5) {
+      ids.forEach(pid => {
+        const backendKey = BACKEND_PLATFORM_MAP[pid];
+        const rows = (byPlatform[pid] || []).sort((a, b) => b.eng - a.eng).slice(0, 2);
+        if (backendKey && rows.length) {
+          portfolioSignals[backendKey] = rows
+            .map(r => `"${r.text}" (${r.eng} engagements)`)
+            .join(' | ');
+        }
+      });
+    }
+    return { publishedPostCount, portfolioSignals };
+  }
+
   async function adaptWithBackendAI(headline, body, category, platformIds, hasAuthenticMedia) {
     const ids = (Array.isArray(platformIds) && platformIds.length ? platformIds : PLATFORMS.map(p => p.id))
       .filter(id => BACKEND_PLATFORM_MAP[id]);
@@ -339,8 +396,12 @@
     const title = String(headline || '').trim();
     const notes = String(body || '').trim();
     if (!title && !notes) {
-      return { captions: fallbackCaptions, usage: null, live: false };
+      return { captions: fallbackCaptions, usage: null, live: false, mode: 'niche_100_cold_start' };
     }
+    const { publishedPostCount, portfolioSignals } = buildAIPortfolioContext(loadState(), ids);
+    const mode = (publishedPostCount >= 5 && Object.keys(portfolioSignals).length > 0)
+      ? 'niche_75_portfolio_25'
+      : 'niche_100_cold_start';
     try {
       const { workspaceId } = await ensureBackendSession();
       const backendPlatforms = ids.map(id => BACKEND_PLATFORM_MAP[id]);
@@ -350,8 +411,11 @@
           workspace_id: workspaceId,
           source_title: title || notes.slice(0, 120),
           source_notes: notes,
+          category: String(category || 'Update'),
           platforms: backendPlatforms,
-          has_authentic_media: !!hasAuthenticMedia
+          has_authentic_media: !!hasAuthenticMedia,
+          published_post_count: publishedPostCount,
+          portfolio_signals: portfolioSignals
         })
       });
       const data = await res.json();
@@ -365,9 +429,16 @@
       });
       const usage = (data && data.usage) || null;
       const live = !!(usage && usage.execution_mode === 'live');
-      return { captions, usage, live };
+      return { captions, usage, live, mode, publishedPostCount };
     } catch (err) {
-      return { captions: fallbackCaptions, usage: null, live: false, error: (err && err.message) || '' };
+      return {
+        captions: fallbackCaptions,
+        usage: null,
+        live: false,
+        mode,
+        rateLimited: !!(err && err.status === 429),
+        error: (err && err.message) || ''
+      };
     }
   }
 

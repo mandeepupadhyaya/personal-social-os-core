@@ -1,0 +1,213 @@
+package ai
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"os"
+	"strings"
+	"time"
+)
+
+const (
+	ProviderGroq         = "groq"
+	DefaultGroqBaseURL   = "https://api.groq.com/openai/v1"
+	DefaultGroqModel     = "openai/gpt-oss-120b"
+	FallbackGroqModel    = "openai/gpt-oss-20b"
+	DefaultAutoGemini1   = "gemini-3.8-flash"
+	DefaultAutoGemini2   = "gemini-3.1-flash-lite"
+	PortfolioThreshold   = 5
+	ModeColdStartNiche   = "niche_100_cold_start"
+	ModeHybridNiche75_25 = "niche_75_portfolio_25"
+)
+
+// AdaptationMode returns whether this request should run 100% niche-based (first 5 posts)
+// or 75% niche-based + 25% past-post & Portfolio Dashboard personalized (5+ posts).
+func AdaptationMode(req TextVariantRequest) string {
+	if req.PublishedPostCount >= PortfolioThreshold && len(req.PortfolioSignals) > 0 {
+		return ModeHybridNiche75_25
+	}
+	return ModeColdStartNiche
+}
+
+// BuildAdaptationSystemPrompt constructs the platform-aware caption & hashtag prompt
+// enforcing LIFTX's 100% niche (posts 1-5) -> 75% niche + 25% portfolio (post 6+) weighting.
+func BuildAdaptationSystemPrompt(req TextVariantRequest) string {
+	lines := []string{
+		"You are LIFTX's text-only cross-platform social adaptation engine.",
+		"Core rules:",
+		"1. Use ONLY facts, metrics, and links provided by the user. Never invent personal experiences or fabricate numbers.",
+		"2. Never generate or suggest synthetic images for ordinary personal posts.",
+		"3. Return ONLY a valid JSON object mapping each requested platform key (e.g., linkedin, x, instagram, threads, facebook) to its ready-to-publish caption string.",
+		"Platform caption & hashtag rules:",
+		"- linkedin: Insight-first hook, scannable short paragraphs, authentic builder tone, 3-5 targeted niche hashtags at the end (max 3000 chars).",
+		"- x: Crisp punchy hook, tight single-post cadence, 0-2 sharp hashtags only if natural (strictly <= 280 chars).",
+		"- instagram: Scroll-stopping opening line, clean line breaks, subtle save/comment CTA, 5-10 targeted niche hashtags (max 2200 chars).",
+		"- threads: Conversational, human, community-first voice, 0-1 natural topic tag (strictly <= 500 chars).",
+		"- facebook: Warm, relatable narrative framing with 1-3 relevant hashtags.",
+	}
+
+	if AdaptationMode(req) == ModeHybridNiche75_25 {
+		lines = append(lines,
+			"Personalization weighting (5+ published posts detected):",
+			"- Apply 75% generalized niche best practices + platform norms, and 25% adaptation to the user's past post style and Portfolio Dashboard performance signals provided per platform.",
+			"- Favor hook styles, caption lengths, and hashtag angles that performed best on each platform without copying past posts verbatim.",
+		)
+	} else {
+		lines = append(lines,
+			"Personalization weighting (first 5 posts — cold-start mode):",
+			"- Apply 100% generalized niche-based adaptation and platform-native hashtag selection based on the post's category and topic.",
+		)
+	}
+
+	return strings.Join(lines, "\n")
+}
+
+// BuildAdaptationUserPrompt builds the structured JSON input sent to the model.
+func BuildAdaptationUserPrompt(req TextVariantRequest) (string, error) {
+	platforms := req.Platforms
+	if len(platforms) == 0 {
+		platforms = []string{"instagram", "facebook", "threads", "x", "linkedin"}
+	}
+	payload := map[string]any{
+		"source_title":         strings.TrimSpace(req.SourceTitle),
+		"source_notes":         strings.TrimSpace(req.SourceNotes),
+		"category":             strings.TrimSpace(req.Category),
+		"platforms":            platforms,
+		"has_authentic_media":  req.HasAuthenticMedia,
+		"published_post_count": req.PublishedPostCount,
+		"adaptation_mode":      AdaptationMode(req),
+	}
+	if AdaptationMode(req) == ModeHybridNiche75_25 {
+		payload["portfolio_signals"] = req.PortfolioSignals
+	}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return "", err
+	}
+	return string(raw), nil
+}
+
+// FailoverTextVariantProvider tries an ordered chain of single-account models/providers
+// (e.g., Gemini Flash -> Gemini Flash-Lite -> Groq 120B -> Groq 20B) and falls back
+// deterministically only if every live model in the chain fails or is rate-limited.
+type FailoverTextVariantProvider struct {
+	Providers             []TextVariantProvider
+	DeterministicFallback bool
+}
+
+func (f *FailoverTextVariantProvider) DraftPlatformVariants(ctx context.Context, req TextVariantRequest) (*TextVariantResponse, error) {
+	title := strings.TrimSpace(req.SourceTitle)
+	notes := strings.TrimSpace(req.SourceNotes)
+	if title == "" && notes == "" {
+		return nil, errors.New("source material is empty; prefer skipping the slot over manufacturing filler")
+	}
+
+	var reasons []string
+	for _, provider := range f.Providers {
+		if provider == nil {
+			continue
+		}
+		resp, err := provider.DraftPlatformVariants(ctx, req)
+		if err == nil && resp != nil && resp.Usage.ExecutionMode == ExecutionModeLive && len(resp.Variants) > 0 {
+			return resp, nil
+		}
+		if err != nil {
+			reasons = append(reasons, err.Error())
+		} else if resp != nil && resp.Usage.FallbackReason != "" {
+			reasons = append(reasons, resp.Usage.FallbackReason)
+		}
+	}
+
+	reason := "all_providers_failed"
+	if len(reasons) > 0 {
+		reason = strings.Join(reasons, " | ")
+	}
+	if !f.DeterministicFallback {
+		return nil, errors.New(reason)
+	}
+	return buildDeterministicFallback(req, "deterministic", reason), nil
+}
+
+// NewGroqProvidersFromEnv constructs Groq primary + lightweight fallback providers
+// from a single GROQ_API_KEY (or PERSONAL_OS_OPENAI_API_KEY).
+func NewGroqProvidersFromEnv(enableFallback bool) []TextVariantProvider {
+	apiKey := strings.TrimSpace(os.Getenv("GROQ_API_KEY"))
+	if apiKey == "" {
+		apiKey = strings.TrimSpace(os.Getenv("PERSONAL_OS_OPENAI_API_KEY"))
+	}
+	if apiKey == "" {
+		return nil
+	}
+	baseURL := strings.TrimSpace(os.Getenv("GROQ_BASE_URL"))
+	if baseURL == "" {
+		baseURL = DefaultGroqBaseURL
+	}
+	primaryModel := strings.TrimSpace(os.Getenv("GROQ_MODEL"))
+	if primaryModel == "" {
+		primaryModel = DefaultGroqModel
+	}
+	models := []string{primaryModel}
+	if primaryModel != FallbackGroqModel {
+		models = append(models, FallbackGroqModel)
+	}
+
+	out := make([]TextVariantProvider, 0, len(models))
+	for _, m := range models {
+		out = append(out, &OpenAICompatibleProvider{
+			BaseURL:               strings.TrimRight(baseURL, "/"),
+			APIKey:                apiKey,
+			Model:                 m,
+			ProviderName:          ProviderGroq,
+			DeterministicFallback: enableFallback,
+			HTTPClient:            &http.Client{Timeout: 25 * time.Second},
+		})
+	}
+	return out
+}
+
+// NewAutoFailoverProviderFromEnv builds a single-account multi-model + multi-provider
+// failover chain: Gemini primary -> Gemini Flash-Lite -> Groq primary -> Groq lite.
+func NewAutoFailoverProviderFromEnv(defaultGeminiModel string, enableFallback bool) TextVariantProvider {
+	var chain []TextVariantProvider
+
+	geminiKey := strings.TrimSpace(os.Getenv("GEMINI_API_KEY"))
+	if geminiKey != "" {
+		primaryGemini := strings.TrimSpace(os.Getenv("PERSONAL_OS_GEMINI_MODEL"))
+		if primaryGemini == "" {
+			primaryGemini = strings.TrimSpace(os.Getenv("GEMINI_MODEL"))
+		}
+		if primaryGemini == "" {
+			if strings.TrimSpace(defaultGeminiModel) != "" && defaultGeminiModel != DefaultGeminiModel {
+				primaryGemini = strings.TrimSpace(defaultGeminiModel)
+			} else {
+				primaryGemini = DefaultAutoGemini1
+			}
+		}
+		geminiModels := []string{primaryGemini}
+		if primaryGemini != DefaultAutoGemini2 {
+			geminiModels = append(geminiModels, DefaultAutoGemini2)
+		}
+		for _, m := range geminiModels {
+			chain = append(chain, &GeminiClient{
+				APIKey:                geminiKey,
+				Model:                 m,
+				DeterministicFallback: false,
+				HTTPClient:            &http.Client{Timeout: 20 * time.Second},
+			})
+		}
+	}
+
+	if strings.TrimSpace(os.Getenv("GROQ_API_KEY")) != "" {
+		chain = append(chain, NewGroqProvidersFromEnv(false)...)
+	}
+
+	if len(chain) == 0 {
+		return NewGeminiClientFromEnv(defaultGeminiModel, enableFallback)
+	}
+	return &FailoverTextVariantProvider{
+		Providers:             chain,
+		DeterministicFallback: enableFallback,
+	}
+}
