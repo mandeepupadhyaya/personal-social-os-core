@@ -258,6 +258,18 @@
     .lx-plat-val { font-size: 20px; font-weight: 700; letter-spacing: -0.025em; color: var(--lx-ink); }
     .lx-plat-spark { width: 100%; height: 42px; display: block; }
     .lx-plat-foot { display: flex; justify-content: space-between; font-size: 11px; color: var(--lx-muted); }
+    .lx-metric-bar { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .lx-metric-btn { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 500; color: var(--lx-muted); background: transparent; border: none; padding: 2px 5px; margin: -2px -5px; border-radius: 6px; cursor: pointer; text-decoration: none; font-family: inherit; transition: color 0.14s ease, background 0.14s ease; }
+    .lx-metric-btn svg { width: 13.5px; height: 13.5px; stroke-width: 1.85; flex-shrink: 0; }
+    .lx-metric-btn:hover { background: var(--lx-accent-soft); color: var(--lx-accent); }
+    .lx-metric-btn.is-like:hover { background: rgba(225, 48, 108, 0.1); color: #E1306C; }
+    .lx-metric-btn.is-static { cursor: default; pointer-events: none; }
+    .lx-metric-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 9px 6px; border: 1px solid var(--lx-border); border-radius: 10px; background: var(--lx-surface); text-align: center; text-decoration: none; color: inherit; cursor: pointer; font-family: inherit; transition: border-color 0.14s ease, background 0.14s ease, transform 0.14s ease; }
+    .lx-metric-tile svg { width: 15px; height: 15px; stroke-width: 1.9; color: var(--lx-muted); }
+    .lx-metric-tile:hover { border-color: var(--lx-accent); background: var(--lx-accent-soft); transform: translateY(-1px); }
+    .lx-metric-tile.is-like:hover { border-color: #E1306C; background: rgba(225, 48, 108, 0.08); }
+    .lx-metric-tile.is-like:hover svg { color: #E1306C; }
+    .lx-metric-tile.is-static { cursor: default; }
 
     @media (max-width: 1120px) {
       .lx-kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1604,10 +1616,24 @@
           const titleText = fullText.slice(0, 64);
           const avail = String(c.metric_availability || '');
           const errTag = c.error_code === 'feature_disabled' ? 'Enable analytics' : (c.error_code || 'Pending');
+          const postUrl = c.external_url || '';
+          const eyeSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
+          const heartSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>';
+          const commentSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
+          const shareSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>';
+          const rowKey = 'an_' + idx;
           const metricsLine = avail === 'unavailable'
             ? `<span class="lx-pill warn">${esc(errTag)}</span>`
-            : `<span style="font-size:11.5px;color:var(--lx-muted);white-space:nowrap;">${formatCompactNum(vw)} views · ${formatCompactNum(lk)} likes · ${formatCompactNum(cm)} cmt · ${formatCompactNum(sh)} sh</span>`;
-          const rowKey = 'an_' + idx;
+            : `<span class="lx-metric-bar">` +
+                `<span class="lx-metric-btn is-static" title="Views">${eyeSvg}<span>${formatCompactNum(vw)}</span></span>` +
+                (postUrl
+                  ? `<a href="${esc(postUrl)}" target="_blank" rel="noopener noreferrer" class="lx-metric-btn is-like" title="Like on ${esc(p.name)} ↗">${heartSvg}<span>${formatCompactNum(lk)}</span></a>`
+                  : `<span class="lx-metric-btn is-static" title="Likes">${heartSvg}<span>${formatCompactNum(lk)}</span></span>`) +
+                `<button type="button" class="lx-metric-btn" data-preview-post="${rowKey}" data-focus-comments="1" title="View &amp; reply to comments">${commentSvg}<span>${formatCompactNum(cm)}</span></button>` +
+                (postUrl
+                  ? `<a href="${esc(postUrl)}" target="_blank" rel="noopener noreferrer" class="lx-metric-btn" title="Share on ${esc(p.name)} ↗">${shareSvg}<span>${formatCompactNum(sh)}</span></a>`
+                  : `<span class="lx-metric-btn is-static" title="Shares">${shareSvg}<span>${formatCompactNum(sh)}</span></span>`) +
+              `</span>`;
           window.__lxPreviewPosts[rowKey] = { platformId: p.id, platformName: p.name, accountId: accBackendId || '', renditionId: c.rendition_id || '', importedPostId: '', handle: accObj.handle || p.name, date: dt, kind: 'Tracked', text: fullText, url: c.external_url || '', metrics: avail === 'unavailable' ? null : { views: vw, likes: lk, comments: cm, shares: sh } };
           mergedPostRows.push({
             ts,
@@ -1631,17 +1657,26 @@
           const ts = ip.published_at ? new Date(ip.published_at).getTime() : 0;
           const fullText = String(ip.title || ip.text || 'Native Post');
           const titleText = fullText.slice(0, 64);
+          const postUrl = ip.external_url || '';
+          const heartSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>';
+          const commentSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
+          const shareSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>';
           const rowKey = 'ip_' + idx;
-          window.__lxPreviewPosts[rowKey] = { platformId: p.id, platformName: p.name, accountId: accBackendId || '', renditionId: '', importedPostId: ip.id || '', handle: accObj.handle || p.name, date: dt, kind: 'Native', text: fullText, url: ip.external_url || '', metrics: null };
+          window.__lxPreviewPosts[rowKey] = { platformId: p.id, platformName: p.name, accountId: accBackendId || '', renditionId: '', importedPostId: ip.id || '', handle: accObj.handle || p.name, date: dt, kind: 'Native', text: fullText, url: postUrl, metrics: null };
           mergedPostRows.push({
             ts,
             html: `
               <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 10px;border:1px solid var(--lx-border);border-radius:10px;background:var(--lx-subtle);">
                 <div style="min-width:0;flex:1;">
                   <div style="font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(titleText)}</div>
-                  <div style="display:flex;align-items:center;gap:8px;margin-top:2px;flex-wrap:wrap;">
+                  <div style="display:flex;align-items:center;gap:10px;margin-top:3px;flex-wrap:wrap;">
                     ${dt ? `<span style="font-size:11px;color:var(--lx-muted);">${esc(dt)}</span>` : ''}
                     <span class="lx-pill">Native</span>
+                    <span class="lx-metric-bar">
+                      ${postUrl ? `<a href="${esc(postUrl)}" target="_blank" rel="noopener noreferrer" class="lx-metric-btn is-like" title="Like on ${esc(p.name)} ↗">${heartSvg}</a>` : ''}
+                      <button type="button" class="lx-metric-btn" data-preview-post="${rowKey}" data-focus-comments="1" title="View &amp; reply to comments">${commentSvg}</button>
+                      ${postUrl ? `<a href="${esc(postUrl)}" target="_blank" rel="noopener noreferrer" class="lx-metric-btn" title="Share on ${esc(p.name)} ↗">${shareSvg}</a>` : ''}
+                    </span>
                   </div>
                 </div>
                 <button type="button" class="btn btn-sm" data-preview-post="${rowKey}" style="flex-shrink:0;">Preview</button>
@@ -2374,6 +2409,10 @@
             btn.onclick = () => {
               const item = window.__lxPreviewPosts && window.__lxPreviewPosts[btn.dataset.previewPost];
               if (!item) return;
+              const eyeSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
+              const heartSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>';
+              const commentSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
+              const shareSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>';
               let embedHtml = '';
               if (item.url && /^https:\/\/(www\.)?instagram\.com\/(p|reel|tv)\/[^/?#]+/i.test(item.url)) {
                 const cleanIgUrl = item.url.replace(/\?.*$/, '').replace(/\/?$/, '/');
@@ -2381,12 +2420,22 @@
               }
               const metricsHtml = item.metrics
                 ? `<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px;">
-                    <div style="padding:8px;border:1px solid var(--lx-border);border-radius:10px;text-align:center;"><div style="font-size:11px;color:var(--lx-muted);">Views</div><div style="font-weight:700;font-size:15px;">${formatCompactNum(item.metrics.views)}</div></div>
-                    <div style="padding:8px;border:1px solid var(--lx-border);border-radius:10px;text-align:center;"><div style="font-size:11px;color:var(--lx-muted);">Likes</div><div style="font-weight:700;font-size:15px;">${formatCompactNum(item.metrics.likes)}</div></div>
-                    <div style="padding:8px;border:1px solid var(--lx-border);border-radius:10px;text-align:center;"><div style="font-size:11px;color:var(--lx-muted);">Comments</div><div style="font-weight:700;font-size:15px;">${formatCompactNum(item.metrics.comments)}</div></div>
-                    <div style="padding:8px;border:1px solid var(--lx-border);border-radius:10px;text-align:center;"><div style="font-size:11px;color:var(--lx-muted);">Shares</div><div style="font-weight:700;font-size:15px;">${formatCompactNum(item.metrics.shares)}</div></div>
+                    <div class="lx-metric-tile is-static" title="Views">${eyeSvg}<div style="font-weight:700;font-size:15px;">${formatCompactNum(item.metrics.views)}</div></div>
+                    ${item.url
+                      ? `<a href="${esc(item.url)}" target="_blank" rel="noopener noreferrer" class="lx-metric-tile is-like" title="Like directly on ${esc(item.platformName)} ↗">${heartSvg}<div style="font-weight:700;font-size:15px;">${formatCompactNum(item.metrics.likes)}</div></a>`
+                      : `<div class="lx-metric-tile is-static" title="Likes">${heartSvg}<div style="font-weight:700;font-size:15px;">${formatCompactNum(item.metrics.likes)}</div></div>`}
+                    <button type="button" class="lx-metric-tile" id="lx-tile-comments" title="Jump to live comments">${commentSvg}<div style="font-weight:700;font-size:15px;">${formatCompactNum(item.metrics.comments)}</div></button>
+                    ${item.url
+                      ? `<a href="${esc(item.url)}" target="_blank" rel="noopener noreferrer" class="lx-metric-tile" title="Share directly on ${esc(item.platformName)} ↗">${shareSvg}<div style="font-weight:700;font-size:15px;">${formatCompactNum(item.metrics.shares)}</div></a>`
+                      : `<div class="lx-metric-tile is-static" title="Shares">${shareSvg}<div style="font-weight:700;font-size:15px;">${formatCompactNum(item.metrics.shares)}</div></div>`}
                   </div>`
-                : '';
+                : (item.url
+                    ? `<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px;">
+                        <a href="${esc(item.url)}" target="_blank" rel="noopener noreferrer" class="lx-metric-tile is-like" title="Like directly on ${esc(item.platformName)} ↗">${heartSvg}<div style="font-size:11.5px;font-weight:600;">Like ↗</div></a>
+                        <button type="button" class="lx-metric-tile" id="lx-tile-comments" title="Jump to live comments">${commentSvg}<div style="font-size:11.5px;font-weight:600;">Comments</div></button>
+                        <a href="${esc(item.url)}" target="_blank" rel="noopener noreferrer" class="lx-metric-tile" title="Share directly on ${esc(item.platformName)} ↗">${shareSvg}<div style="font-size:11.5px;font-weight:600;">Share ↗</div></a>
+                      </div>`
+                    : '');
               const canFetchComments = !!(item.renditionId || item.importedPostId);
               const commentsSectionHtml = canFetchComments
                 ? `<div style="margin-top:12px;border-top:1px solid var(--lx-border);padding-top:10px;">
@@ -2416,6 +2465,11 @@
               });
               const closeBtn = document.getElementById('lx-prev-close');
               if (closeBtn) closeBtn.onclick = A.closeModal;
+              const cmTile = document.getElementById('lx-tile-comments');
+              if (cmTile) cmTile.onclick = () => {
+                const bx = document.getElementById('lx-comments-box');
+                if (bx) bx.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              };
               async function loadLiveComments() {
                 const box = document.getElementById('lx-comments-box');
                 if (!box || !canFetchComments) return;
