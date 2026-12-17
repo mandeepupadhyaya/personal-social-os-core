@@ -895,6 +895,63 @@
     return list;
   }
 
+  async function enableAccountEngagement(accountIds) {
+    const { workspaceId } = await ensureBackendSession();
+    const ids = Array.isArray(accountIds) && accountIds.length ? accountIds : getConnectedBackendAccountIds();
+    if (!ids.length) return [];
+    const choices = ids.map(id => ({
+      account_id: id,
+      feature: 'engagement',
+      enabled: true,
+      source: 'liftx_dashboard'
+    }));
+    const res = await apiFetch('/workspaces/' + encodeURIComponent(workspaceId) + '/account-features', {
+      method: 'PUT',
+      body: JSON.stringify({ choices })
+    });
+    const data = await res.json();
+    const list = (data && Array.isArray(data.features)) ? data.features : [];
+    await syncAccountFeatures(ids).catch(() => {});
+    return list;
+  }
+
+  async function fetchPostComments(target) {
+    await ensureBackendSession();
+    const path = target && target.renditionId
+      ? '/renditions/' + encodeURIComponent(target.renditionId) + '/comments'
+      : (target && target.importedPostId ? '/imported-posts/' + encodeURIComponent(target.importedPostId) + '/comments' : '');
+    if (!path) return [];
+    const res = await apiFetch(path);
+    const data = await res.json();
+    return (data && Array.isArray(data.comments)) ? data.comments : [];
+  }
+
+  async function replyToComment(commentId, body) {
+    await ensureBackendSession();
+    const res = await apiFetch('/comments/' + encodeURIComponent(commentId) + '/reply', {
+      method: 'POST',
+      body: JSON.stringify({ body: String(body || '').trim() })
+    });
+    return res.json();
+  }
+
+  async function hideComment(commentId) {
+    await ensureBackendSession();
+    const res = await apiFetch('/comments/' + encodeURIComponent(commentId) + '/hide', {
+      method: 'POST',
+      body: JSON.stringify({})
+    });
+    return res.json();
+  }
+
+  async function deleteComment(commentId) {
+    await ensureBackendSession();
+    const res = await apiFetch('/comments/' + encodeURIComponent(commentId), {
+      method: 'DELETE'
+    });
+    return res.json();
+  }
+
   async function ensureAnalyticsEnabledForConnected() {
     const ids = getConnectedBackendAccountIds();
     if (!ids.length) return { enabledCount: 0, features: [] };
@@ -903,9 +960,16 @@
       .filter(f => f && f.feature === 'analytics' && f.supported && !f.stored_enabled)
       .map(f => f.social_account_id)
       .filter(Boolean);
+    const toEnableEngagement = features
+      .filter(f => f && f.feature === 'engagement' && f.supported && !f.stored_enabled)
+      .map(f => f.social_account_id)
+      .filter(Boolean);
     if (toEnable.length) {
       await enableAccountAnalytics(toEnable);
       await refreshBackendAnalytics().catch(() => {});
+    }
+    if (toEnableEngagement.length) {
+      await enableAccountEngagement(toEnableEngagement).catch(() => {});
     }
     return { enabledCount: toEnable.length, features };
   }
@@ -1482,7 +1546,7 @@
     logOut,
     renderTopbar,
     ensureBackendSession,
-    computeInitials, syncBackendAccounts, syncBackendProfile, updateBackendProfile, syncBackendPublications, syncBackendAnalytics, refreshBackendAnalytics, syncAccountFeatures, enableAccountAnalytics, ensureAnalyticsEnabledForConnected, syncAccountPostImports, setAccountPostImports, syncAllPostImports, enableAllSupportedPostImports, getAccountsPendingHistoryChoice, openSyncPreferenceModal, mapBackendPublication, retryFailedPublication, cancelPublication, deletePublication, apiFetch, wakeBackend, createPublication, upsertPublicationRenditions, approvePublication, getPublication, publishPublication, uploadMedia
+    computeInitials, syncBackendAccounts, syncBackendProfile, updateBackendProfile, syncBackendPublications, syncBackendAnalytics, refreshBackendAnalytics, syncAccountFeatures, enableAccountAnalytics, enableAccountEngagement, ensureAnalyticsEnabledForConnected, fetchPostComments, replyToComment, hideComment, deleteComment, syncAccountPostImports, setAccountPostImports, syncAllPostImports, enableAllSupportedPostImports, getAccountsPendingHistoryChoice, openSyncPreferenceModal, mapBackendPublication, retryFailedPublication, cancelPublication, deletePublication, apiFetch, wakeBackend, createPublication, upsertPublicationRenditions, approvePublication, getPublication, publishPublication, uploadMedia
   };
 
   window.SocialAgent = window.SA = window.App = API;
