@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Set Up Your Account — LiftX</title>
+  <title>Set Up Your Account — LIFTX</title>
   <link rel="icon" type="image/png" href="liftx-favicon.png">
   <script>
     (function () {
@@ -31,9 +31,9 @@
     <div class="platform-grid" id="platform-grid"></div>
 
     <div id="setup-cta-wrap" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;padding-top:12px;border-top:1px solid var(--border);">
-      <div class="muted" id="setup-status-text" style="font-size:14px;">Connect at least 1 account to continue.</div>
-      <button class="btn btn-primary" id="open-workspace-btn" type="button" style="display:none;">
-        Open LiftX Workspace →
+      <div class="muted" id="setup-status-text" style="font-size:14px;">Connect a channel now, or skip and connect anytime from LIFTX.</div>
+      <button class="btn" id="open-workspace-btn" type="button">
+        Skip for now →
       </button>
     </div>
   </main>
@@ -86,36 +86,52 @@
         var statusText = document.getElementById('setup-status-text');
         if (count >= 1) {
           statusText.textContent = count + ' of 5 platforms verified and ready.';
+          cta.textContent = 'Continue to LIFTX Workspace →';
+          cta.className = 'btn btn-primary';
           cta.style.display = 'inline-flex';
         } else {
-          statusText.textContent = 'Connect at least 1 account to continue.';
-          cta.style.display = 'none';
+          statusText.textContent = 'Connect a channel now, or skip and connect anytime from LIFTX.';
+          cta.textContent = 'Skip for now →';
+          cta.className = 'btn';
+          cta.style.display = 'inline-flex';
         }
       } catch (err) { var g = document.getElementById('platform-grid'); if (g) g.innerHTML = '<div class="empty-state"><strong>Unable to render setup:</strong> ' + SA.escapeHtml(String(err && err.message ? err.message : err)) + '</div>'; }
      }
 
-      document.getElementById('open-workspace-btn').onclick = function () {
+      function enterWorkspace(auditMsg) {
         var state = SA.getState();
         state.sessionActive = true;
-        SA.addAudit('Completed onboarding and opened Agent Workspace.');
+        state.onboardingDone = true;
+        SA.addAudit(auditMsg || 'Entered LIFTX Workspace.');
         SA.saveState(state);
-        window.location.href = 'workspace.html';
+        window.location.replace('workspace.html');
+      }
+
+      document.getElementById('open-workspace-btn').onclick = function () {
+        var skipped = SA.connectedCount() === 0;
+        enterWorkspace(skipped ? 'Skipped initial onboarding and opened LIFTX Workspace.' : 'Completed onboarding and opened LIFTX Workspace.');
       };
 
       SA.subscribe(render);
-      render();
       var callbackUrl = new URL(window.location.href);
       var returnedFromOAuth = callbackUrl.searchParams.get('connected') === '1';
       var callbackError = callbackUrl.searchParams.get('oauth_error') || callbackUrl.searchParams.get('error');
       var callbackStatus = callbackUrl.searchParams.get('oauth_status');
       var callbackReason = callbackUrl.searchParams.get('oauth_reason');
+      var hasOAuthError = !!(callbackError || callbackStatus === 'failed' || callbackReason);
       if (returnedFromOAuth || callbackError || callbackStatus || callbackReason) {
         ['connected', 'oauth_error', 'error', 'oauth_status', 'oauth_reason', 'oauth_diagnostic'].forEach(function (key) {
           callbackUrl.searchParams.delete(key);
         });
         window.history.replaceState({}, document.title, callbackUrl.pathname + callbackUrl.search + callbackUrl.hash);
       }
-      if (callbackError || callbackStatus === 'failed' || callbackReason) {
+      var initSt = SA.getState();
+      if (!returnedFromOAuth && !hasOAuthError && (initSt.onboardingDone || SA.connectedCount() >= 1)) {
+        enterWorkspace('Returned directly to LIFTX Workspace.');
+        return;
+      }
+      render();
+      if (hasOAuthError) {
         var errCode = callbackError || callbackReason || 'authorization_failed';
         var errText = errCode === 'invalid_state'
           ? 'OAuth session expired or the server just restarted — click Connect & Verify again to retry.'
@@ -126,11 +142,20 @@
       }
       SA.syncBackendAccounts().then(function () {
         SA.ensureAnalyticsEnabledForConnected().catch(function () {});
-        render();
         var pending = SA.getAccountsPendingHistoryChoice ? SA.getAccountsPendingHistoryChoice() : [];
         if (pending.length) {
-          SA.openSyncPreferenceModal(pending, render);
+          render();
+          SA.openSyncPreferenceModal(pending, function () {
+            enterWorkspace('Connected account and opened LIFTX Workspace.');
+          });
+          return;
         }
+        var stNow = SA.getState();
+        if (!hasOAuthError && (stNow.onboardingDone || SA.connectedCount() >= 1)) {
+          enterWorkspace('Accounts verified — redirected to LIFTX Workspace.');
+          return;
+        }
+        render();
       }).catch(function (err) {
         render();
         SA.toast('Could not refresh connected accounts: ' + (err && err.message ? err.message : 'request failed'), true);

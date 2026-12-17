@@ -696,7 +696,8 @@ picture: verifiedPicture || (state.profile && state.profile.picture) || '',
 sub: verifiedSub || (state.profile && state.profile.sub) || ''
         });
         saveStateSafe(state);
-        activateBackendSession(state, 'setup.html');
+        var hasConn = Object.keys(state.accounts || {}).some(function (k) { return state.accounts[k] && state.accounts[k].connected; });
+        activateBackendSession(state, (state.onboardingDone || hasConn) ? 'workspace.html' : 'setup.html');
       });
     })();
   </script>

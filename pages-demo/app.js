@@ -1489,6 +1489,7 @@
   function logOut() {
     const s = loadState();
     s.sessionActive = false;
+    s.onboardingDone = false;
     if (s.auth) {
       s.auth.signedIn = false;
       delete s.auth.credential;
