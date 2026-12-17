@@ -279,7 +279,7 @@
 </head>
 <body>
   <div id="workspace-app"></div>
-  <script src="app.js?v=20261217b"></script>
+  <script src="app.js?v=20261217c"></script>
   <script>
     (function () {
       const A = window.App;
@@ -341,6 +341,7 @@
         showAutoComment: false,
         scheduledFor: '',
         dryRun: false,
+        alsoIgStory: false,
         approved: true
       };
 
@@ -1022,6 +1023,12 @@
                       <span class="pill-track"></span>
                       <span>Approve</span>
                     </label>
+                    ${draft.targetPlatforms.includes('ig') ? `
+                    <label class="pill-switch" title="Also publish attached media to your Instagram Story">
+                      <input type="checkbox" id="also-ig-story-switch" ${draft.alsoIgStory ? 'checked' : ''}>
+                      <span class="pill-track"></span>
+                      <span>Also IG Story</span>
+                    </label>` : ''}
                   </div>
                   <div style="display:flex;gap:8px;align-items:center;">
                     <button type="button" class="btn" id="approve-schedule-btn">Schedule →</button>
@@ -1682,7 +1689,14 @@
           <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px;flex-wrap:wrap;">
             <div style="display:flex;align-items:center;gap:10px;">
               <button type="button" class="btn btn-sm" data-close-plat-detail="1">← Dashboard</button>
-              <span style="display:inline-flex;align-items:center;gap:8px;font-size:16px;font-weight:700;">${platformIconSvg(p.id, 18)}${p.name}</span>
+              ${p.id === 'ig' && isConn && accBackendId ? (() => {
+                const igStoryList = (s.accountStories && s.accountStories.ig && Array.isArray(s.accountStories.ig.stories)) ? s.accountStories.ig.stories : [];
+                const hasStories = igStoryList.length > 0;
+                const ringStyle = hasStories
+                  ? 'background:linear-gradient(135deg,#F58529 0%,#DD2A7B 50%,#8134AF 100%);padding:2.5px;border-radius:50%;border:0;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;'
+                  : 'background:var(--lx-border);padding:2px;border-radius:50%;border:0;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;';
+                return `<button type="button" id="ig-story-ring-btn" data-story-account="${esc(accBackendId)}" title="${hasStories ? ('View ' + igStoryList.length + ' live Instagram ' + (igStoryList.length === 1 ? 'Story' : 'Stories')) : 'View live Instagram Stories'}" style="${ringStyle}"><span style="width:30px;height:30px;border-radius:50%;background:var(--lx-surface);display:grid;place-items:center;">${platformIconSvg('ig', 16)}</span></button><span style="font-size:16px;font-weight:700;">${p.name}</span>${hasStories ? `<span class="lx-pill" style="background:linear-gradient(135deg,#F58529,#DD2A7B);color:#fff;">${igStoryList.length} Live ${igStoryList.length === 1 ? 'Story' : 'Stories'}</span>` : ''}`;
+              })() : `<span style="display:inline-flex;align-items:center;gap:8px;font-size:16px;font-weight:700;">${platformIconSvg(p.id, 18)}${p.name}</span>`}
               <span class="lx-pill ${statusMeta.cls}">${esc(statusMeta.badge)}</span>
             </div>
             <div style="display:flex;gap:8px;align-items:center;">
@@ -2634,8 +2648,73 @@
 
         document.querySelectorAll('[data-open-plat-detail]').forEach(el => {
             if (el.closest('#portfolio-mix-wrap')) return;
-            el.onclick = () => { selectedInsightPlatform = el.dataset.openPlatDetail; render(); };
+            el.onclick = () => {
+              selectedInsightPlatform = el.dataset.openPlatDetail;
+              render();
+              if (selectedInsightPlatform === 'ig') {
+                const st = A.getState();
+                const igAccId = st.accounts && st.accounts.ig && st.accounts.ig.backendAccountId;
+                if (igAccId && A.fetchAccountStories) A.fetchAccountStories(igAccId, 'ig').then(render).catch(() => {});
+              }
+            };
           });
+          const storyRingBtn = document.getElementById('ig-story-ring-btn');
+          if (storyRingBtn) {
+            storyRingBtn.onclick = async () => {
+              const accId = storyRingBtn.dataset.storyAccount;
+              let stories = (A.getState().accountStories && A.getState().accountStories.ig && A.getState().accountStories.ig.stories) || [];
+              try { stories = await A.fetchAccountStories(accId, 'ig'); } catch (e) {}
+              if (!stories.length) {
+                A.openModal({
+                  title: 'Instagram Stories',
+                  bodyHtml: '<div style="padding:16px 4px;text-align:center;"><div style="font-size:14px;font-weight:600;margin-bottom:6px;">No active Stories in the last 24 hours</div><div class="small muted">Publish a photo or video with "Also IG Story" enabled and your live Story + views will appear right here.</div></div>',
+                  footerHtml: '<button type="button" class="btn" id="lx-story-close">Close</button><button type="button" class="btn btn-primary" id="lx-story-create">Create Story →</button>'
+                });
+                const cl = document.getElementById('lx-story-close'); if (cl) cl.onclick = A.closeModal;
+                const cr = document.getElementById('lx-story-create'); if (cr) cr.onclick = () => { A.closeModal(); draft.targetPlatforms = ['ig']; draft.previewPlatform = 'ig'; draft.alsoIgStory = true; space = 'write'; render(); };
+                return;
+              }
+              let storyIdx = 0;
+              function openStorySlide() {
+                const stItem = stories[storyIdx] || stories[0];
+                const isVid = String(stItem.media_type || '').toUpperCase() === 'VIDEO';
+                const mediaSrc = stItem.media_url || stItem.thumbnail_url || '';
+                const timeStr = stItem.timestamp ? new Date(stItem.timestamp).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+                const barsHtml = stories.map((_, i) => `<div style="flex:1;height:3px;border-radius:99px;background:${i <= storyIdx ? '#2563EB' : 'var(--lx-border)'};"></div>`).join('');
+                const stageHtml = mediaSrc
+                  ? (isVid
+                      ? `<video src="${esc(mediaSrc)}" poster="${esc(stItem.thumbnail_url || '')}" controls autoplay muted playsinline style="width:100%;max-height:420px;border-radius:12px;background:#000;display:block;"></video>`
+                      : `<img src="${esc(mediaSrc)}" alt="Instagram Story" style="width:100%;max-height:420px;object-fit:contain;border-radius:12px;background:#000;display:block;">`)
+                  : '<div class="small muted" style="padding:32px;text-align:center;border:1px solid var(--lx-border);border-radius:12px;">Media preview unavailable for this Story (licensed audio or expired URL).</div>';
+                const insHtml = stItem.insights_available
+                  ? `<div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-top:10px;">
+                      <div style="padding:7px 4px;border:1px solid var(--lx-border);border-radius:10px;text-align:center;"><div style="font-size:10.5px;color:var(--lx-muted);">Views</div><div style="font-weight:700;font-size:14px;">${formatCompactNum(stItem.views || 0)}</div></div>
+                      <div style="padding:7px 4px;border:1px solid var(--lx-border);border-radius:10px;text-align:center;"><div style="font-size:10.5px;color:var(--lx-muted);">Reach</div><div style="font-weight:700;font-size:14px;">${formatCompactNum(stItem.reach || 0)}</div></div>
+                      <div style="padding:7px 4px;border:1px solid var(--lx-border);border-radius:10px;text-align:center;"><div style="font-size:10.5px;color:var(--lx-muted);">Replies</div><div style="font-weight:700;font-size:14px;">${formatCompactNum(stItem.replies || 0)}</div></div>
+                      <div style="padding:7px 4px;border:1px solid var(--lx-border);border-radius:10px;text-align:center;"><div style="font-size:10.5px;color:var(--lx-muted);">Shares</div><div style="font-weight:700;font-size:14px;">${formatCompactNum(stItem.shares || 0)}</div></div>
+                      <div style="padding:7px 4px;border:1px solid var(--lx-border);border-radius:10px;text-align:center;"><div style="font-size:10.5px;color:var(--lx-muted);">Actions</div><div style="font-weight:700;font-size:14px;">${formatCompactNum(stItem.interactions || 0)}</div></div>
+                    </div>`
+                  : '<div class="small muted" style="margin-top:8px;">Story views &amp; interactions will appear once Instagram Insights permission is active on this token.</div>';
+                A.openModal({
+                  title: `Live Instagram Story (${storyIdx + 1}/${stories.length})`,
+                  bodyHtml: `
+                    <div style="display:flex;gap:4px;margin-bottom:8px;">${barsHtml}</div>
+                    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+                      <span class="small muted">${esc(timeStr)}</span>
+                      ${stories.length > 1 ? `<div style="display:flex;gap:6px;"><button type="button" class="btn btn-sm" id="lx-story-prev" ${storyIdx === 0 ? 'disabled' : ''}>‹ Prev</button><button type="button" class="btn btn-sm" id="lx-story-next" ${storyIdx >= stories.length - 1 ? 'disabled' : ''}>Next ›</button></div>` : ''}
+                    </div>
+                    ${stageHtml}
+                    ${insHtml}
+                  `,
+                  footerHtml: `${stItem.permalink ? `<a href="${esc(stItem.permalink)}" target="_blank" rel="noopener noreferrer" class="btn">Open on Instagram ↗</a>` : ''}<button type="button" class="btn btn-primary" id="lx-story-done">Done</button>`
+                });
+                const dn = document.getElementById('lx-story-done'); if (dn) dn.onclick = A.closeModal;
+                const pv = document.getElementById('lx-story-prev'); if (pv) pv.onclick = () => { if (storyIdx > 0) { storyIdx--; openStorySlide(); } };
+                const nx = document.getElementById('lx-story-next'); if (nx) nx.onclick = () => { if (storyIdx < stories.length - 1) { storyIdx++; openStorySlide(); } };
+              }
+              openStorySlide();
+            };
+          }
           document.querySelectorAll('[data-close-plat-detail]').forEach(btn => {
             btn.onclick = () => { selectedInsightPlatform = null; render(); };
           });
@@ -2790,6 +2869,8 @@
           if (drySw) drySw.onchange = () => { draft.dryRun = drySw.checked; render(); };
           const appSw = document.getElementById('approve-switch');
           if (appSw) appSw.onchange = () => { draft.approved = appSw.checked; render(); };
+          const igStorySw = document.getElementById('also-ig-story-switch');
+          if (igStorySw) igStorySw.onchange = () => { draft.alsoIgStory = igStorySw.checked; };
 
           const schedBtn = document.getElementById('approve-schedule-btn');
           const postNowBtn = document.getElementById('post-now-btn');
@@ -2832,6 +2913,20 @@
               const pubId = pub.id || (pub.publication && pub.publication.id);
               const rev = pub.revision || (pub.publication && pub.publication.revision) || 1;
               await A.publishPublication(pubId, rev, schedISO);
+              if (draft.alsoIgStory && connectedTargets.includes('ig') && media.length > 0 && st.accounts.ig && st.accounts.ig.backendAccountId) {
+                try {
+                  const igAccId = st.accounts.ig.backendAccountId;
+                  const storyPub = await A.createPublication({
+                    workspace_id: st.backend && st.backend.workspaceId, title: (draft.headline || 'LIFTX') + ' (Story)',
+                    content_profile: 'story', creation_preset: 'story', source_text: '',
+                    scheduled_at: schedISO || undefined, social_account_ids: [igAccId],
+                    renditions: [{ social_account_id: igAccId, body: '', title: (draft.headline || 'LIFTX') + ' (Story)', media }]
+                  });
+                  const storyPubId = storyPub.id || (storyPub.publication && storyPub.publication.id);
+                  const storyRev = storyPub.revision || (storyPub.publication && storyPub.publication.revision) || 1;
+                  await A.publishPublication(storyPubId, storyRev, schedISO);
+                } catch (storyErr) { A.toast('Main post sent, but IG Story failed: ' + (storyErr && storyErr.message || 'error'), true); }
+              }
               st.queue.unshift({
                 id: pubId, sourcePostId: pubId, headline: draft.headline || 'Untitled', category: draft.category,
                 scheduledFor: schedISO || new Date().toISOString(), dryRun: false, photosCount: draft.photos.length,

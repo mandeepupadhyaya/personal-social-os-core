@@ -952,6 +952,20 @@
     return res.json();
   }
 
+  async function fetchAccountStories(accountId, pidHint) {
+    if (!accountId) return [];
+    await ensureBackendSession();
+    const res = await apiFetch('/accounts/' + encodeURIComponent(accountId) + '/stories');
+    const data = await res.json();
+    const stories = (data && Array.isArray(data.stories)) ? data.stories : [];
+    const state = loadState();
+    const pid = pidHint || 'ig';
+    state.accountStories = Object.assign({}, state.accountStories || {});
+    state.accountStories[pid] = { stories, loadedAt: new Date().toISOString() };
+    saveState(state);
+    return stories;
+  }
+
   async function ensureAnalyticsEnabledForConnected() {
     const ids = getConnectedBackendAccountIds();
     if (!ids.length) return { enabledCount: 0, features: [] };
@@ -1546,7 +1560,7 @@
     logOut,
     renderTopbar,
     ensureBackendSession,
-    computeInitials, syncBackendAccounts, syncBackendProfile, updateBackendProfile, syncBackendPublications, syncBackendAnalytics, refreshBackendAnalytics, syncAccountFeatures, enableAccountAnalytics, enableAccountEngagement, ensureAnalyticsEnabledForConnected, fetchPostComments, replyToComment, hideComment, deleteComment, syncAccountPostImports, setAccountPostImports, syncAllPostImports, enableAllSupportedPostImports, getAccountsPendingHistoryChoice, openSyncPreferenceModal, mapBackendPublication, retryFailedPublication, cancelPublication, deletePublication, apiFetch, wakeBackend, createPublication, upsertPublicationRenditions, approvePublication, getPublication, publishPublication, uploadMedia
+    computeInitials, syncBackendAccounts, syncBackendProfile, updateBackendProfile, syncBackendPublications, syncBackendAnalytics, refreshBackendAnalytics, syncAccountFeatures, enableAccountAnalytics, enableAccountEngagement, ensureAnalyticsEnabledForConnected, fetchPostComments, replyToComment, hideComment, deleteComment, fetchAccountStories, syncAccountPostImports, setAccountPostImports, syncAllPostImports, enableAllSupportedPostImports, getAccountsPendingHistoryChoice, openSyncPreferenceModal, mapBackendPublication, retryFailedPublication, cancelPublication, deletePublication, apiFetch, wakeBackend, createPublication, upsertPublicationRenditions, approvePublication, getPublication, publishPublication, uploadMedia
   };
 
   window.SocialAgent = window.SA = window.App = API;
