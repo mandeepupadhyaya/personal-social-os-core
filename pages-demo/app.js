@@ -192,48 +192,112 @@
     };
   }
 
+  let memState = null;
+  let cloudStateHydrated = false;
+  let cloudSaveTimer = null;
+  let lastCloudStateHash = '';
+
+  function extractCloudStatePayload(s) {
+    return {
+      theme: s.theme || 'light',
+      globalPause: !!s.globalPause,
+      aiAutoSchedule: s.aiAutoSchedule !== false,
+      verifyBeforeUpload: !!s.verifyBeforeUpload,
+      historyPreferences: s.historyPreferences || {},
+      achievements: Array.isArray(s.achievements) ? s.achievements : [],
+      templates: Array.isArray(s.templates) ? s.templates : [],
+      notifications: Array.isArray(s.notifications) ? s.notifications.slice(0, 30) : [],
+      auditLog: Array.isArray(s.auditLog) ? s.auditLog.slice(0, 60) : []
+    };
+  }
+
+  function persistMinimalAuthSession(s) {
+    try {
+      // Keep zero workspace data in browser localStorage; persist only minimal auth session pointer.
+      const minimal = {
+        sessionActive: !!s.sessionActive,
+        onboardingDone: !!s.onboardingDone,
+        theme: s.theme || 'light',
+        auth: s.auth || null,
+        backend: s.backend || null
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(minimal));
+    } catch (e) {}
+  }
+
+  function scheduleCloudWorkspaceSave(s) {
+    if (!cloudStateHydrated || !s || !s.backend || !s.backend.token || !s.backend.workspaceId) return;
+    const payload = extractCloudStatePayload(s);
+    const hash = JSON.stringify(payload);
+    if (hash === lastCloudStateHash) return;
+    if (cloudSaveTimer) clearTimeout(cloudSaveTimer);
+    cloudSaveTimer = setTimeout(() => {
+      cloudSaveTimer = null;
+      lastCloudStateHash = hash;
+      apiFetch('/personal-os/workspace-state', {
+        method: 'PUT',
+        body: JSON.stringify({ workspace_id: s.backend.workspaceId, state: payload })
+      }).catch(() => {});
+    }, 600);
+  }
+
+  async function syncWorkspaceState() {
+    const { workspaceId } = await ensureBackendSession();
+    const res = await apiFetch('/personal-os/workspace-state?workspace_id=' + encodeURIComponent(workspaceId));
+    const data = await res.json();
+    const remote = (data && data.state && typeof data.state === 'object') ? data.state : {};
+    const st = loadState();
+    if (remote.theme) st.theme = remote.theme;
+    if (typeof remote.globalPause === 'boolean') st.globalPause = remote.globalPause;
+    if (typeof remote.aiAutoSchedule === 'boolean') st.aiAutoSchedule = remote.aiAutoSchedule;
+    if (typeof remote.verifyBeforeUpload === 'boolean') st.verifyBeforeUpload = remote.verifyBeforeUpload;
+    if (remote.historyPreferences && typeof remote.historyPreferences === 'object') {
+      st.historyPreferences = Object.assign({}, st.historyPreferences || {}, remote.historyPreferences);
+    }
+    if (Array.isArray(remote.achievements)) st.achievements = remote.achievements;
+    if (Array.isArray(remote.templates) && remote.templates.length) st.templates = remote.templates;
+    if (Array.isArray(remote.notifications)) st.notifications = remote.notifications;
+    if (Array.isArray(remote.auditLog)) st.auditLog = remote.auditLog;
+    cloudStateHydrated = true;
+    lastCloudStateHash = JSON.stringify(extractCloudStatePayload(st));
+    saveState(st, { skipCloudSync: true });
+    return remote;
+  }
+
   function loadState() {
+    if (memState) return memState;
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return defaultState();
-      const parsed = JSON.parse(raw);
+      const parsed = raw ? JSON.parse(raw) : {};
       const base = defaultState();
-      const merged = Object.assign({}, base, parsed);
-      merged.profile = Object.assign({}, base.profile, parsed.profile || {});
-      if (merged.auth && merged.auth.signedIn) {
-        if (!merged.profile.name || merged.profile.name === 'Alex Rivera' || merged.profile.name === 'LiftX Member') {
-          if (merged.auth.name) merged.profile.name = merged.auth.name;
-        }
-        if (!merged.profile.email && merged.auth.email) merged.profile.email = merged.auth.email;
-        if (!merged.profile.avatarUrl && merged.auth.picture) merged.profile.avatarUrl = merged.auth.picture;
-        if (!merged.profile.initials || merged.profile.initials === 'AR' || merged.profile.initials === 'LX') {
-          merged.profile.initials = computeInitials(merged.profile.name, merged.profile.email);
-        }
-      }
-      merged.accounts = Object.assign({}, base.accounts, parsed.accounts || {});
-      PLATFORMS.forEach(p => {
-        merged.accounts[p.id] = Object.assign({}, base.accounts[p.id], merged.accounts[p.id] || {});
-        merged.accounts[p.id].permissions = Object.assign({}, base.accounts[p.id].permissions, (merged.accounts[p.id] && merged.accounts[p.id].permissions) || {});
-        merged.accounts[p.id].rules = Object.assign({}, base.accounts[p.id].rules, (merged.accounts[p.id] && merged.accounts[p.id].rules) || {});
+      const merged = Object.assign({}, base, {
+        sessionActive: !!parsed.sessionActive,
+        onboardingDone: !!parsed.onboardingDone,
+        theme: parsed.theme || base.theme,
+        auth: parsed.auth || undefined,
+        backend: parsed.backend || undefined
       });
-      if (!Array.isArray(merged.achievements)) merged.achievements = base.achievements;
-      if (!Array.isArray(merged.templates)) merged.templates = base.templates;
-      if (!Array.isArray(merged.queue)) merged.queue = base.queue;
-      else merged.queue = merged.queue.filter(q => q && q.id !== 'q-101' && q.id !== 'q-102');
-      if (!Array.isArray(merged.notifications)) merged.notifications = base.notifications;
-      if (!Array.isArray(merged.auditLog)) merged.auditLog = base.auditLog;
-      return merged;
+      if (merged.auth && merged.auth.signedIn) {
+        if (merged.auth.name) merged.profile.name = merged.auth.name;
+        if (merged.auth.email) merged.profile.email = merged.auth.email;
+        if (merged.auth.picture) merged.profile.avatarUrl = merged.auth.picture;
+        merged.profile.initials = computeInitials(merged.profile.name, merged.profile.email);
+      }
+      memState = merged;
+      persistMinimalAuthSession(merged);
+      return memState;
     } catch (e) {
-      return defaultState();
+      memState = defaultState();
+      return memState;
     }
   }
 
  const listeners = []; function subscribe(fn) { listeners.push(fn); return () => { const i = listeners.indexOf(fn); if (i >= 0) listeners.splice(i, 1); }; } function escapeHtml(str) { return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
-  function saveState(s) {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
-    } catch (e) {
-      // ignore storage quota errors
+  function saveState(s, opts) {
+    memState = s;
+    persistMinimalAuthSession(s);
+    if (!opts || !opts.skipCloudSync) {
+      scheduleCloudWorkspaceSave(s);
     }
     applyTheme(s.theme); listeners.forEach(fn => { try { fn(s); } catch (e) {} });
     return s;
@@ -1712,7 +1776,7 @@
     logOut,
     renderTopbar,
     ensureBackendSession,
-    computeInitials, syncBackendAccounts, syncBackendProfile, updateBackendProfile, syncBackendPublications, syncBackendAnalytics, refreshBackendAnalytics, syncAccountFeatures, enableAccountAnalytics, enableAccountEngagement, ensureAnalyticsEnabledForConnected, fetchPostComments, replyToComment, hideComment, deleteComment, fetchAccountStories, fetchAccountAudience, syncAccountPostImports, setAccountPostImports, syncAllPostImports, enableAllSupportedPostImports, getAccountsPendingHistoryChoice, openSyncPreferenceModal, mapBackendPublication, retryFailedPublication, cancelPublication, deletePublication, apiFetch, wakeBackend, createPublication, upsertPublicationRenditions, approvePublication, getPublication, publishPublication, uploadMedia
+    computeInitials, syncWorkspaceState, syncBackendAccounts, syncBackendProfile, updateBackendProfile, syncBackendPublications, syncBackendAnalytics, refreshBackendAnalytics, syncAccountFeatures, enableAccountAnalytics, enableAccountEngagement, ensureAnalyticsEnabledForConnected, fetchPostComments, replyToComment, hideComment, deleteComment, fetchAccountStories, fetchAccountAudience, syncAccountPostImports, setAccountPostImports, syncAllPostImports, enableAllSupportedPostImports, getAccountsPendingHistoryChoice, openSyncPreferenceModal, mapBackendPublication, retryFailedPublication, cancelPublication, deletePublication, apiFetch, wakeBackend, createPublication, upsertPublicationRenditions, approvePublication, getPublication, publishPublication, uploadMedia
   };
 
   window.SocialAgent = window.SA = window.App = API;

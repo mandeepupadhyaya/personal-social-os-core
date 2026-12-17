@@ -291,7 +291,7 @@
 </head>
 <body>
   <div id="workspace-app"></div>
-  <script src="app.js?v=20261218c"></script>
+  <script src="app.js?v=20261218d"></script>
   <script>
     (function () {
       const A = window.App;
@@ -3514,10 +3514,11 @@
       }
       A.subscribe(scheduleSubRender);
       render();
+      window.addEventListener('pageshow', (evt) => { if (evt && evt.persisted) render(); });
       if (initState.backend && initState.backend.token) {
         syncingQueue = true;
         suppressSubRender = true;
-        Promise.allSettled([A.syncBackendAccounts(), A.syncBackendProfile(), A.syncBackendPublications()]).then(async () => {
+        Promise.allSettled([A.syncWorkspaceState ? A.syncWorkspaceState() : Promise.resolve(), A.syncBackendAccounts(), A.syncBackendProfile(), A.syncBackendPublications()]).then(async () => {
           try {
             const [anRes, impRes] = await Promise.all([
               A.ensureAnalyticsEnabledForConnected().catch(() => ({ enabledCount: 0 })),

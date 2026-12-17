@@ -332,7 +332,7 @@
     </div>
   </main>
 
-  <script src="app.js?v=20261218c"></script>
+  <script src="app.js?v=20261218d"></script>
   <script>
     (function () {
       var STORAGE_KEY = 'social_media_agent_v2';
@@ -516,7 +516,7 @@ var GOOGLE_SCOPES = 'openid email profile';
             var current = loadStateSafe();
             current.sessionActive = !!(current.auth && current.auth.signedIn && current.backend && current.backend.token);
             saveStateSafe(current);
-            if (current.sessionActive) window.location.href = destination;
+            if (current.sessionActive) window.location.replace(destination);
             else showSessionError('Unable to start your session. Please try again.');
           }).catch(function (err) {
             showSessionError((err && err.message) || 'Unable to start your session. Please try again.');

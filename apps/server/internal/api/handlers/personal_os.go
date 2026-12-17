@@ -42,6 +42,7 @@ type PersonalOSHandler struct {
 	workspacePolicies map[string]personalos.WorkspacePolicy
 	aiVariantCache    map[string]aiVariantCacheEntry
 	aiWorkspaceCalls  map[string][]time.Time
+	clientStates      map[string]map[string]any
 }
 
 type aiVariantCacheEntry struct {
@@ -190,6 +191,26 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 		Tags:        []string{"PersonalSocialOS"},
 		Middlewares: huma.Middlewares{authMiddleware},
 	}, h.handleGetWorkspacePolicy)
+
+	huma.Register(api, huma.Operation{
+		OperationID: "personal-os-workspace-state-get",
+		Method:      http.MethodGet,
+		Path:        "/personal-os/workspace-state",
+		Summary:     "Get cloud-persisted workspace client state",
+		Description: "Return cloud-persisted drafts, templates, theme, preferences, and audit log for a workspace",
+		Tags:        []string{"PersonalSocialOS"},
+		Middlewares: huma.Middlewares{authMiddleware},
+	}, h.handleGetWorkspaceState)
+
+	huma.Register(api, huma.Operation{
+		OperationID: "personal-os-workspace-state-put",
+		Method:      http.MethodPut,
+		Path:        "/personal-os/workspace-state",
+		Summary:     "Save cloud-persisted workspace client state",
+		Description: "Persist drafts, templates, theme, preferences, and audit log in PostgreSQL",
+		Tags:        []string{"PersonalSocialOS"},
+		Middlewares: huma.Middlewares{authMiddleware},
+	}, h.handlePutWorkspaceState)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "personal-os-policy-set",
