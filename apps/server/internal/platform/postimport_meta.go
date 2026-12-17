@@ -126,10 +126,7 @@ func nativeGraphOriginal(post nativeGraphPost, accountID, provider string) bool 
 	}
 	if provider == providerInstagram {
 		pt := strings.ToUpper(strings.TrimSpace(post.MediaProductType))
-		if pt == "REELS" || pt == "STORY" || pt == "AD" {
-			return false
-		}
-		if strings.Contains(strings.ToLower(post.Permalink), "/reel/") {
+		if pt == "STORY" || pt == "AD" {
 			return false
 		}
 	}

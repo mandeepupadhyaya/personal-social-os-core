@@ -1602,11 +1602,11 @@
         const an = s.analytics || null;
         const accAn = getPlatformAccountAnalytics(an, p.id);
         const isIgReel = (url) => p.id === 'ig' && String(url || '').toLowerCase().includes('/reel/');
-        const pContent = getPlatformContentAnalytics(an, p.id).filter(c => !isIgReel(c && c.external_url));
+        const pContent = getPlatformContentAnalytics(an, p.id);
         const featAn = (s.accountFeatures && s.accountFeatures[p.id] && s.accountFeatures[p.id].analytics) || null;
         const statusMeta = getPlatformStatusMeta(accAn, isConn, featAn);
         const importData = (s.postImports && s.postImports[p.id]) || null;
-        const importedPosts = (Array.isArray(importData && importData.posts) ? importData.posts : []).filter(ip => !isIgReel(ip && ip.external_url));
+        const importedPosts = Array.isArray(importData && importData.posts) ? importData.posts : [];
 
         const pDests = allDests.filter(d => d.platformId === p.id);
         const pPub = pDests.filter(d => d.status === 'published').length;
@@ -1703,6 +1703,7 @@
                   <div style="font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(titleText)}</div>
                   <div style="display:flex;align-items:center;gap:8px;margin-top:2px;flex-wrap:wrap;">
                     ${dt ? `<span style="font-size:11px;color:var(--lx-muted);">${esc(dt)}</span>` : ''}
+                    ${isIgReel(postUrl) ? '<span class="lx-pill">Reel</span>' : ''}
                     ${metricsLine}
                   </div>
                 </div>
@@ -2171,11 +2172,16 @@
                 </div>
               </div>
               ${insightsTab === 'engagement' ? (() => {
-                const pLikes = anContent.reduce((sum, c) => sum + getContentMetric(c, 'likes'), 0);
-                const pComments = anContent.reduce((sum, c) => sum + getContentMetric(c, 'comments'), 0);
-                const pShares = anContent.reduce((sum, c) => sum + getContentMetric(c, 'shares') + getContentMetric(c, 'reposts') + getContentMetric(c, 'quotes'), 0);
-                const pSaves = anContent.reduce((sum, c) => sum + getContentMetric(c, 'saves'), 0);
-                const pClicks = anContent.reduce((sum, c) => sum + getContentMetric(c, 'clicks'), 0);
+                let pLikes = 0, pComments = 0, pShares = 0, pSaves = 0, pClicks = 0;
+                A.PLATFORMS.forEach(pl => {
+                  const plC = getPlatformContentAnalytics(an, pl.id);
+                  const plM = (getPlatformAccountAnalytics(an, pl.id) || {}).metrics || {};
+                  pLikes += Math.max(plC.reduce((sum, c) => sum + getContentMetric(c, 'likes'), 0), Number(plM.likes) || 0);
+                  pComments += Math.max(plC.reduce((sum, c) => sum + getContentMetric(c, 'comments'), 0), Number(plM.comments) || 0);
+                  pShares += Math.max(plC.reduce((sum, c) => sum + getContentMetric(c, 'shares') + getContentMetric(c, 'reposts') + getContentMetric(c, 'quotes'), 0), (Number(plM.shares) || 0) + (Number(plM.reposts) || 0) + (Number(plM.quotes) || 0));
+                  pSaves += plC.reduce((sum, c) => sum + getContentMetric(c, 'saves'), 0);
+                  pClicks += plC.reduce((sum, c) => sum + getContentMetric(c, 'clicks'), 0);
+                });
                 return `<div style="display:grid;gap:12px;padding:6px 0;">
                   <div style="font-size:12px;font-weight:700;color:var(--lx-muted);text-transform:uppercase;letter-spacing:0.04em;">Portfolio Interactions (${insightsRange.toUpperCase()})</div>
                   <div style="display:grid;gap:8px;">
@@ -2188,6 +2194,10 @@
                   return { id: pl.id, name: pl.name, val: Number(acc && acc.metrics && acc.metrics.followers) || 0 };
                 });
                 const pFolSum = pFolRows.reduce((s, r) => s + r.val, 0);
+                const igAud = (s.accountAudience && s.accountAudience.ig) || null;
+                const igDemoRows = (igAud && igAud.demographics_available && Array.isArray(igAud.top_cities) && igAud.top_cities.length)
+                  ? `<div style="padding:10px 12px;border:1px solid var(--lx-border);border-radius:10px;background:var(--lx-subtle);display:grid;gap:6px;"><div style="font-size:11.5px;font-weight:700;">Top Instagram Cities</div>${igAud.top_cities.slice(0, 4).map(r => `<div style="display:flex;justify-content:space-between;font-size:12px;"><span>${esc(r.label)}</span><strong>${r.pct}%</strong></div>`).join('')}</div>`
+                  : `<div class="small muted" style="padding:10px 12px;border:1px solid var(--lx-border);border-radius:10px;background:var(--lx-subtle);">Click Instagram → Audience (or ↻ Refresh) to load live Instagram city, country, and age/gender demographics.</div>`;
                 return `<div style="display:grid;gap:12px;padding:6px 0;">
                   <div style="font-size:12px;font-weight:700;color:var(--lx-muted);text-transform:uppercase;letter-spacing:0.04em;">Audience Across Connected Platforms</div>
                   <div style="display:grid;gap:10px;">
@@ -2196,7 +2206,7 @@
                       return `<div><div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:4px;"><span style="display:inline-flex;align-items:center;gap:6px;">${platformIconSvg(r.id, 13)}<strong>${r.name}</strong></span><span>${formatCompactNum(r.val)} ${pFolSum > 0 ? '(' + pct + '%)' : ''}</span></div><div style="height:8px;border-radius:99px;background:var(--lx-subtle);overflow:hidden;"><div style="height:100%;width:${pct}%;background:linear-gradient(90deg,#1D4ED8,#60A5FA);border-radius:99px;"></div></div></div>`;
                     }).join('')}
                   </div>
-                  <div class="small muted" style="padding:10px 12px;border:1px solid var(--lx-border);border-radius:10px;background:var(--lx-subtle);">Demographics (locations, age ranges, gender) appear automatically per platform once 100+ accounts interact with your content in the selected period.</div>
+                  ${igDemoRows}
                 </div>`;
               })() : `<div class="lx-tall-chart">${tallChartSvg}</div>`)}
             </div>

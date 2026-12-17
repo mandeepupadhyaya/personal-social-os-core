@@ -801,7 +801,7 @@ func (s *Service) recordSuccess(
 			if _, err := tx.NewInsert().Model(snapshot).On("CONFLICT DO NOTHING").Exec(ctx); err != nil {
 				return fmt.Errorf("store account analytics snapshot: %w", err)
 			}
-		} else {
+		} else if subjectType == subjectRendition {
 			snapshot := &models.AnalyticsRenditionSnapshot{
 				ID:                 uuid.NewString(),
 				WorkspaceID:        account.WorkspaceID,
