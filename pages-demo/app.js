@@ -1198,22 +1198,45 @@
 
   function getAccountsPendingHistoryChoice(state) {
     const st = state || loadState();
-    const prefs = (st && st.historyPreferences) || {};
-    return PLATFORMS
+    const prefs = Object.assign({}, (st && st.historyPreferences) || {});
+    const imports = (st && st.postImports) || {};
+    const features = (st && st.accountFeatures) || {};
+    let hydrated = false;
+    const pending = PLATFORMS
       .map(p => {
         const acc = st.accounts && st.accounts[p.id];
-        if (acc && acc.connected && acc.backendAccountId && !prefs[acc.backendAccountId]) {
-          return {
-            pid: p.id,
-            name: p.name,
-            id: acc.backendAccountId,
-            handle: acc.handle || '',
-            displayName: acc.displayName || p.name
+        if (!acc || !acc.connected || !acc.backendAccountId) return null;
+        if (prefs[acc.backendAccountId]) return null;
+        const imp = imports[p.id];
+        const feat = features[p.id];
+        const alreadyConfiguredInCloud = !!(
+          (imp && (imp.enabled === true || (Array.isArray(imp.posts) && imp.posts.length > 0))) ||
+          (feat && feat.analytics && feat.analytics.stored_enabled === true)
+        );
+        if (alreadyConfiguredInCloud) {
+          prefs[acc.backendAccountId] = {
+            mode: (imp && imp.enabled) ? 'past' : 'fresh',
+            decidedAt: new Date().toISOString(),
+            platformId: p.id,
+            hydratedFromCloud: true
           };
+          hydrated = true;
+          return null;
         }
-        return null;
+        return {
+          pid: p.id,
+          name: p.name,
+          id: acc.backendAccountId,
+          handle: acc.handle || '',
+          displayName: acc.displayName || p.name
+        };
       })
       .filter(Boolean);
+    if (hydrated && !state) {
+      st.historyPreferences = prefs;
+      saveState(st);
+    }
+    return pending;
   }
 
   function openSyncPreferenceModal(pendingList, onDone) {
