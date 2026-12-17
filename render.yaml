@@ -12,13 +12,29 @@ services:
         value: "8080"
       - key: OPENPOST_EDITION
         value: "selfhost"
-      - key: OPENPOST_DATABASE_DRIVER
-        value: "sqlite"
-      - key: OPENPOST_DATABASE_PATH
-        value: "file:/tmp/openpost.db?cache=shared&mode=rwc"
       - key: OPENPOST_EXTRA_CORS_ORIGINS
         value: "https://mandeepupadhyaya.github.io"
       - key: OPENPOST_APP_URL
+        sync: false
+      # Permanent external PostgreSQL (Neon or Supabase free tier — never expires/wipes on Render sleep)
+      - key: OPENPOST_DATABASE_URL
+        sync: false
+      # Permanent S3-compatible media storage (Cloudflare R2: 10 GB free, $0 egress)
+      - key: OPENPOST_STORAGE_DRIVER
+        sync: false
+      - key: OPENPOST_S3_ENDPOINT
+        sync: false
+      - key: OPENPOST_S3_REGION
+        sync: false
+      - key: OPENPOST_S3_BUCKET
+        sync: false
+      - key: OPENPOST_S3_ACCESS_KEY_ID
+        sync: false
+      - key: OPENPOST_S3_SECRET_ACCESS_KEY
+        sync: false
+      - key: OPENPOST_S3_PUBLIC_BASE_URL
+        sync: false
+      - key: OPENPOST_S3_FORCE_PATH_STYLE
         sync: false
       - key: X_CLIENT_ID
         sync: false

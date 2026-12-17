@@ -905,12 +905,12 @@
       enabled: true,
       source: 'liftx_dashboard'
     }));
-    const res = await apiFetch('/workspaces/' + encodeURIComponent(workspaceId) + '/account-features', {
-      method: 'PUT',
-      body: JSON.stringify({ choices })
+    const res = await apiFetch('/account-features', {
+      method: 'POST',
+      body: JSON.stringify({ workspace_id: workspaceId, choices })
     });
-    const data = await res.json();
-    const list = (data && Array.isArray(data.features)) ? data.features : [];
+    const raw = await res.json();
+    const list = Array.isArray(raw) ? raw : (Array.isArray(raw && raw.features) ? raw.features : []);
     await syncAccountFeatures(ids).catch(() => {});
     return list;
   }

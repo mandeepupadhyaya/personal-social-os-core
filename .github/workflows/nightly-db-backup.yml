@@ -1,0 +1,63 @@
+name: Nightly LIFTX PostgreSQL Backup
+
+on:
+  schedule:
+    # Runs daily at 02:30 IST (21:00 UTC)
+    - cron: '0 21 * * *'
+  workflow_dispatch:
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check required secrets
+        id: check
+        env:
+          DB_URL: ${{ secrets.OPENPOST_DATABASE_URL }}
+        run: |
+          if [ -z "$DB_URL" ]; then
+            echo "OPENPOST_DATABASE_URL secret is not configured yet — skipping backup."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install PostgreSQL 17 client and rclone
+        if: steps.check.outputs.ready == 'true'
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y postgresql-client rclone
+
+      - name: Create compressed SQL dump
+        if: steps.check.outputs.ready == 'true'
+        env:
+          DB_URL: ${{ secrets.OPENPOST_DATABASE_URL }}
+        run: |
+          STAMP=$(date -u +%Y-%m-%d_%H%M%S)
+          FILE="liftx-db-${STAMP}.sql.gz"
+          pg_dump "$DB_URL" --no-owner --no-acl | gzip -9 > "$FILE"
+          echo "BACKUP_FILE=$FILE" >> "$GITHUB_ENV"
+          ls -lh "$FILE"
+
+      - name: Upload backup to Google Drive (if RCLONE_GDRIVE_CONFIG is set)
+        if: steps.check.outputs.ready == 'true'
+        env:
+          RCLONE_CONF: ${{ secrets.RCLONE_GDRIVE_CONFIG }}
+        run: |
+          if [ -z "$RCLONE_CONF" ]; then
+            echo "RCLONE_GDRIVE_CONFIG secret not set — skipping Google Drive upload."
+            exit 0
+          fi
+          mkdir -p ~/.config/rclone
+          printf "%s" "$RCLONE_CONF" > ~/.config/rclone/rclone.conf
+          rclone copyto "$BACKUP_FILE" "gdrive:LIFTX-Backups/$BACKUP_FILE"
+          # Prune backups older than 30 days in Google Drive
+          rclone delete "gdrive:LIFTX-Backups" --min-age 30d
+
+      - name: Retain backup as short-lived GitHub artifact (7 days)
+        if: steps.check.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: liftx-db-backup-${{ github.run_id }}
+          path: ${{ env.BACKUP_FILE }}
+          retention-days: 7

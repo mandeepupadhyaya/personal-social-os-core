@@ -279,7 +279,7 @@
 </head>
 <body>
   <div id="workspace-app"></div>
-  <script src="app.js?v=20261217c"></script>
+  <script src="app.js?v=20261217d"></script>
   <script>
     (function () {
       const A = window.App;
@@ -2675,17 +2675,20 @@
                 return;
               }
               let storyIdx = 0;
+              let storyMuted = true;
               function openStorySlide() {
                 const stItem = stories[storyIdx] || stories[0];
                 const isVid = String(stItem.media_type || '').toUpperCase() === 'VIDEO';
                 const mediaSrc = stItem.media_url || stItem.thumbnail_url || '';
+                const igAcc = (A.getState().accounts && A.getState().accounts.ig) || {};
+                const igHandle = igAcc.handle || 'Instagram';
                 const timeStr = stItem.timestamp ? new Date(stItem.timestamp).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
-                const barsHtml = stories.map((_, i) => `<div style="flex:1;height:3px;border-radius:99px;background:${i <= storyIdx ? '#2563EB' : 'var(--lx-border)'};"></div>`).join('');
-                const stageHtml = mediaSrc
+                const barsHtml = stories.map((_, i) => `<div style="flex:1;height:2.5px;border-radius:99px;background:${i <= storyIdx ? '#FFFFFF' : 'rgba(255,255,255,0.34)'};"></div>`).join('');
+                const mediaHtml = mediaSrc
                   ? (isVid
-                      ? `<video src="${esc(mediaSrc)}" poster="${esc(stItem.thumbnail_url || '')}" controls autoplay muted playsinline style="width:100%;max-height:420px;border-radius:12px;background:#000;display:block;"></video>`
-                      : `<img src="${esc(mediaSrc)}" alt="Instagram Story" style="width:100%;max-height:420px;object-fit:contain;border-radius:12px;background:#000;display:block;">`)
-                  : '<div class="small muted" style="padding:32px;text-align:center;border:1px solid var(--lx-border);border-radius:12px;">Media preview unavailable for this Story (licensed audio or expired URL).</div>';
+                      ? `<video id="lx-story-video" src="${esc(mediaSrc)}" poster="${esc(stItem.thumbnail_url || '')}" autoplay ${storyMuted ? 'muted' : ''} playsinline loop disablePictureInPicture controlsList="nodownload noplaybackrate noremoteplayback" oncontextmenu="return false;" style="width:100%;height:100%;object-fit:cover;display:block;pointer-events:none;"></video>`
+                      : `<img src="${esc(mediaSrc)}" alt="Live Story" draggable="false" oncontextmenu="return false;" style="width:100%;height:100%;object-fit:cover;display:block;user-select:none;pointer-events:none;">`)
+                  : '<div style="width:100%;height:100%;display:grid;place-items:center;padding:28px;text-align:center;color:rgba(255,255,255,0.75);font-size:13px;">Preview unavailable for this Story (licensed audio or expired link).</div>';
                 const insHtml = stItem.insights_available
                   ? `<div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-top:10px;">
                       <div style="padding:7px 4px;border:1px solid var(--lx-border);border-radius:10px;text-align:center;"><div style="font-size:10.5px;color:var(--lx-muted);">Views</div><div style="font-weight:700;font-size:14px;">${formatCompactNum(stItem.views || 0)}</div></div>
@@ -2696,21 +2699,39 @@
                     </div>`
                   : '<div class="small muted" style="margin-top:8px;">Story views &amp; interactions will appear once Instagram Insights permission is active on this token.</div>';
                 A.openModal({
-                  title: `Live Instagram Story (${storyIdx + 1}/${stories.length})`,
+                  title: `LIFTX Story · ${storyIdx + 1}/${stories.length}`,
                   bodyHtml: `
-                    <div style="display:flex;gap:4px;margin-bottom:8px;">${barsHtml}</div>
-                    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
-                      <span class="small muted">${esc(timeStr)}</span>
-                      ${stories.length > 1 ? `<div style="display:flex;gap:6px;"><button type="button" class="btn btn-sm" id="lx-story-prev" ${storyIdx === 0 ? 'disabled' : ''}>‹ Prev</button><button type="button" class="btn btn-sm" id="lx-story-next" ${storyIdx >= stories.length - 1 ? 'disabled' : ''}>Next ›</button></div>` : ''}
+                    <div id="lx-story-stage" oncontextmenu="return false;" style="position:relative;width:100%;max-width:340px;aspect-ratio:9/16;margin:0 auto;border-radius:16px;overflow:hidden;background:#0B0F17;user-select:none;box-shadow:0 14px 36px rgba(15,23,42,0.28);">
+                      ${mediaHtml}
+                      <div style="position:absolute;inset:0 0 auto 0;padding:10px 12px 24px;background:linear-gradient(180deg,rgba(0,0,0,0.68) 0%,rgba(0,0,0,0) 100%);pointer-events:none;">
+                        <div style="display:flex;gap:4px;margin-bottom:8px;">${barsHtml}</div>
+                        <div style="display:flex;align-items:center;justify-content:space-between;color:#fff;">
+                          <div style="display:flex;align-items:center;gap:7px;font-size:12.5px;font-weight:600;">
+                            ${platformIconSvg('ig', 14, true)}
+                            <span>${esc(igHandle)}</span>
+                            <span style="opacity:0.75;font-weight:400;font-size:11px;">${esc(timeStr)}</span>
+                          </div>
+                        </div>
+                      </div>
+                      ${isVid ? `<button type="button" id="lx-story-mute" aria-label="Toggle sound" style="position:absolute;top:24px;right:12px;z-index:4;width:30px;height:30px;border-radius:50%;border:0;background:rgba(0,0,0,0.52);color:#fff;cursor:pointer;display:grid;place-items:center;font-size:13px;">${storyMuted ? '🔇' : '🔊'}</button>` : ''}
+                      <div id="lx-story-tap-prev" title="Previous Story" style="position:absolute;top:0;left:0;width:38%;height:100%;cursor:pointer;z-index:3;"></div>
+                      <div id="lx-story-tap-next" title="Next Story" style="position:absolute;top:0;right:0;width:62%;height:100%;cursor:pointer;z-index:3;"></div>
                     </div>
-                    ${stageHtml}
                     ${insHtml}
                   `,
-                  footerHtml: `${stItem.permalink ? `<a href="${esc(stItem.permalink)}" target="_blank" rel="noopener noreferrer" class="btn">Open on Instagram ↗</a>` : ''}<button type="button" class="btn btn-primary" id="lx-story-done">Done</button>`
+                  footerHtml: `<button type="button" class="btn btn-primary" id="lx-story-done">Close</button>`
                 });
                 const dn = document.getElementById('lx-story-done'); if (dn) dn.onclick = A.closeModal;
-                const pv = document.getElementById('lx-story-prev'); if (pv) pv.onclick = () => { if (storyIdx > 0) { storyIdx--; openStorySlide(); } };
-                const nx = document.getElementById('lx-story-next'); if (nx) nx.onclick = () => { if (storyIdx < stories.length - 1) { storyIdx++; openStorySlide(); } };
+                const tp = document.getElementById('lx-story-tap-prev'); if (tp) tp.onclick = () => { if (storyIdx > 0) { storyIdx--; openStorySlide(); } };
+                const tn = document.getElementById('lx-story-tap-next'); if (tn) tn.onclick = () => { if (storyIdx < stories.length - 1) { storyIdx++; openStorySlide(); } else { A.closeModal(); } };
+                const mb = document.getElementById('lx-story-mute');
+                if (mb) mb.onclick = (e) => {
+                  e.stopPropagation();
+                  storyMuted = !storyMuted;
+                  const v = document.getElementById('lx-story-video');
+                  if (v) v.muted = storyMuted;
+                  mb.textContent = storyMuted ? '🔇' : '🔊';
+                };
               }
               openStorySlide();
             };
