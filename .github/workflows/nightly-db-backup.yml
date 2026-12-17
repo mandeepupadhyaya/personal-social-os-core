@@ -39,20 +39,20 @@ jobs:
           echo "BACKUP_FILE=$FILE" >> "$GITHUB_ENV"
           ls -lh "$FILE"
 
-      - name: Upload backup to Google Drive (if RCLONE_GDRIVE_CONFIG is set)
+      - name: Upload backup to private Cloudflare R2 bucket (liftx-db-backups)
         if: steps.check.outputs.ready == 'true'
         env:
-          RCLONE_CONF: ${{ secrets.RCLONE_GDRIVE_CONFIG }}
+          RCLONE_R2: ${{ secrets.RCLONE_R2_CONFIG }}
         run: |
-          if [ -z "$RCLONE_CONF" ]; then
-            echo "RCLONE_GDRIVE_CONFIG secret not set — skipping Google Drive upload."
+          if [ -z "$RCLONE_R2" ]; then
+            echo "RCLONE_R2_CONFIG secret not set — skipping Cloudflare R2 upload."
             exit 0
           fi
           mkdir -p ~/.config/rclone
-          printf "%s" "$RCLONE_CONF" > ~/.config/rclone/rclone.conf
-          rclone copyto "$BACKUP_FILE" "gdrive:LIFTX-Backups/$BACKUP_FILE"
-          # Prune backups older than 30 days in Google Drive
-          rclone delete "gdrive:LIFTX-Backups" --min-age 30d
+          printf "%s\n" "$RCLONE_R2" > ~/.config/rclone/rclone.conf
+          rclone copyto "$BACKUP_FILE" "r2:liftx-db-backups/$BACKUP_FILE"
+          # Prune backup snapshots older than 30 days (live DB data is never touched)
+          rclone delete "r2:liftx-db-backups" --min-age 30d
 
       - name: Retain backup as short-lived GitHub artifact (7 days)
         if: steps.check.outputs.ready == 'true'
