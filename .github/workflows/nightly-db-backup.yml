@@ -22,20 +22,20 @@ jobs:
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Install PostgreSQL 17 client and rclone
+      - name: Install rclone
         if: steps.check.outputs.ready == 'true'
         run: |
           sudo apt-get update -y
-          sudo apt-get install -y postgresql-client rclone
+          sudo apt-get install -y rclone
 
-      - name: Create compressed SQL dump
+      - name: Create compressed SQL dump (Postgres 18)
         if: steps.check.outputs.ready == 'true'
         env:
           DB_URL: ${{ secrets.OPENPOST_DATABASE_URL }}
         run: |
           STAMP=$(date -u +%Y-%m-%d_%H%M%S)
           FILE="liftx-db-${STAMP}.sql.gz"
-          pg_dump "$DB_URL" --no-owner --no-acl | gzip -9 > "$FILE"
+          docker run --rm -e DB_URL postgres:18-alpine sh -c 'pg_dump "$DB_URL" --no-owner --no-acl' | gzip -9 > "$FILE"
           echo "BACKUP_FILE=$FILE" >> "$GITHUB_ENV"
           ls -lh "$FILE"
 
