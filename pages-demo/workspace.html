@@ -302,6 +302,7 @@
       let calPlatformFilter = 'all';
       let dragEventId = null;
       let insightsRange = '30d';
+      let insightsTab = 'overview';
       let pieYaw = 0;
       let piePitch = 0.69;
       let lastPieSlices = [];
@@ -1734,7 +1735,12 @@
               })() : `<span style="display:inline-flex;align-items:center;gap:8px;font-size:16px;font-weight:700;">${platformIconSvg(p.id, 18)}${p.name}</span>`}
               <span class="lx-pill ${statusMeta.cls}">${esc(statusMeta.badge)}</span>
             </div>
-            <div style="display:flex;gap:8px;align-items:center;">
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <div class="segmented-control">
+                <button type="button" class="seg-btn ${insightsTab === 'overview' ? 'active' : ''}" data-ins-tab="overview">Overview</button>
+                <button type="button" class="seg-btn ${insightsTab === 'engagement' ? 'active' : ''}" data-ins-tab="engagement">Engagement</button>
+                <button type="button" class="seg-btn ${insightsTab === 'audience' ? 'active' : ''}" data-ins-tab="audience">Audience</button>
+              </div>
               <div class="segmented-control">
                 <button type="button" class="seg-btn ${insightsRange === '7d' ? 'active' : ''}" data-ins-range="7d">7D</button>
                 <button type="button" class="seg-btn ${insightsRange === '30d' ? 'active' : ''}" data-ins-range="30d">30D</button>
@@ -1765,10 +1771,42 @@
             <div class="lx-card lx-kpi"><div class="lx-kpi-head"><span>Live Posts</span><span class="lx-pill">${pRate}%</span></div><div class="lx-kpi-val">${livePostsCount}</div></div>
           </section>
 
-          <section class="plat-detail-charts">
-            <div class="lx-card lx-panel"><div class="lx-panel-head"><h2 class="lx-panel-title">Post Engagement</h2><span class="lx-pill">${insightsRange.toUpperCase()}</span></div><div class="svg-chart-wrap">${engSvg}</div></div>
-            <div class="lx-card lx-panel"><div class="lx-panel-head"><h2 class="lx-panel-title">Recent Posts</h2><div style="display:flex;align-items:center;gap:6px;">${nativeSyncControlHtml}<span class="lx-pill">${livePostsCount} live</span></div></div><div style="display:grid;gap:8px;max-height:220px;overflow:auto;">${recentPosts}</div></div>
-          </section>
+          ${insightsTab === 'engagement' ? `
+            <section class="plat-detail-charts">
+              <div class="lx-card lx-panel">
+                <div class="lx-panel-head"><h2 class="lx-panel-title">Actions after viewing</h2><span class="lx-pill">${insightsRange.toUpperCase()}</span></div>
+                <div style="display:grid;gap:10px;">
+                  <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border:1px solid var(--lx-border);border-radius:10px;background:var(--lx-subtle);"><span style="font-size:13px;font-weight:500;">Profile visits / clicks</span><strong style="font-size:15px;">${formatCompactNum(totalClicks)}</strong></div>
+                  <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border:1px solid var(--lx-border);border-radius:10px;background:var(--lx-subtle);"><span style="font-size:13px;font-weight:500;">Follows gained</span><strong style="font-size:15px;">${followerDelta !== null ? ((followerDelta >= 0 ? '+' : '') + formatCompactNum(followerDelta)) : '—'}</strong></div>
+                </div>
+              </div>
+              <div class="lx-card lx-panel">
+                <div class="lx-panel-head"><h2 class="lx-panel-title">Interactions</h2><span class="lx-pill">${pContent.length} tracked</span></div>
+                <div style="display:grid;gap:8px;">
+                  ${[['Likes', totalLikes], ['Comments', totalComments], ['Shares / Reposts', totalShares], ['Saves', totalSaves], ['Clicks', totalClicks]].map(([lbl, val]) => `<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border:1px solid var(--lx-border);border-radius:10px;background:var(--lx-subtle);"><span style="font-size:13px;color:var(--lx-muted);">${lbl}</span><strong style="font-size:14.5px;">${formatCompactNum(val)}</strong></div>`).join('')}
+                </div>
+              </div>
+            </section>
+          ` : (insightsTab === 'audience' ? `
+            <section class="plat-detail-charts">
+              <div class="lx-card lx-panel">
+                <div class="lx-panel-head"><h2 class="lx-panel-title">Audience reach</h2><span class="lx-pill">${esc(p.name)}</span></div>
+                <div style="display:grid;gap:12px;">
+                  <div><div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:5px;"><span>Total followers</span><strong>${followers > 0 ? formatCompactNum(followers) : '—'}</strong></div><div style="height:8px;border-radius:99px;background:var(--lx-subtle);overflow:hidden;"><div style="height:100%;width:${followers > 0 ? '100%' : '0%'};background:linear-gradient(90deg,#1D4ED8,#60A5FA);border-radius:99px;"></div></div></div>
+                  <div class="small muted">Followers vs. non-followers split appears automatically once ${esc(p.name)} Insights reports view sources for your content.</div>
+                </div>
+              </div>
+              <div class="lx-card lx-panel">
+                <div class="lx-panel-head"><h2 class="lx-panel-title">Audience details</h2><span class="lx-pill">${esc(statusMeta.badge)}</span></div>
+                <div style="padding:14px;border:1px solid var(--lx-border);border-radius:10px;background:var(--lx-subtle);font-size:12.5px;color:var(--lx-muted);line-height:1.55;">Demographics (top locations, age ranges, and gender) unlock once at least <strong>100 accounts</strong> interact with your content during the selected period.</div>
+              </div>
+            </section>
+          ` : `
+            <section class="plat-detail-charts">
+              <div class="lx-card lx-panel"><div class="lx-panel-head"><h2 class="lx-panel-title">Post Engagement</h2><span class="lx-pill">${insightsRange.toUpperCase()}</span></div><div class="svg-chart-wrap">${engSvg}</div></div>
+              <div class="lx-card lx-panel"><div class="lx-panel-head"><h2 class="lx-panel-title">Recent Posts</h2><div style="display:flex;align-items:center;gap:6px;">${nativeSyncControlHtml}<span class="lx-pill">${livePostsCount} live</span></div></div><div style="display:grid;gap:8px;max-height:220px;overflow:auto;">${recentPosts}</div></div>
+            </section>
+          `)}
         `;
       }
 
@@ -2037,7 +2075,12 @@
                   <h2 class="lx-panel-title">Portfolio Performance</h2>
                   <span class="lx-pill">${hasLiveTrendValues ? 'Visibility · Eng' : primaryLabel}</span>
                 </div>
-                <div style="display:flex;align-items:center;gap:8px;">
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <div class="segmented-control">
+                    <button type="button" class="seg-btn ${insightsTab === 'overview' ? 'active' : ''}" data-ins-tab="overview">Overview</button>
+                    <button type="button" class="seg-btn ${insightsTab === 'engagement' ? 'active' : ''}" data-ins-tab="engagement">Engagement</button>
+                    <button type="button" class="seg-btn ${insightsTab === 'audience' ? 'active' : ''}" data-ins-tab="audience">Audience</button>
+                  </div>
                   <div class="segmented-control">
                     <button type="button" class="seg-btn ${insightsRange === '7d' ? 'active' : ''}" data-ins-range="7d">7D</button>
                     <button type="button" class="seg-btn ${insightsRange === '30d' ? 'active' : ''}" data-ins-range="30d">30D</button>
@@ -2046,7 +2089,35 @@
                   <button type="button" class="btn btn-sm" id="insights-sync-btn" title="Refresh live analytics" ${syncingQueue ? 'disabled' : ''}>${syncingQueue ? '…' : '↻'}</button>
                 </div>
               </div>
-              <div class="lx-tall-chart">${tallChartSvg}</div>
+              ${insightsTab === 'engagement' ? (() => {
+                const pLikes = anContent.reduce((sum, c) => sum + getContentMetric(c, 'likes'), 0);
+                const pComments = anContent.reduce((sum, c) => sum + getContentMetric(c, 'comments'), 0);
+                const pShares = anContent.reduce((sum, c) => sum + getContentMetric(c, 'shares') + getContentMetric(c, 'reposts') + getContentMetric(c, 'quotes'), 0);
+                const pSaves = anContent.reduce((sum, c) => sum + getContentMetric(c, 'saves'), 0);
+                const pClicks = anContent.reduce((sum, c) => sum + getContentMetric(c, 'clicks'), 0);
+                return `<div style="display:grid;gap:12px;padding:6px 0;">
+                  <div style="font-size:12px;font-weight:700;color:var(--lx-muted);text-transform:uppercase;letter-spacing:0.04em;">Portfolio Interactions (${insightsRange.toUpperCase()})</div>
+                  <div style="display:grid;gap:8px;">
+                    ${[['Likes', pLikes], ['Comments', pComments], ['Shares / Reposts', pShares], ['Saves', pSaves], ['Profile Visits / Clicks', pClicks]].map(([lbl, val]) => `<div style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border:1px solid var(--lx-border);border-radius:10px;background:var(--lx-subtle);"><span style="font-size:13px;font-weight:500;">${lbl}</span><strong style="font-size:15px;">${formatCompactNum(val)}</strong></div>`).join('')}
+                  </div>
+                </div>`;
+              })() : (insightsTab === 'audience' ? (() => {
+                const pFolRows = A.PLATFORMS.map(pl => {
+                  const acc = getPlatformAccountAnalytics(an, pl.id);
+                  return { id: pl.id, name: pl.name, val: Number(acc && acc.metrics && acc.metrics.followers) || 0 };
+                });
+                const pFolSum = pFolRows.reduce((s, r) => s + r.val, 0);
+                return `<div style="display:grid;gap:12px;padding:6px 0;">
+                  <div style="font-size:12px;font-weight:700;color:var(--lx-muted);text-transform:uppercase;letter-spacing:0.04em;">Audience Across Connected Platforms</div>
+                  <div style="display:grid;gap:10px;">
+                    ${pFolRows.map(r => {
+                      const pct = pFolSum > 0 ? Math.round((r.val / pFolSum) * 100) : 0;
+                      return `<div><div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:4px;"><span style="display:inline-flex;align-items:center;gap:6px;">${platformIconSvg(r.id, 13)}<strong>${r.name}</strong></span><span>${formatCompactNum(r.val)} ${pFolSum > 0 ? '(' + pct + '%)' : ''}</span></div><div style="height:8px;border-radius:99px;background:var(--lx-subtle);overflow:hidden;"><div style="height:100%;width:${pct}%;background:linear-gradient(90deg,#1D4ED8,#60A5FA);border-radius:99px;"></div></div></div>`;
+                    }).join('')}
+                  </div>
+                  <div class="small muted" style="padding:10px 12px;border:1px solid var(--lx-border);border-radius:10px;background:var(--lx-subtle);">Demographics (locations, age ranges, gender) appear automatically per platform once 100+ accounts interact with your content in the selected period.</div>
+                </div>`;
+              })() : `<div class="lx-tall-chart">${tallChartSvg}</div>`)}
             </div>
 
             <div class="lx-right-stack">
@@ -2793,6 +2864,12 @@
           }
           document.querySelectorAll('[data-close-plat-detail]').forEach(btn => {
             btn.onclick = () => { selectedInsightPlatform = null; render(); };
+          });
+          document.querySelectorAll('[data-ins-tab]').forEach(btn => {
+            btn.onclick = () => {
+              insightsTab = btn.dataset.insTab;
+              render();
+            };
           });
           document.querySelectorAll('[data-ins-range]').forEach(btn => {
             btn.onclick = () => {
