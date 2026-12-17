@@ -25,6 +25,8 @@ type LiveStory struct {
 	Replies           int64  `json:"replies"`
 	Shares            int64  `json:"shares"`
 	Interactions      int64  `json:"interactions"`
+	InsightsErrorCode string `json:"insights_error_code,omitempty"`
+	InsightsError     string `json:"insights_error,omitempty"`
 }
 
 // LiveStoryReader is implemented by providers that expose active 24h stories.
@@ -105,6 +107,18 @@ func (i *InstagramAdapter) ListLiveStories(ctx context.Context, accessToken, acc
 						story.Interactions = val
 					}
 				}
+			} else {
+				errText := strings.TrimSpace(insErr.Error())
+				low := strings.ToLower(errText)
+				if strings.Contains(low, "missing_scope") || strings.Contains(low, "permission") || strings.Contains(low, "(#10)") || strings.Contains(low, "(#200)") || strings.Contains(low, "manage_insights") {
+					story.InsightsErrorCode = "missing_scope"
+				} else {
+					story.InsightsErrorCode = "unavailable"
+				}
+				if len(errText) > 220 {
+					errText = errText[:220] + "…"
+				}
+				story.InsightsError = errText
 			}
 		}
 		stories = append(stories, story)

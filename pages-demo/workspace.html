@@ -915,6 +915,7 @@
         const caption = getCaption(previewPid);
         const charMax = A.PLATFORM_LIMITS[previewPid] || 3000;
         const isThreadMode = draft.composerMode === 'thread';
+        const isStoryMode = draft.composerMode === 'story';
         const threadLimit = previewPid === 'x' ? 280 : 500;
         const threadOver = isThreadMode && (previewPid === 'x' || previewPid === 'th')
           ? draft.threadPosts.some(t => t.length > threadLimit) : false;
@@ -966,8 +967,9 @@
           <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;flex-wrap:wrap;">
             <div class="pill-row">${cats}</div>
             <div class="segmented-control" role="tablist">
-              <button type="button" class="seg-btn ${!isThreadMode ? 'active' : ''}" data-comp-mode="single">Single</button>
+              <button type="button" class="seg-btn ${!isThreadMode && !isStoryMode ? 'active' : ''}" data-comp-mode="single">Single</button>
               <button type="button" class="seg-btn ${isThreadMode ? 'active' : ''}" data-comp-mode="thread">Thread (${draft.threadPosts.length})</button>
+              <button type="button" class="seg-btn ${isStoryMode ? 'active' : ''}" data-comp-mode="story">Story</button>
             </div>
           </div>
 
@@ -1041,19 +1043,20 @@
                       <span class="pill-track"></span>
                       <span>Approve</span>
                     </label>
-                    ${draft.targetPlatforms.includes('ig') ? `
+                    ${!isStoryMode && draft.targetPlatforms.includes('ig') ? `
                     <label class="pill-switch" title="Also publish attached media to your Instagram Story">
                       <input type="checkbox" id="also-ig-story-switch" ${draft.alsoIgStory ? 'checked' : ''}>
                       <span class="pill-track"></span>
                       <span>Also IG Story</span>
                     </label>` : ''}
+                    ${isStoryMode ? `<span class="lx-pill">Instagram Story Only · 24h</span>` : ''}
                   </div>
                   <div style="display:flex;gap:8px;align-items:center;">
-                    <button type="button" class="btn" id="approve-schedule-btn">Schedule →</button>
-                    <button type="button" class="btn btn-primary" id="post-now-btn">Post Now →</button>
+                    <button type="button" class="btn" id="approve-schedule-btn">${isStoryMode ? 'Schedule Story →' : 'Schedule →'}</button>
+                    <button type="button" class="btn btn-primary" id="post-now-btn">${isStoryMode ? 'Post Story →' : 'Post Now →'}</button>
                   </div>
                 </div>
-                ${draft.targetPlatforms.includes('ig') && draft.alsoIgStory ? (() => {
+                ${(isStoryMode || (draft.targetPlatforms.includes('ig') && draft.alsoIgStory)) ? (() => {
                   const stBgMap = {
                     cobalt: 'linear-gradient(155deg,#1D4ED8 0%,#2563EB 45%,#0F172A 100%)',
                     sunset: 'linear-gradient(155deg,#F58529 0%,#DD2A7B 55%,#515BD4 100%)',
@@ -2850,7 +2853,7 @@
                   footerHtml: '<button type="button" class="btn" id="lx-story-close">Close</button><button type="button" class="btn btn-primary" id="lx-story-create">Create Story →</button>'
                 });
                 const cl = document.getElementById('lx-story-close'); if (cl) cl.onclick = A.closeModal;
-                const cr = document.getElementById('lx-story-create'); if (cr) cr.onclick = () => { A.closeModal(); draft.targetPlatforms = ['ig']; draft.previewPlatform = 'ig'; draft.alsoIgStory = true; space = 'write'; render(); };
+                const cr = document.getElementById('lx-story-create'); if (cr) cr.onclick = () => { A.closeModal(); draft.composerMode = 'story'; draft.targetPlatforms = ['ig']; draft.previewPlatform = 'ig'; draft.alsoIgStory = true; space = 'write'; render(); };
                 return;
               }
               let storyIdx = 0;
@@ -2876,7 +2879,9 @@
                       <div style="padding:7px 4px;border:1px solid var(--lx-border);border-radius:10px;text-align:center;"><div style="font-size:10.5px;color:var(--lx-muted);">Shares</div><div style="font-weight:700;font-size:14px;">${formatCompactNum(stItem.shares || 0)}</div></div>
                       <div style="padding:7px 4px;border:1px solid var(--lx-border);border-radius:10px;text-align:center;"><div style="font-size:10.5px;color:var(--lx-muted);">Actions</div><div style="font-weight:700;font-size:14px;">${formatCompactNum(stItem.interactions || 0)}</div></div>
                     </div>`
-                  : '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;padding:8px 10px;border:1px solid var(--lx-border);border-radius:10px;background:var(--lx-subtle);flex-wrap:wrap;"><span class="small muted">Re-authorize Instagram once to activate Story &amp; Post Insights on your token.</span><button type="button" class="btn btn-primary btn-sm" id="lx-story-activate-insights">Activate Insights</button></div>';
+                  : (stItem.insights_error_code === 'missing_scope'
+                      ? '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;padding:8px 10px;border:1px solid var(--lx-border);border-radius:10px;background:var(--lx-subtle);flex-wrap:wrap;"><span class="small muted">Re-authorize Instagram once to activate Story &amp; Post Insights on your token.</span><button type="button" class="btn btn-primary btn-sm" id="lx-story-activate-insights">Activate Insights</button></div>'
+                      : `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;padding:8px 10px;border:1px solid var(--lx-border);border-radius:10px;background:var(--lx-subtle);flex-wrap:wrap;"><span class="small muted">${esc(stItem.insights_error ? 'Meta Insights: ' + stItem.insights_error : 'Story insights unavailable from Meta right now (check viewer threshold or deploy latest backend update).')}</span><button type="button" class="btn btn-sm" id="lx-story-activate-insights">Re-authorize</button></div>`);
                 A.openModal({
                   title: `LIFTX Story · ${storyIdx + 1}/${stories.length}`,
                   bodyHtml: `
@@ -2957,6 +2962,7 @@
             btn.onclick = () => {
               draft.composerMode = btn.dataset.compMode;
               if (draft.composerMode === 'thread' && draft.previewPlatform !== 'x' && draft.previewPlatform !== 'th') draft.previewPlatform = 'x';
+              if (draft.composerMode === 'story') { draft.targetPlatforms = ['ig']; draft.previewPlatform = 'ig'; draft.alsoIgStory = true; }
               render();
             };
           });
@@ -3183,9 +3189,12 @@
               });
               A.saveState(st); A.toast('Dry-Run queued'); space = 'schedule'; render(); return;
             }
-            const connectedTargets = targets.filter(pid => st.accounts[pid]?.backendAccountId);
+            const isStoryOnly = draft.composerMode === 'story';
+            const connectedTargets = isStoryOnly
+              ? (st.accounts.ig?.backendAccountId ? ['ig'] : [])
+              : targets.filter(pid => st.accounts[pid]?.backendAccountId);
             const accounts = connectedTargets.map(pid => st.accounts[pid].backendAccountId);
-            if (!accounts.length) { A.toast('Connect an account first (Profile → Connected Accounts)', true); return; }
+            if (!accounts.length) { A.toast(isStoryOnly ? 'Connect Instagram first (Profile → Connected Accounts)' : 'Connect an account first (Profile → Connected Accounts)', true); return; }
             const schedISO = isSchedule ? new Date(draft.scheduledFor).toISOString() : null;
             try {
               if (schedBtn) schedBtn.disabled = true;
@@ -3195,6 +3204,37 @@
                 if (photo.file instanceof File) uploadedMedia.push(await A.uploadMedia(photo.file, { alt_text: photo.name }));
               }
               const media = uploadedMedia.filter(item => item && (item.id || item.media_id)).map(item => ({ media_id: item.id || item.media_id, role: 'attachment' }));
+              if (isStoryOnly) {
+                const igAccId = st.accounts.ig.backendAccountId;
+                let storyMedia = media;
+                const wantsCustomCard = !!(draft.storyText || draft.storyLinkLabel || !media.length);
+                if (wantsCustomCard) {
+                  const cardFile = await renderStoryCardFile();
+                  if (cardFile) {
+                    const up = await A.uploadMedia(cardFile, { alt_text: draft.storyText || draft.headline || 'LIFTX Story' });
+                    const mid = up && (up.id || up.media_id);
+                    if (mid) storyMedia = [{ media_id: mid, role: 'attachment' }];
+                  }
+                }
+                if (!storyMedia.length) { A.toast('Upload an image or add Story text first', true); return; }
+                const storyTitle = (draft.storyText || draft.headline || 'LIFTX') + ' (Story)';
+                const storyPub = await A.createPublication({
+                  workspace_id: st.backend && st.backend.workspaceId, title: storyTitle,
+                  content_profile: 'story', creation_preset: 'story', source_text: '',
+                  scheduled_at: schedISO || undefined, social_account_ids: [igAccId],
+                  renditions: [{ social_account_id: igAccId, body: '', title: storyTitle, media: storyMedia }]
+                });
+                const storyPubId = storyPub.id || (storyPub.publication && storyPub.publication.id);
+                const storyRev = storyPub.revision || (storyPub.publication && storyPub.publication.revision) || 1;
+                await A.publishPublication(storyPubId, storyRev, schedISO);
+                st.queue.unshift({
+                  id: storyPubId, sourcePostId: storyPubId, headline: storyTitle, category: 'Story',
+                  scheduledFor: schedISO || new Date().toISOString(), dryRun: false, photosCount: 1,
+                  destinations: [{ platformId: 'ig', status: isSchedule ? 'scheduled' : 'publishing', caption: draft.storyText || '', checkedStatus: false }]
+                });
+                A.saveState(st); A.toast(isSchedule ? 'Story scheduled' : 'Publishing Story…'); space = 'schedule'; render();
+                return;
+              }
               const renditions = connectedTargets.map(pid => ({ social_account_id: st.accounts[pid].backendAccountId, body: getCaption(pid), title: draft.headline || 'LIFTX post', media }));
               const pub = await A.createPublication({
                 workspace_id: st.backend && st.backend.workspaceId, title: draft.headline || 'LIFTX post',
