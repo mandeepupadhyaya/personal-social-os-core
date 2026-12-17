@@ -291,7 +291,7 @@
 </head>
 <body>
   <div id="workspace-app"></div>
-  <script src="app.js?v=20261217f"></script>
+  <script src="app.js?v=20261218a"></script>
   <script>
     (function () {
       const A = window.App;
@@ -3097,10 +3097,31 @@
             render();
           };
           const adaptBtn = document.getElementById('adapt-ai-btn');
-          if (adaptBtn) adaptBtn.onclick = () => {
+          if (adaptBtn) adaptBtn.onclick = async () => {
+            if (!draft.headline.trim() && !draft.body.trim()) {
+              A.toast('Write a headline or body first', true);
+              return;
+            }
             draft.aiAdapt = true;
-            A.PLATFORMS.forEach(p => { draft.captions[p.id] = A.adaptWithAI(draft.headline, draft.body, draft.category, p.id); });
-            A.toast('Adapted for all platforms'); render();
+            const prevText = adaptBtn.textContent;
+            adaptBtn.disabled = true;
+            adaptBtn.textContent = 'Adapting…';
+            try {
+              const allIds = A.PLATFORMS.map(p => p.id);
+              const result = A.adaptWithBackendAI
+                ? await A.adaptWithBackendAI(draft.headline, draft.body, draft.category, allIds, (draft.photos || []).length > 0)
+                : { captions: Object.fromEntries(allIds.map(id => [id, A.adaptWithAI(draft.headline, draft.body, draft.category, id)])), live: false };
+              Object.keys(result.captions || {}).forEach(pid => { draft.captions[pid] = result.captions[pid]; });
+              if (result.live && result.usage && result.usage.model) {
+                A.toast('Adapted with ' + result.usage.model + ' for all 5 platforms');
+              } else {
+                A.toast('Adapted for all platforms (fallback mode)');
+              }
+            } finally {
+              adaptBtn.disabled = false;
+              adaptBtn.textContent = prevText;
+              render();
+            }
           };
           const saveLibBtn = document.getElementById('tb-save-lib');
           if (saveLibBtn) saveLibBtn.onclick = () => {

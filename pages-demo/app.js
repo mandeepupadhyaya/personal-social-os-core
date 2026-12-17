@@ -331,6 +331,46 @@
     return core;
   }
 
+  async function adaptWithBackendAI(headline, body, category, platformIds, hasAuthenticMedia) {
+    const ids = (Array.isArray(platformIds) && platformIds.length ? platformIds : PLATFORMS.map(p => p.id))
+      .filter(id => BACKEND_PLATFORM_MAP[id]);
+    const fallbackCaptions = {};
+    ids.forEach(id => { fallbackCaptions[id] = adaptWithAI(headline, body, category, id); });
+    const title = String(headline || '').trim();
+    const notes = String(body || '').trim();
+    if (!title && !notes) {
+      return { captions: fallbackCaptions, usage: null, live: false };
+    }
+    try {
+      const { workspaceId } = await ensureBackendSession();
+      const backendPlatforms = ids.map(id => BACKEND_PLATFORM_MAP[id]);
+      const res = await apiFetch('/personal-os/ai/variants', {
+        method: 'POST',
+        body: JSON.stringify({
+          workspace_id: workspaceId,
+          source_title: title || notes.slice(0, 120),
+          source_notes: notes,
+          platforms: backendPlatforms,
+          has_authentic_media: !!hasAuthenticMedia
+        })
+      });
+      const data = await res.json();
+      const variants = (data && data.variants) || {};
+      const captions = Object.assign({}, fallbackCaptions);
+      Object.keys(variants).forEach(k => {
+        const pid = FRONTEND_PLATFORM_MAP[String(k).toLowerCase()] || k;
+        if (typeof variants[k] === 'string' && variants[k].trim()) {
+          captions[pid] = variants[k].trim();
+        }
+      });
+      const usage = (data && data.usage) || null;
+      const live = !!(usage && usage.execution_mode === 'live');
+      return { captions, usage, live };
+    } catch (err) {
+      return { captions: fallbackCaptions, usage: null, live: false, error: (err && err.message) || '' };
+    }
+  }
+
   function ensureModalRoot() {
     let root = document.getElementById('sa-modal-root');
     if (!root) {
@@ -1562,6 +1602,7 @@
     computeEffectiveImageLimit,
     getNextOptimalSlotISO,
     adaptWithAI,
+    adaptWithBackendAI,
     makeSampleImageDataUrl,
     openModal,
     closeModal,
