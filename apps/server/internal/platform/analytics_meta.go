@@ -261,7 +261,13 @@ func (t *ThreadsAdapter) FetchAccountAnalytics(ctx context.Context, accessToken 
 	if body, aErr := DoRequest(ctx, http.MethodGet, endpoint+"?"+q.Encode(), nil, nil); aErr == nil {
 		var extra metaInsightsResponse
 		if json.Unmarshal(body, &extra) == nil {
-			addMetaInsights(values, extra)
+			extraValues := AnalyticsValues{}
+			addMetaInsights(extraValues, extra)
+			for k, v := range extraValues {
+				if k != MetricFollowers {
+					values[k] = v
+				}
+			}
 		}
 	}
 	return values, nil
