@@ -707,6 +707,11 @@ func (s *Service) supportForAnalytics(account models.SocialAccount, adapter any)
 	if !supported {
 		return required, nil, unavailable, false
 	}
+	accountReady := sup.Account && len(missingScopes(account.GrantedScopes, sup.AccountRequiredScopes)) == 0
+	contentReady := sup.Content && len(missingScopes(account.GrantedScopes, sup.ContentRequiredScopes)) == 0
+	if accountReady || contentReady {
+		return required, nil, unavailable, true
+	}
 	missing := missingScopes(account.GrantedScopes, required)
 	return required, missing, unavailable, true
 }
