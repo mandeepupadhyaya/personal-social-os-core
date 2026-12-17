@@ -802,7 +802,115 @@ func (s *Service) loadManagedContent(
 		return nil, err
 	}
 	unused := Summary{}
-	return buildContentOverviews(renditions, publicationByID, accountByID, states, now, &unused), nil
+	items := buildContentOverviews(renditions, publicationByID, accountByID, states, now, &unused)
+	seenURLs := make(map[string]struct{}, len(items))
+	for _, item := range items {
+		if u := strings.ToLower(strings.TrimSpace(item.ExternalURL)); u != "" {
+			seenURLs[u] = struct{}{}
+		}
+	}
+	importedItems, err := s.loadImportedPostOverviews(ctx, workspaceID, start, end, accountIDs, accountByID, seenURLs, now)
+	if err != nil {
+		return nil, err
+	}
+	return append(items, importedItems...), nil
+}
+
+func (s *Service) loadImportedPostOverviews(
+	ctx context.Context,
+	workspaceID string,
+	start, end time.Time,
+	accountIDs []string,
+	accountByID map[string]models.SocialAccount,
+	seenURLs map[string]struct{},
+	now time.Time,
+) ([]ContentOverview, error) {
+	var posts []models.ImportedPost
+	query := s.db.NewSelect().Model(&posts).
+		Where("workspace_id = ?", workspaceID).
+		Where("published_at >= ?", start).
+		Where("published_at < ?", end)
+	if len(accountIDs) > 0 {
+		query = query.Where("social_account_id IN (?)", bun.List(accountIDs))
+	}
+	if err := query.Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("load imported post content: %w", err)
+	}
+	if len(posts) == 0 {
+		return nil, nil
+	}
+	ids := make([]string, 0, len(posts))
+	for _, p := range posts {
+		ids = append(ids, p.ID)
+	}
+	var stateRows []models.AnalyticsSyncState
+	if err := s.db.NewSelect().Model(&stateRows).
+		Where("workspace_id = ?", workspaceID).
+		Where("subject_type = ?", subjectImportedPost).
+		Where("subject_id IN (?)", bun.List(ids)).
+		Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("load imported post analytics states: %w", err)
+	}
+	stateByID := make(map[string]models.AnalyticsSyncState, len(stateRows))
+	for _, st := range stateRows {
+		stateByID[st.SubjectID] = st
+	}
+	out := make([]ContentOverview, 0, len(posts))
+	for _, post := range posts {
+		if u := strings.ToLower(strings.TrimSpace(post.ExternalURL)); u != "" {
+			if _, dup := seenURLs[u]; dup {
+				continue
+			}
+		}
+		account, ok := accountByID[post.SocialAccountID]
+		if !ok {
+			continue
+		}
+		externalURL := post.ExternalURL
+		if !platform.IsSafeContentURL(externalURL) {
+			externalURL = ""
+		}
+		item := ContentOverview{
+			Reference: ContentReference{
+				Type:        "external",
+				RenditionID: post.ID,
+			},
+			RenditionID:        post.ID,
+			Title:              textutil.FirstNonEmpty(post.Title, post.Text),
+			Excerpt:            post.Text,
+			ContentProfile:     "post",
+			Platform:           post.Platform,
+			AccountID:          account.ID,
+			Username:           account.AccountUsername,
+			ExternalURL:        externalURL,
+			PublishedAt:        post.PublishedAt,
+			Status:             string(platform.AnalyticsStatusPending),
+			MetricAvailability: "pending",
+			Metrics:            platform.AnalyticsValues{},
+			MetricMetadata:     map[string]platform.AnalyticsMetricMetadata{},
+			Measurements:       map[string]ContentMeasurement{},
+		}
+		if st, ok := stateByID[post.ID]; ok && st.ID != "" {
+			item.Status = st.Status
+			item.ErrorCode = st.ErrorCode
+			item.ErrorMessage = st.ErrorMessage
+			item.LastSyncedAt = st.LastSuccessAt
+			item.CollectedAt = st.LastSuccessAt
+			item.NextSyncAt = st.NextSyncAt
+			item.Stale = analyticsStateStale(st, now)
+			item.Metrics, item.MetricMetadata = decodeAnalyticsMetrics(
+				st.MetricsJSON,
+				st.MetricMetadataJSON,
+				platform.AnalyticsMetricSubjectContent,
+				st.Platform,
+			)
+			item.Measurements = contentMeasurements(item.Metrics, item.MetricMetadata, item.CollectedAt)
+			item.MetricAvailability = metricAvailability(item.Status, len(item.Measurements))
+			item.Engagement = projectedContentEngagement(item.Metrics, item.MetricMetadata)
+		}
+		out = append(out, item)
+	}
+	return out, nil
 }
 
 // summarizeWholeAccountContent sets Summary.Published to the number of
@@ -869,6 +977,9 @@ func orderContentOverviews(content []ContentOverview, order string) {
 }
 
 func contentIdentity(item ContentOverview) string {
+	if item.Reference.Type == "external" {
+		return "external:" + item.Reference.RenditionID
+	}
 	return "openpost:" + item.Reference.RenditionID
 }
 

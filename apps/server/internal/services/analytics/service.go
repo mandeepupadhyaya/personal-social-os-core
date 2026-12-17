@@ -33,8 +33,9 @@ const (
 	JobTypeAccountSync   = jobregistry.TypeAnalyticsAccount
 	JobTypeRenditionSync = jobregistry.TypeAnalyticsRendition
 
-	subjectAccount   = "account"
-	subjectRendition = "rendition"
+	subjectAccount      = "account"
+	subjectRendition    = "rendition"
+	subjectImportedPost = "imported_post"
 
 	sweepInterval  = 15 * time.Minute
 	accountCadence = 24 * time.Hour
@@ -160,9 +161,16 @@ func (s *Service) HandleJob(ctx context.Context, jobType, payload string) error 
 		return s.syncAccount(ctx, input.AccountID)
 	case JobTypeRenditionSync:
 		var input struct {
-			RenditionID string `json:"rendition_id"`
+			RenditionID    string `json:"rendition_id"`
+			ImportedPostID string `json:"imported_post_id"`
 		}
-		if err := json.Unmarshal([]byte(payload), &input); err != nil || strings.TrimSpace(input.RenditionID) == "" {
+		if err := json.Unmarshal([]byte(payload), &input); err != nil {
+			return fmt.Errorf("decode analytics rendition job")
+		}
+		if strings.TrimSpace(input.ImportedPostID) != "" {
+			return s.syncImportedPost(ctx, input.ImportedPostID)
+		}
+		if strings.TrimSpace(input.RenditionID) == "" {
 			return fmt.Errorf("decode analytics rendition job")
 		}
 		return s.syncRendition(ctx, input.RenditionID)
@@ -219,7 +227,16 @@ func (s *Service) enqueueWorkspace(ctx context.Context, workspaceID string, forc
 		return queued, err
 	}
 	renditionJobs, err := s.enqueueRenditionJobs(ctx, renditions, accountByID, force, now)
-	return queued + renditionJobs, err
+	queued += renditionJobs
+	if err != nil {
+		return queued, err
+	}
+	importedPosts, err := s.listAnalyticsImportedPosts(ctx, workspaceID, force, now)
+	if err != nil {
+		return queued, err
+	}
+	importedJobs, err := s.enqueueImportedPostJobs(ctx, importedPosts, accountByID, force, now)
+	return queued + importedJobs, err
 }
 
 func (s *Service) listAnalyticsAccounts(ctx context.Context, workspaceID string) ([]models.SocialAccount, error) {
@@ -378,6 +395,163 @@ func (s *Service) enqueueRenditionJob(
 		return false, fmt.Errorf("encode analytics rendition job: %w", err)
 	}
 	return s.enqueue(ctx, account.WorkspaceID, JobTypeRenditionSync, string(payload), now)
+}
+
+func (s *Service) listAnalyticsImportedPosts(ctx context.Context, workspaceID string, force bool, now time.Time) ([]models.ImportedPost, error) {
+	var posts []models.ImportedPost
+	query := s.db.NewSelect().Model(&posts).
+		Where("workspace_id = ?", workspaceID).
+		Where("provider_post_id <> ''")
+	if !force {
+		query = query.Where("published_at >= ?", now.Add(-30*24*time.Hour))
+	}
+	if err := query.Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("list analytics imported posts: %w", err)
+	}
+	return posts, nil
+}
+
+func (s *Service) enqueueImportedPostJobs(
+	ctx context.Context,
+	posts []models.ImportedPost,
+	accountByID map[string]models.SocialAccount,
+	force bool,
+	now time.Time,
+) (int, error) {
+	queued := 0
+	for _, post := range posts {
+		account, ok := accountByID[post.SocialAccountID]
+		if !ok {
+			var err error
+			account, err = s.resolveRenditionAnalyticsAccount(ctx, post.SocialAccountID)
+			if err != nil {
+				return queued, err
+			}
+			if account.ID == "" {
+				continue
+			}
+		}
+		inserted, err := s.enqueueImportedPostJob(ctx, post, account, force, now)
+		if err != nil {
+			return queued, err
+		}
+		if inserted {
+			queued++
+		}
+	}
+	return queued, nil
+}
+
+func (s *Service) enqueueImportedPostJob(
+	ctx context.Context,
+	post models.ImportedPost,
+	account models.SocialAccount,
+	force bool,
+	now time.Time,
+) (bool, error) {
+	if !s.isAnalyticsEnabled(ctx, account.ID) {
+		return false, s.recordUnavailable(ctx, subjectImportedPost, post.ID, account, platform.AnalyticsStatusPermissionRequired, "feature_disabled", "Analytics is disabled for this account.")
+	}
+	if !s.isProviderOperationEnabled(ctx, account) {
+		return false, s.recordUnavailable(ctx, subjectImportedPost, post.ID, account, platform.AnalyticsStatusPermissionRequired, "provider_readiness_blocked", "Provider analytics readiness is disabled.")
+	}
+	adapter := s.analyticsAdapter(account)
+	if adapter == nil {
+		return false, s.recordUnavailable(ctx, subjectImportedPost, post.ID, account, platform.AnalyticsStatusUnsupported, "analytics_not_supported", "This provider does not expose content analytics in LIFTX.")
+	}
+	support := analyticsSupportForAccount(adapter, account)
+	if !support.Content {
+		return false, s.recordUnavailable(ctx, subjectImportedPost, post.ID, account, platform.AnalyticsStatusUnsupported, "content_analytics_not_supported", support.ContentUnavailable)
+	}
+	if missing := platform.MissingAnalyticsScopes(account.GrantedScopes, support.ContentRequiredScopes); len(missing) > 0 {
+		return false, s.recordUnavailable(ctx, subjectImportedPost, post.ID, account, platform.AnalyticsStatusPermissionRequired, "missing_scope", missingScopeMessage(missing))
+	}
+	if !force {
+		due, err := s.subjectDue(ctx, subjectImportedPost, post.ID, now)
+		if err != nil {
+			return false, err
+		}
+		if !due {
+			return false, nil
+		}
+		if providerContentCadence(post.Platform, now.Sub(post.PublishedAt)) == 0 {
+			return false, nil
+		}
+	}
+	payload, err := json.Marshal(struct {
+		ImportedPostID string `json:"imported_post_id"`
+	}{ImportedPostID: post.ID})
+	if err != nil {
+		return false, fmt.Errorf("encode analytics imported post job: %w", err)
+	}
+	return s.enqueue(ctx, account.WorkspaceID, JobTypeRenditionSync, string(payload), now)
+}
+
+//nolint:gocyclo // Mirrors syncRendition gates so native imported posts are measured identically.
+func (s *Service) syncImportedPost(ctx context.Context, importedPostID string) error {
+	var post models.ImportedPost
+	if err := s.db.NewSelect().Model(&post).Where("id = ?", importedPostID).Scan(ctx); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		return fmt.Errorf("load analytics imported post: %w", err)
+	}
+	account, err := s.resolveRenditionAnalyticsAccount(ctx, post.SocialAccountID)
+	if err != nil {
+		return err
+	}
+	if account.ID == "" {
+		return nil
+	}
+	if !s.isAnalyticsEnabled(ctx, account.ID) {
+		return s.recordUnavailable(ctx, subjectImportedPost, post.ID, account, platform.AnalyticsStatusPermissionRequired, "feature_disabled", "Analytics is disabled for this account.")
+	}
+	if !s.isProviderOperationEnabled(ctx, account) {
+		return s.recordUnavailable(ctx, subjectImportedPost, post.ID, account, platform.AnalyticsStatusPermissionRequired, "provider_readiness_blocked", "Provider analytics readiness is disabled.")
+	}
+	adapter := s.analyticsAdapter(account)
+	if adapter == nil {
+		return s.recordUnavailable(ctx, subjectImportedPost, post.ID, account, platform.AnalyticsStatusUnsupported, "analytics_not_supported", "")
+	}
+	support := analyticsSupportForAccount(adapter, account)
+	if !support.Content {
+		return s.recordUnavailable(ctx, subjectImportedPost, post.ID, account, platform.AnalyticsStatusUnsupported, "content_analytics_not_supported", support.ContentUnavailable)
+	}
+	if missing := platform.MissingAnalyticsScopes(account.GrantedScopes, support.ContentRequiredScopes); len(missing) > 0 {
+		return s.recordUnavailable(ctx, subjectImportedPost, post.ID, account, platform.AnalyticsStatusPermissionRequired, "missing_scope", missingScopeMessage(missing))
+	}
+	if strings.TrimSpace(post.ProviderPostID) == "" {
+		return s.recordUnavailable(ctx, subjectImportedPost, post.ID, account, platform.AnalyticsStatusNotFound, "missing_external_id", "The native provider post ID is missing.")
+	}
+	token, err := s.analyticsAccessToken(ctx, adapter, account.ID)
+	if err != nil {
+		return s.recordFailure(ctx, subjectImportedPost, post.ID, account, adapter, err)
+	}
+	now := s.now()
+	reportingStart := post.PublishedAt
+	if !reportingStart.Before(now) {
+		reportingStart = now.AddDate(0, 0, -1)
+	}
+	request := platform.ContentAnalyticsRequest{
+		AccountID:            account.AccountID,
+		ExternalIDs:          []string{strings.TrimSpace(post.ProviderPostID)},
+		Profile:              "post",
+		OutputProfile:        "post",
+		PublishedAt:          post.PublishedAt,
+		ReportingPeriodStart: reportingStart,
+		ReportingPeriodEnd:   now,
+		GrantedScopes:        strings.Fields(account.GrantedScopes),
+	}
+	settle, costErr := s.reserveAnalyticsReadCost(ctx, account, usage.XOperationPostRead, 1)
+	if costErr != nil {
+		return s.recordFailure(ctx, subjectImportedPost, post.ID, account, adapter, costErr)
+	}
+	values, metadata, err := fetchContentMeasurements(ctx, adapter, token, request, account.Platform)
+	settle(err)
+	if err != nil {
+		return s.recordFailure(ctx, subjectImportedPost, post.ID, account, adapter, err)
+	}
+	return s.recordSuccess(ctx, subjectImportedPost, post.ID, account, "", post.ID, values, metadata, providerContentCadence(account.Platform, s.now().Sub(post.PublishedAt)))
 }
 
 func (s *Service) syncAccount(ctx context.Context, accountID string) error {
