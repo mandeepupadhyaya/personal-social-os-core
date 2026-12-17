@@ -23,14 +23,15 @@ type nativeGraphPost struct {
 	Attachments struct {
 		Data []nativeGraphAttachment `json:"data"`
 	} `json:"attachments"`
-	ID           string `json:"id"`
-	Caption      string `json:"caption"`
-	Text         string `json:"text"`
-	Message      string `json:"message"`
-	Timestamp    string `json:"timestamp"`
-	CreatedTime  string `json:"created_time"`
-	Permalink    string `json:"permalink"`
-	PermalinkURL string `json:"permalink_url"`
+	ID               string `json:"id"`
+	Caption          string `json:"caption"`
+	Text             string `json:"text"`
+	Message          string `json:"message"`
+	Timestamp        string `json:"timestamp"`
+	CreatedTime      string `json:"created_time"`
+	Permalink        string `json:"permalink"`
+	PermalinkURL     string `json:"permalink_url"`
+	MediaProductType string `json:"media_product_type"`
 	From         struct {
 		ID string `json:"id"`
 	} `json:"from"`
@@ -67,7 +68,7 @@ func (t *ThreadsAdapter) ListNativePosts(ctx context.Context, token string, inpu
 	return listNativeGraphPosts(ctx, token, input, "https://graph.threads.net/v1.0/"+url.PathEscape(input.AccountID)+"/threads", "id,text,timestamp,permalink,owner,is_reply,reposted_post", providerThreads)
 }
 func (i *InstagramAdapter) ListNativePosts(ctx context.Context, token string, input NativePostRequest) (NativePostPage, error) {
-	return listNativeGraphPosts(ctx, token, input, i.graphURL(url.PathEscape(input.AccountID)+"/media"), "id,caption,timestamp,permalink", providerInstagram)
+	return listNativeGraphPosts(ctx, token, input, i.graphURL(url.PathEscape(input.AccountID)+"/media"), "id,caption,timestamp,permalink,media_product_type", providerInstagram)
 }
 func (f *FacebookAdapter) ListNativePosts(ctx context.Context, token string, input NativePostRequest) (NativePostPage, error) {
 	// The Page's posts edge excludes visitor posts. Also verify returned authors
@@ -122,6 +123,15 @@ func listNativeGraphPosts(ctx context.Context, token string, input NativePostReq
 func nativeGraphOriginal(post nativeGraphPost, accountID, provider string) bool {
 	if post.IsReply || post.RepostedPost != nil {
 		return false
+	}
+	if provider == providerInstagram {
+		pt := strings.ToUpper(strings.TrimSpace(post.MediaProductType))
+		if pt == "REELS" || pt == "STORY" || pt == "AD" {
+			return false
+		}
+		if strings.Contains(strings.ToLower(post.Permalink), "/reel/") {
+			return false
+		}
 	}
 	if provider == providerFacebook {
 		return post.From.ID == accountID

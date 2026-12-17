@@ -857,6 +857,9 @@ func (s *Service) loadImportedPostOverviews(
 	}
 	out := make([]ContentOverview, 0, len(posts))
 	for _, post := range posts {
+		if post.Platform == "instagram" && strings.Contains(strings.ToLower(post.ExternalURL), "/reel/") {
+			continue
+		}
 		if u := strings.ToLower(strings.TrimSpace(post.ExternalURL)); u != "" {
 			if _, dup := seenURLs[u]; dup {
 				continue

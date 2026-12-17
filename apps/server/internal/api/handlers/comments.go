@@ -118,6 +118,7 @@ func (h *CommentHandler) RegisterRoutes(api huma.API) {
 	h.listRenditionComments(api)
 	h.listImportedPostComments(api)
 	h.listAccountStories(api)
+	h.getAccountAudience(api)
 	h.replyToComment(api)
 	h.hideComment(api)
 	h.deleteComment(api)

@@ -291,7 +291,7 @@
 </head>
 <body>
   <div id="workspace-app"></div>
-  <script src="app.js?v=20261217e"></script>
+  <script src="app.js?v=20261217f"></script>
   <script>
     (function () {
       const A = window.App;
@@ -1601,31 +1601,34 @@
         const accBackendId = accObj.backendAccountId || (getPlatformAccountAnalytics(s.analytics, p.id) || {}).id || '';
         const an = s.analytics || null;
         const accAn = getPlatformAccountAnalytics(an, p.id);
-        const pContent = getPlatformContentAnalytics(an, p.id);
+        const isIgReel = (url) => p.id === 'ig' && String(url || '').toLowerCase().includes('/reel/');
+        const pContent = getPlatformContentAnalytics(an, p.id).filter(c => !isIgReel(c && c.external_url));
         const featAn = (s.accountFeatures && s.accountFeatures[p.id] && s.accountFeatures[p.id].analytics) || null;
         const statusMeta = getPlatformStatusMeta(accAn, isConn, featAn);
         const importData = (s.postImports && s.postImports[p.id]) || null;
-        const importedPosts = Array.isArray(importData && importData.posts) ? importData.posts : [];
+        const importedPosts = (Array.isArray(importData && importData.posts) ? importData.posts : []).filter(ip => !isIgReel(ip && ip.external_url));
 
         const pDests = allDests.filter(d => d.platformId === p.id);
         const pPub = pDests.filter(d => d.status === 'published').length;
         const pFail = pDests.filter(d => d.status === 'failed').length;
         const pRate = (pPub + pFail) ? Math.round((pPub / (pPub + pFail)) * 100) : 100;
 
-        const followers = Number(accAn && accAn.metrics && accAn.metrics.followers) || 0;
+        const accMetrics = (accAn && accAn.metrics) || {};
+        const followers = Number(accMetrics.followers) || 0;
         const followerDelta = accAn && typeof accAn.follower_delta === 'number' ? accAn.follower_delta : null;
-        const totalLikes = pContent.reduce((sum, c) => sum + getContentMetric(c, 'likes'), 0);
-        const totalComments = pContent.reduce((sum, c) => sum + getContentMetric(c, 'comments'), 0);
-        const totalShares = pContent.reduce((sum, c) => sum + getContentMetric(c, 'shares') + getContentMetric(c, 'reposts') + getContentMetric(c, 'quotes'), 0);
+        const totalLikes = Math.max(pContent.reduce((sum, c) => sum + getContentMetric(c, 'likes'), 0), Number(accMetrics.likes) || 0);
+        const totalComments = Math.max(pContent.reduce((sum, c) => sum + getContentMetric(c, 'comments'), 0), Number(accMetrics.comments) || 0);
+        const totalShares = Math.max(pContent.reduce((sum, c) => sum + getContentMetric(c, 'shares') + getContentMetric(c, 'reposts') + getContentMetric(c, 'quotes'), 0), (Number(accMetrics.shares) || 0) + (Number(accMetrics.reposts) || 0) + (Number(accMetrics.quotes) || 0));
         const totalSaves = pContent.reduce((sum, c) => sum + getContentMetric(c, 'saves'), 0);
         const totalClicks = pContent.reduce((sum, c) => sum + getContentMetric(c, 'clicks'), 0);
-        const totalEng = pContent.reduce((sum, c) => {
+        const postEng = pContent.reduce((sum, c) => {
           const explicit = Number(c && c.engagement);
           if (Number.isFinite(explicit) && explicit > 0) return sum + explicit;
           return sum + getContentMetric(c, 'likes') + getContentMetric(c, 'comments') + getContentMetric(c, 'shares') + getContentMetric(c, 'reposts') + getContentMetric(c, 'quotes') + getContentMetric(c, 'saves') + getContentMetric(c, 'clicks');
         }, 0);
-        const totalVis = pContent.reduce((sum, c) => sum + (getContentMetric(c, 'views') || getContentMetric(c, 'reach') || getContentMetric(c, 'impressions')), 0);
-        const livePostsCount = Math.max(pContent.length, pPub) + importedPosts.length;
+        const totalEng = Math.max(postEng, totalLikes + totalComments + totalShares + totalSaves + totalClicks);
+        const postVis = pContent.reduce((sum, c) => sum + (getContentMetric(c, 'views') || getContentMetric(c, 'reach') || getContentMetric(c, 'impressions')), 0);
+        const totalVis = Math.max(postVis, Number(accMetrics.views) || Number(accMetrics.reach) || Number(accMetrics.impressions) || 0);
 
         const engBars = [
           { label: 'Likes', val: totalLikes },
@@ -1690,7 +1693,8 @@
                   ? `<a href="${esc(postUrl)}" target="_blank" rel="noopener noreferrer" class="lx-metric-btn" title="Share on ${esc(p.name)} ↗">${shareSvg}<span>${formatCompactNum(sh)}</span></a>`
                   : `<span class="lx-metric-btn is-static" title="Shares">${shareSvg}<span>${formatCompactNum(sh)}</span></span>`) +
               `</span>`;
-          window.__lxPreviewPosts[rowKey] = { platformId: p.id, platformName: p.name, accountId: accBackendId || '', renditionId: c.rendition_id || '', importedPostId: '', handle: accObj.handle || p.name, date: dt, kind: 'Tracked', text: fullText, url: c.external_url || '', metrics: avail === 'unavailable' ? null : { views: vw, likes: lk, comments: cm, shares: sh } };
+          const isExtContent = c.reference && c.reference.type === 'external';
+          window.__lxPreviewPosts[rowKey] = { platformId: p.id, platformName: p.name, accountId: accBackendId || '', renditionId: isExtContent ? '' : (c.rendition_id || ''), importedPostId: isExtContent ? (c.rendition_id || '') : '', handle: accObj.handle || p.name, date: dt, kind: isExtContent ? 'Native' : 'Tracked', text: fullText, url: c.external_url || '', metrics: avail === 'unavailable' ? null : { views: vw, likes: lk, comments: cm, shares: sh } };
           mergedPostRows.push({
             ts,
             html: `
@@ -1761,6 +1765,7 @@
           });
         }
         mergedPostRows.sort((a, b) => b.ts - a.ts);
+        const livePostsCount = Math.max(mergedPostRows.length, pPub);
         const recentPosts = mergedPostRows.slice(0, 12).map(r => r.html).join('') || `<div style="padding:22px 12px;text-align:center;font-size:12.5px;color:var(--lx-muted);">No published ${p.name} posts in this range yet.</div>`;
 
         let nativeSyncControlHtml = '';
@@ -1842,21 +1847,42 @@
                 </div>
               </div>
             </section>
-          ` : (insightsTab === 'audience' ? `
+          ` : (insightsTab === 'audience' ? (() => {
+            const aud = (s.accountAudience && s.accountAudience[p.id]) || null;
+            const reach28 = Number(aud && aud.reach_28d) || totalVis || 0;
+            const engaged28 = Number(aud && aud.accounts_engaged_28d) || totalEng || 0;
+            const renderBars = (title, rows) => (!rows || !rows.length) ? '' : `
+              <div style="margin-bottom:12px;">
+                <div style="font-size:12px;font-weight:700;margin-bottom:6px;">${title}</div>
+                <div style="display:grid;gap:6px;">
+                  ${rows.map(r => `<div><div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:3px;"><span>${esc(r.label)}</span><strong>${r.pct}% <span class="muted" style="font-weight:500;">(${formatCompactNum(r.count)})</span></strong></div><div style="height:6px;border-radius:99px;background:var(--lx-border);overflow:hidden;"><div style="height:100%;width:${Math.min(100, Math.max(2, r.pct))}%;background:linear-gradient(90deg,#1D4ED8,#60A5FA);border-radius:99px;"></div></div></div>`).join('')}
+                </div>
+              </div>
+            `;
+            const demoHtml = (aud && aud.demographics_available)
+              ? (renderBars('Top cities', aud.top_cities) + renderBars('Top countries', aud.top_countries) + renderBars('Age & gender', aud.age_gender))
+              : (p.id === 'ig'
+                  ? `<div style="padding:12px;border:1px solid var(--lx-border);border-radius:10px;background:var(--lx-subtle);font-size:12.5px;color:var(--lx-muted);line-height:1.55;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;"><span>${esc(aud && aud.error_message ? ('Meta Demographics: ' + aud.error_message) : 'Loading Instagram follower demographics (cities, countries, age & gender)… Click Refresh or re-authorize if your Meta token lacks instagram_manage_insights.')}</span><button type="button" class="btn btn-sm" data-reconnect-plat="ig">Re-authorize</button></div>`
+                  : `<div style="padding:14px;border:1px solid var(--lx-border);border-radius:10px;background:var(--lx-subtle);font-size:12.5px;color:var(--lx-muted);line-height:1.55;">${esc(p.name)} does not expose follower city/age demographics over its public API.</div>`);
+            return `
             <section class="plat-detail-charts">
               <div class="lx-card lx-panel">
                 <div class="lx-panel-head"><h2 class="lx-panel-title">Audience reach</h2><span class="lx-pill">${esc(p.name)}</span></div>
                 <div style="display:grid;gap:12px;">
                   <div><div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:5px;"><span>Total followers</span><strong>${followers > 0 ? formatCompactNum(followers) : '—'}</strong></div><div style="height:8px;border-radius:99px;background:var(--lx-subtle);overflow:hidden;"><div style="height:100%;width:${followers > 0 ? '100%' : '0%'};background:linear-gradient(90deg,#1D4ED8,#60A5FA);border-radius:99px;"></div></div></div>
-                  <div class="small muted">Followers vs. non-followers split appears automatically once ${esc(p.name)} Insights reports view sources for your content.</div>
+                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                    <div style="padding:10px 12px;border:1px solid var(--lx-border);border-radius:10px;background:var(--lx-subtle);"><div style="font-size:11px;color:var(--lx-muted);">28D Reach / Views</div><div style="font-size:16px;font-weight:700;margin-top:2px;">${formatCompactNum(reach28)}</div></div>
+                    <div style="padding:10px 12px;border:1px solid var(--lx-border);border-radius:10px;background:var(--lx-subtle);"><div style="font-size:11px;color:var(--lx-muted);">Accounts Engaged</div><div style="font-size:16px;font-weight:700;margin-top:2px;">${formatCompactNum(engaged28)}</div></div>
+                  </div>
                 </div>
               </div>
               <div class="lx-card lx-panel">
-                <div class="lx-panel-head"><h2 class="lx-panel-title">Audience details</h2><span class="lx-pill">${esc(statusMeta.badge)}</span></div>
-                <div style="padding:14px;border:1px solid var(--lx-border);border-radius:10px;background:var(--lx-subtle);font-size:12.5px;color:var(--lx-muted);line-height:1.55;">Demographics (top locations, age ranges, and gender) unlock once at least <strong>100 accounts</strong> interact with your content during the selected period.</div>
+                <div class="lx-panel-head"><h2 class="lx-panel-title">Audience details</h2><span class="lx-pill">${aud && aud.demographics_available ? 'Live' : esc(statusMeta.badge)}</span></div>
+                ${demoHtml}
               </div>
             </section>
-          ` : `
+          `;
+          })() : `
             <section class="plat-detail-charts">
               <div class="lx-card lx-panel"><div class="lx-panel-head"><h2 class="lx-panel-title">Post Engagement</h2><span class="lx-pill">${insightsRange.toUpperCase()}</span></div><div class="svg-chart-wrap">${engSvg}</div></div>
               <div class="lx-card lx-panel"><div class="lx-panel-head"><h2 class="lx-panel-title">Recent Posts</h2><div style="display:flex;align-items:center;gap:6px;">${nativeSyncControlHtml}<span class="lx-pill">${livePostsCount} live</span></div></div><div style="display:grid;gap:8px;max-height:220px;overflow:auto;">${recentPosts}</div></div>
@@ -2492,6 +2518,13 @@
                 A.syncBackendAnalytics(analyticsDaysFromRange(insightsRange)),
                 A.syncAllPostImports()
               ]);
+              const igAccId = A.getState()?.accounts?.ig?.backendAccountId;
+              if (igAccId) {
+                await Promise.allSettled([
+                  A.fetchAccountStories ? A.fetchAccountStories(igAccId, 'ig') : Promise.resolve(),
+                  A.fetchAccountAudience ? A.fetchAccountAudience(igAccId, 'ig') : Promise.resolve()
+                ]);
+              }
               A.toast('Live analytics refreshed');
             }
             finally { suppressSubRender = false; syncingQueue = false; render(); }
@@ -2835,6 +2868,7 @@
                 const st = A.getState();
                 const igAccId = st.accounts && st.accounts.ig && st.accounts.ig.backendAccountId;
                 if (igAccId && A.fetchAccountStories) A.fetchAccountStories(igAccId, 'ig').then(render).catch(() => {});
+                if (igAccId && A.fetchAccountAudience) A.fetchAccountAudience(igAccId, 'ig').then(render).catch(() => {});
               }
             };
           });

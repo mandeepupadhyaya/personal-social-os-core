@@ -966,6 +966,19 @@
     return stories;
   }
 
+  async function fetchAccountAudience(accountId, pidHint) {
+    if (!accountId) return null;
+    await ensureBackendSession();
+    const res = await apiFetch('/accounts/' + encodeURIComponent(accountId) + '/audience');
+    const data = await res.json();
+    const state = loadState();
+    const pid = pidHint || 'ig';
+    state.accountAudience = Object.assign({}, state.accountAudience || {});
+    state.accountAudience[pid] = Object.assign({ loadedAt: new Date().toISOString() }, data || {});
+    saveState(state);
+    return state.accountAudience[pid];
+  }
+
   async function ensureAnalyticsEnabledForConnected() {
     const ids = getConnectedBackendAccountIds();
     if (!ids.length) return { enabledCount: 0, features: [] };
@@ -1564,7 +1577,7 @@
     logOut,
     renderTopbar,
     ensureBackendSession,
-    computeInitials, syncBackendAccounts, syncBackendProfile, updateBackendProfile, syncBackendPublications, syncBackendAnalytics, refreshBackendAnalytics, syncAccountFeatures, enableAccountAnalytics, enableAccountEngagement, ensureAnalyticsEnabledForConnected, fetchPostComments, replyToComment, hideComment, deleteComment, fetchAccountStories, syncAccountPostImports, setAccountPostImports, syncAllPostImports, enableAllSupportedPostImports, getAccountsPendingHistoryChoice, openSyncPreferenceModal, mapBackendPublication, retryFailedPublication, cancelPublication, deletePublication, apiFetch, wakeBackend, createPublication, upsertPublicationRenditions, approvePublication, getPublication, publishPublication, uploadMedia
+    computeInitials, syncBackendAccounts, syncBackendProfile, updateBackendProfile, syncBackendPublications, syncBackendAnalytics, refreshBackendAnalytics, syncAccountFeatures, enableAccountAnalytics, enableAccountEngagement, ensureAnalyticsEnabledForConnected, fetchPostComments, replyToComment, hideComment, deleteComment, fetchAccountStories, fetchAccountAudience, syncAccountPostImports, setAccountPostImports, syncAllPostImports, enableAllSupportedPostImports, getAccountsPendingHistoryChoice, openSyncPreferenceModal, mapBackendPublication, retryFailedPublication, cancelPublication, deletePublication, apiFetch, wakeBackend, createPublication, upsertPublicationRenditions, approvePublication, getPublication, publishPublication, uploadMedia
   };
 
   window.SocialAgent = window.SA = window.App = API;

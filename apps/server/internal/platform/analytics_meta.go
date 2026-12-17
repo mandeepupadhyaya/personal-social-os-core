@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 )
 
 var metaInsightMetricByName = map[string]string{
@@ -157,7 +158,7 @@ func (i *InstagramAdapter) AnalyticsSupport() AnalyticsSupport {
 	return AnalyticsSupport{
 		Account:               true,
 		Content:               true,
-		ContentRequiredScopes: []string{i.instagramScope("instagram_manage_insights")},
+		ContentRequiredScopes: []string{i.instagramScope("instagram_basic")},
 	}
 }
 
@@ -204,16 +205,20 @@ func (i *InstagramAdapter) FetchContentAnalytics(ctx context.Context, accessToke
 		addOptionalMetric(total, MetricLikes, base.LikeCount)
 		addOptionalMetric(total, MetricComments, base.CommentsCount)
 
+		// Insights (views, reach, saved, shares) require instagram_manage_insights.
+		// Treat them as best-effort so real like_count and comments_count are never
+		// discarded if insights permissions are pending or a media type omits insights.
 		response, err := fetchMetaInsights(
 			ctx,
 			i.graphURL(externalID+"/insights"),
 			accessToken,
 			[]string{"views", "reach", "saved", "shares"},
 		)
-		if err != nil {
+		if err == nil {
+			addMetaInsights(total, response)
+		} else if base.LikeCount == nil && base.CommentsCount == nil {
 			return nil, fmt.Errorf("instagram content insights: %w", err)
 		}
-		addMetaInsights(total, response)
 	}
 	return total, nil
 }
@@ -228,9 +233,10 @@ func (t *ThreadsAdapter) AnalyticsSupport() AnalyticsSupport {
 }
 
 func (t *ThreadsAdapter) FetchAccountAnalytics(ctx context.Context, accessToken string, input AccountAnalyticsRequest) (AnalyticsValues, error) {
+	endpoint := "https://graph.threads.net/v1.0/" + url.PathEscape(input.AccountID) + "/threads_insights"
 	response, err := fetchMetaInsights(
 		ctx,
-		"https://graph.threads.net/v1.0/"+url.PathEscape(input.AccountID)+"/threads_insights",
+		endpoint,
 		accessToken,
 		[]string{"followers_count"},
 	)
@@ -239,6 +245,25 @@ func (t *ThreadsAdapter) FetchAccountAnalytics(ctx context.Context, accessToken 
 	}
 	values := AnalyticsValues{}
 	addMetaInsights(values, response)
+
+	// Best-effort 30-day account-level views & interactions from Threads Insights.
+	now := time.Now().UTC()
+	since := now.Add(-30 * 24 * time.Hour).Unix()
+	if since < threadsMinSinceUnix {
+		since = threadsMinSinceUnix
+	}
+	q := url.Values{
+		"metric":              {"views,likes,replies,reposts,quotes"},
+		"since":               {fmt.Sprintf("%d", since)},
+		"until":               {fmt.Sprintf("%d", now.Unix())},
+		oauthParamAccessToken: {accessToken},
+	}
+	if body, aErr := DoRequest(ctx, http.MethodGet, endpoint+"?"+q.Encode(), nil, nil); aErr == nil {
+		var extra metaInsightsResponse
+		if json.Unmarshal(body, &extra) == nil {
+			addMetaInsights(values, extra)
+		}
+	}
 	return values, nil
 }
 
