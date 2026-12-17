@@ -1275,9 +1275,12 @@
       `,
       footerHtml: `
         <button type="button" class="btn btn-danger" id="sa-mgr-disconnect">Disconnect</button>
+        <button type="button" class="btn" id="sa-mgr-reauth" title="Re-authorize OAuth permissions for ${p.name}">Re-authorize</button>
         <button type="button" class="btn btn-primary" id="sa-mgr-save">Save Changes</button>
       `
     });
+    const reauthBtn = document.getElementById('sa-mgr-reauth');
+    if (reauthBtn) reauthBtn.onclick = () => { closeModal(); openSetupModal(platformId, onDone); };
     document.getElementById('sa-mgr-disconnect').onclick = () => {
       const st = loadState();
       st.accounts[platformId].connected = false;

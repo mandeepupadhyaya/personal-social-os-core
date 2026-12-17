@@ -279,7 +279,7 @@
 </head>
 <body>
   <div id="workspace-app"></div>
-  <script src="app.js?v=20261217d"></script>
+  <script src="app.js?v=20261217e"></script>
   <script>
     (function () {
       const A = window.App;
@@ -2697,7 +2697,7 @@
                       <div style="padding:7px 4px;border:1px solid var(--lx-border);border-radius:10px;text-align:center;"><div style="font-size:10.5px;color:var(--lx-muted);">Shares</div><div style="font-weight:700;font-size:14px;">${formatCompactNum(stItem.shares || 0)}</div></div>
                       <div style="padding:7px 4px;border:1px solid var(--lx-border);border-radius:10px;text-align:center;"><div style="font-size:10.5px;color:var(--lx-muted);">Actions</div><div style="font-weight:700;font-size:14px;">${formatCompactNum(stItem.interactions || 0)}</div></div>
                     </div>`
-                  : '<div class="small muted" style="margin-top:8px;">Story views &amp; interactions will appear once Instagram Insights permission is active on this token.</div>';
+                  : '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;padding:8px 10px;border:1px solid var(--lx-border);border-radius:10px;background:var(--lx-subtle);flex-wrap:wrap;"><span class="small muted">Re-authorize Instagram once to activate Story &amp; Post Insights on your token.</span><button type="button" class="btn btn-primary btn-sm" id="lx-story-activate-insights">Activate Insights</button></div>';
                 A.openModal({
                   title: `LIFTX Story · ${storyIdx + 1}/${stories.length}`,
                   bodyHtml: `
@@ -2721,6 +2721,7 @@
                   `,
                   footerHtml: `<button type="button" class="btn btn-primary" id="lx-story-done">Close</button>`
                 });
+                const actIns = document.getElementById('lx-story-activate-insights'); if (actIns) actIns.onclick = () => { A.closeModal(); A.openSetupModal('ig', render); };
                 const dn = document.getElementById('lx-story-done'); if (dn) dn.onclick = A.closeModal;
                 const tp = document.getElementById('lx-story-tap-prev'); if (tp) tp.onclick = () => { if (storyIdx > 0) { storyIdx--; openStorySlide(); } };
                 const tn = document.getElementById('lx-story-tap-next'); if (tn) tn.onclick = () => { if (storyIdx < stories.length - 1) { storyIdx++; openStorySlide(); } else { A.closeModal(); } };
