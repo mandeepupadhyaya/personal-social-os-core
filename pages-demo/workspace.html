@@ -279,7 +279,7 @@
 </head>
 <body>
   <div id="workspace-app"></div>
-  <script src="app.js?v=20261217a"></script>
+  <script src="app.js?v=20261217b"></script>
   <script>
     (function () {
       const A = window.App;
@@ -1601,7 +1601,7 @@
             ? `<span class="lx-pill warn">${esc(errTag)}</span>`
             : `<span style="font-size:11.5px;color:var(--lx-muted);white-space:nowrap;">${formatCompactNum(vw)} views · ${formatCompactNum(lk)} likes · ${formatCompactNum(cm)} cmt · ${formatCompactNum(sh)} sh</span>`;
           const rowKey = 'an_' + idx;
-          window.__lxPreviewPosts[rowKey] = { platformId: p.id, platformName: p.name, handle: accObj.handle || p.name, date: dt, kind: 'Tracked', text: fullText, url: c.external_url || '', metrics: avail === 'unavailable' ? null : { views: vw, likes: lk, comments: cm, shares: sh } };
+          window.__lxPreviewPosts[rowKey] = { platformId: p.id, platformName: p.name, accountId: accBackendId || '', renditionId: c.rendition_id || '', importedPostId: '', handle: accObj.handle || p.name, date: dt, kind: 'Tracked', text: fullText, url: c.external_url || '', metrics: avail === 'unavailable' ? null : { views: vw, likes: lk, comments: cm, shares: sh } };
           mergedPostRows.push({
             ts,
             html: `
@@ -1625,7 +1625,7 @@
           const fullText = String(ip.title || ip.text || 'Native Post');
           const titleText = fullText.slice(0, 64);
           const rowKey = 'ip_' + idx;
-          window.__lxPreviewPosts[rowKey] = { platformId: p.id, platformName: p.name, handle: accObj.handle || p.name, date: dt, kind: 'Native', text: fullText, url: ip.external_url || '', metrics: null };
+          window.__lxPreviewPosts[rowKey] = { platformId: p.id, platformName: p.name, accountId: accBackendId || '', renditionId: '', importedPostId: ip.id || '', handle: accObj.handle || p.name, date: dt, kind: 'Native', text: fullText, url: ip.external_url || '', metrics: null };
           mergedPostRows.push({
             ts,
             html: `
@@ -2363,7 +2363,7 @@
               let embedHtml = '';
               if (item.url && /^https:\/\/(www\.)?instagram\.com\/(p|reel|tv)\/[^/?#]+/i.test(item.url)) {
                 const cleanIgUrl = item.url.replace(/\?.*$/, '').replace(/\/?$/, '/');
-                embedHtml = `<div style="border:1px solid var(--lx-border);border-radius:12px;overflow:hidden;background:var(--lx-canvas);margin-top:10px;"><iframe src="${esc(cleanIgUrl)}embed/" style="width:100%;height:420px;border:0;display:block;" loading="lazy" allowtransparency="true"></iframe></div>`;
+                embedHtml = `<div style="border:1px solid var(--lx-border);border-radius:12px;overflow:hidden;background:var(--lx-canvas);margin-top:10px;"><iframe src="${esc(cleanIgUrl)}embed/" style="width:100%;height:340px;border:0;display:block;" loading="lazy" allowtransparency="true"></iframe></div>`;
               }
               const metricsHtml = item.metrics
                 ? `<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px;">
@@ -2372,7 +2372,17 @@
                     <div style="padding:8px;border:1px solid var(--lx-border);border-radius:10px;text-align:center;"><div style="font-size:11px;color:var(--lx-muted);">Comments</div><div style="font-weight:700;font-size:15px;">${formatCompactNum(item.metrics.comments)}</div></div>
                     <div style="padding:8px;border:1px solid var(--lx-border);border-radius:10px;text-align:center;"><div style="font-size:11px;color:var(--lx-muted);">Shares</div><div style="font-weight:700;font-size:15px;">${formatCompactNum(item.metrics.shares)}</div></div>
                   </div>`
-                : `<div class="small muted" style="margin-top:8px;">Native post imported from ${esc(item.platformName)}. Per-post likes/comments for native imports are coming next.</div>`;
+                : '';
+              const canFetchComments = !!(item.renditionId || item.importedPostId);
+              const commentsSectionHtml = canFetchComments
+                ? `<div style="margin-top:12px;border-top:1px solid var(--lx-border);padding-top:10px;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+                      <strong style="font-size:13px;">Live Comments &amp; Moderation</strong>
+                      <button type="button" class="btn btn-sm" id="lx-reload-comments">↻ Reload</button>
+                    </div>
+                    <div id="lx-comments-box" style="display:grid;gap:8px;max-height:220px;overflow:auto;"><div class="small muted">Loading comments…</div></div>
+                  </div>`
+                : '';
               A.openModal({
                 title: `${item.platformName} Post Preview`,
                 bodyHtml: `
@@ -2380,9 +2390,10 @@
                     <div style="display:flex;align-items:center;gap:8px;">${platformIconSvg(item.platformId, 16)}<strong>${esc(item.handle)}</strong></div>
                     <span class="lx-pill">${esc(item.kind)}${item.date ? ' · ' + esc(item.date) : ''}</span>
                   </div>
-                  <div style="font-size:13.5px;line-height:1.55;white-space:pre-wrap;word-break:break-word;max-height:200px;overflow:auto;padding:10px 12px;border:1px solid var(--lx-border);border-radius:10px;background:var(--lx-subtle);">${esc(item.text)}</div>
+                  <div style="font-size:13.5px;line-height:1.55;white-space:pre-wrap;word-break:break-word;max-height:160px;overflow:auto;padding:10px 12px;border:1px solid var(--lx-border);border-radius:10px;background:var(--lx-subtle);">${esc(item.text)}</div>
                   ${metricsHtml}
                   ${embedHtml}
+                  ${commentsSectionHtml}
                 `,
                 footerHtml: `
                   ${item.url ? `<a href="${esc(item.url)}" target="_blank" rel="noopener noreferrer" class="btn">Open on ${esc(item.platformName)} ↗</a>` : ''}
@@ -2391,6 +2402,104 @@
               });
               const closeBtn = document.getElementById('lx-prev-close');
               if (closeBtn) closeBtn.onclick = A.closeModal;
+              async function loadLiveComments() {
+                const box = document.getElementById('lx-comments-box');
+                if (!box || !canFetchComments) return;
+                box.innerHTML = '<div class="small muted">Loading comments…</div>';
+                try {
+                  const comments = await A.fetchPostComments({ renditionId: item.renditionId, importedPostId: item.importedPostId });
+                  if (!comments.length) {
+                    box.innerHTML = '<div class="small muted">No comments on this post yet.</div>';
+                    return;
+                  }
+                  box.innerHTML = comments.map((cm, cIdx) => {
+                    const cDate = cm.created_at ? new Date(cm.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
+                    return `
+                      <div style="padding:8px 10px;border:1px solid var(--lx-border);border-radius:10px;background:var(--lx-subtle);" data-comment-card="${cIdx}">
+                        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:3px;">
+                          <strong style="font-size:12px;">${esc(cm.author_name || 'User')}</strong>
+                          <div style="display:flex;align-items:center;gap:6px;">
+                            ${cm.hidden ? '<span class="lx-pill warn">Hidden</span>' : ''}
+                            ${cDate ? `<span style="font-size:11px;color:var(--lx-muted);">${esc(cDate)}</span>` : ''}
+                          </div>
+                        </div>
+                        <div style="font-size:12.5px;line-height:1.45;white-space:pre-wrap;word-break:break-word;">${esc(cm.text || '')}</div>
+                        <div style="display:flex;align-items:center;gap:6px;margin-top:6px;flex-wrap:wrap;">
+                          ${cm.can_reply ? `<button type="button" class="btn btn-sm" data-cm-reply-toggle="${cIdx}">Reply</button>` : ''}
+                          ${cm.can_hide && !cm.hidden ? `<button type="button" class="btn btn-sm" data-cm-hide="${esc(cm.id)}">Hide</button>` : ''}
+                          ${cm.can_delete ? `<button type="button" class="btn btn-sm btn-danger" data-cm-delete="${esc(cm.id)}">Delete</button>` : ''}
+                        </div>
+                        ${cm.can_reply ? `<div id="lx-reply-row-${cIdx}" style="display:none;gap:6px;margin-top:6px;"><input class="input" id="lx-reply-input-${cIdx}" placeholder="Write a reply…" style="flex:1;height:30px;font-size:12px;"><button type="button" class="btn btn-primary btn-sm" data-cm-reply-send="${esc(cm.id)}" data-cm-idx="${cIdx}">Send</button></div>` : ''}
+                      </div>
+                    `;
+                  }).join('');
+                  box.querySelectorAll('[data-cm-reply-toggle]').forEach(rb => {
+                    rb.onclick = () => {
+                      const row = document.getElementById('lx-reply-row-' + rb.dataset.cmReplyToggle);
+                      if (row) { row.style.display = row.style.display === 'flex' ? 'none' : 'flex'; }
+                    };
+                  });
+                  box.querySelectorAll('[data-cm-reply-send]').forEach(sb => {
+                    sb.onclick = async () => {
+                      const inp = document.getElementById('lx-reply-input-' + sb.dataset.cmIdx);
+                      const txt = inp ? inp.value.trim() : '';
+                      if (!txt) return;
+                      sb.disabled = true; sb.textContent = 'Sending…';
+                      try {
+                        await A.replyToComment(sb.dataset.cmReplySend, txt);
+                        A.toast('Reply sent');
+                        loadLiveComments();
+                      } catch (err) {
+                        A.toast((err && err.message) || 'Could not send reply', true);
+                        sb.disabled = false; sb.textContent = 'Send';
+                      }
+                    };
+                  });
+                  box.querySelectorAll('[data-cm-hide]').forEach(hb => {
+                    hb.onclick = async () => {
+                      hb.disabled = true; hb.textContent = 'Hiding…';
+                      try {
+                        await A.hideComment(hb.dataset.cmHide);
+                        A.toast('Comment hidden');
+                        loadLiveComments();
+                      } catch (err) {
+                        A.toast((err && err.message) || 'Could not hide comment', true);
+                        hb.disabled = false; hb.textContent = 'Hide';
+                      }
+                    };
+                  });
+                  box.querySelectorAll('[data-cm-delete]').forEach(db => {
+                    db.onclick = async () => {
+                      db.disabled = true; db.textContent = 'Deleting…';
+                      try {
+                        await A.deleteComment(db.dataset.cmDelete);
+                        A.toast('Comment deleted');
+                        loadLiveComments();
+                      } catch (err) {
+                        A.toast((err && err.message) || 'Could not delete comment', true);
+                        db.disabled = false; db.textContent = 'Delete';
+                      }
+                    };
+                  });
+                } catch (err) {
+                  const msg = (err && err.message) ? String(err.message) : 'Could not load comments';
+                  if (err && err.status === 403 && item.accountId) {
+                    box.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;"><span class="small muted">Engagement is turned off for this account.</span><button type="button" class="btn btn-primary btn-sm" id="lx-enable-eng-btn">Enable Comments &amp; Moderation</button></div>`;
+                    const enBtn = document.getElementById('lx-enable-eng-btn');
+                    if (enBtn) enBtn.onclick = async () => {
+                      enBtn.disabled = true; enBtn.textContent = 'Enabling…';
+                      try { await A.enableAccountEngagement([item.accountId]); loadLiveComments(); } catch (e) { A.toast((e && e.message) || 'Failed to enable engagement', true); }
+                    };
+                  } else {
+                    box.innerHTML = `<div class="small muted">${esc(msg)}</div>`;
+                  }
+                }
+              }
+              if (canFetchComments) {
+                const reloadBtn = document.getElementById('lx-reload-comments');
+                if (reloadBtn) reloadBtn.onclick = loadLiveComments;
+                loadLiveComments();
+              }
             };
           });
           document.querySelectorAll('[data-toggle-import]').forEach(btn => {

@@ -21,10 +21,11 @@ import (
 )
 
 const (
-	renditionCommentsPath = "/renditions/{id}/comments"
-	commentReplyPath      = "/comments/{id}/reply"
-	commentHidePath       = "/comments/{id}/hide"
-	commentPathByID       = "/comments/{id}"
+	renditionCommentsPath    = "/renditions/{id}/comments"
+	importedPostCommentsPath = "/imported-posts/{id}/comments"
+	commentReplyPath         = "/comments/{id}/reply"
+	commentHidePath          = "/comments/{id}/hide"
+	commentPathByID          = "/comments/{id}"
 )
 
 type CommentFeatureGate interface {
@@ -108,12 +109,14 @@ type CommentActionOutput struct {
 }
 
 type commentReference struct {
-	RenditionID       string `json:"rendition_id"`
+	RenditionID       string `json:"rendition_id,omitempty"`
+	ImportedPostID    string `json:"imported_post_id,omitempty"`
 	ProviderCommentID string `json:"provider_comment_id"`
 }
 
 func (h *CommentHandler) RegisterRoutes(api huma.API) {
 	h.listRenditionComments(api)
+	h.listImportedPostComments(api)
 	h.replyToComment(api)
 	h.hideComment(api)
 	h.deleteComment(api)
@@ -162,6 +165,64 @@ func (h *CommentHandler) listRenditionComments(api huma.API) {
 	})
 }
 
+func (h *CommentHandler) listImportedPostComments(api huma.API) {
+	huma.Register(api, huma.Operation{
+		OperationID: "list-imported-post-comments",
+		Method:      http.MethodGet,
+		Path:        importedPostCommentsPath,
+		Summary:     "List live comments for an imported native post",
+		Tags:        []string{tagPublications},
+		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
+		Errors:      []int{400, 403, 404, 501},
+	}, func(ctx context.Context, input *ListRenditionCommentsInput) (*CommentListOutput, error) {
+		post, account, err := h.loadImportedPostCommentContext(ctx, input.PathID, middleware.GetUserID(ctx))
+		if err != nil {
+			return nil, err
+		}
+		if h.featureGate != nil {
+			enabled, gateErr := h.featureGate.IsEffectiveEnabled(ctx, account.ID, "engagement")
+			if gateErr != nil || !enabled {
+				return nil, huma.Error403Forbidden("engagement is disabled for this account")
+			}
+		}
+		commenter, accessToken, err := h.commentAdapter(ctx, account)
+		if err != nil {
+			return nil, err
+		}
+		if strings.TrimSpace(post.ProviderPostID) == "" {
+			return nil, huma.Error400BadRequest("imported post has no provider post ID")
+		}
+		comments, err := commenter.ListComments(ctx, accessToken, account.AccountID, post.ProviderPostID)
+		if err != nil {
+			return nil, commentProviderError("list provider comments", err)
+		}
+		out := CommentListResponse{Comments: make([]CommentResponse, 0, len(comments))}
+		for _, comment := range comments {
+			ref, err := encodeCommentReference(commentReference{ImportedPostID: post.ID, ProviderCommentID: comment.ID})
+			if err != nil {
+				return nil, huma.Error500InternalServerError("failed to encode comment ID")
+			}
+			out.Comments = append(out.Comments, commentResponse(post.ID, ref, comment))
+		}
+		return &CommentListOutput{Body: out}, nil
+	})
+}
+
+func (h *CommentHandler) loadImportedPostCommentContext(ctx context.Context, importedPostID, userID string) (*models.ImportedPost, *models.SocialAccount, error) {
+	var post models.ImportedPost
+	if err := h.db.NewSelect().Model(&post).Where("id = ?", importedPostID).Scan(ctx); err != nil {
+		return nil, nil, huma.Error404NotFound("imported post not found")
+	}
+	if err := requireWorkspaceLevel(ctx, h.db, post.WorkspaceID, userID, workspaceaccess.LevelRead); err != nil {
+		return nil, nil, err
+	}
+	var account models.SocialAccount
+	if err := h.db.NewSelect().Model(&account).Where("id = ? AND workspace_id = ? AND is_active = ?", post.SocialAccountID, post.WorkspaceID, true).Scan(ctx); err != nil {
+		return nil, nil, huma.Error404NotFound("social account not found")
+	}
+	return &post, &account, nil
+}
+
 func (h *CommentHandler) replyToComment(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "reply-to-comment",
@@ -178,6 +239,30 @@ func (h *CommentHandler) replyToComment(api huma.API) {
 		}
 		if strings.TrimSpace(input.Body.Body) == "" {
 			return nil, huma.Error400BadRequest("reply body is required")
+		}
+		if strings.TrimSpace(ref.ImportedPostID) != "" {
+			post, account, err := h.loadImportedPostCommentContext(ctx, ref.ImportedPostID, middleware.GetUserID(ctx))
+			if err != nil {
+				return nil, err
+			}
+			if h.featureGate != nil {
+				enabled, gateErr := h.featureGate.IsEffectiveEnabled(ctx, account.ID, "engagement")
+				if gateErr != nil || !enabled {
+					return nil, huma.Error403Forbidden("engagement is disabled for this account")
+				}
+			}
+			if err := requireWorkspaceLevel(ctx, h.db, post.WorkspaceID, middleware.GetUserID(ctx), workspaceaccess.LevelEdit); err != nil {
+				return nil, err
+			}
+			commenter, accessToken, err := h.commentAdapter(ctx, account)
+			if err != nil {
+				return nil, err
+			}
+			replyID, err := commenter.ReplyToComment(ctx, accessToken, account.AccountID, ref.ProviderCommentID, input.Body.Body)
+			if err != nil {
+				return nil, commentProviderError("reply to comment", err)
+			}
+			return commentActionMessage("comment reply posted", replyID), nil
 		}
 		rendition, publication, account, err := h.loadCommentContext(ctx, ref.RenditionID, middleware.GetUserID(ctx))
 		if err != nil {
@@ -223,6 +308,29 @@ func (h *CommentHandler) hideComment(api huma.API) {
 		if err != nil {
 			return nil, huma.Error400BadRequest("invalid comment ID")
 		}
+		if strings.TrimSpace(ref.ImportedPostID) != "" {
+			post, account, err := h.loadImportedPostCommentContext(ctx, ref.ImportedPostID, middleware.GetUserID(ctx))
+			if err != nil {
+				return nil, err
+			}
+			if h.featureGate != nil {
+				enabled, gateErr := h.featureGate.IsEffectiveEnabled(ctx, account.ID, "engagement")
+				if gateErr != nil || !enabled {
+					return nil, huma.Error403Forbidden("engagement is disabled for this account")
+				}
+			}
+			if err := requireWorkspaceLevel(ctx, h.db, post.WorkspaceID, middleware.GetUserID(ctx), workspaceaccess.LevelEdit); err != nil {
+				return nil, err
+			}
+			commenter, accessToken, err := h.commentAdapter(ctx, account)
+			if err != nil {
+				return nil, err
+			}
+			if err := commenter.HideComment(ctx, accessToken, account.AccountID, ref.ProviderCommentID); err != nil {
+				return nil, commentProviderError("hide comment", err)
+			}
+			return commentActionMessage("comment hidden", ref.ProviderCommentID), nil
+		}
 		rendition, publication, account, err := h.loadCommentContext(ctx, ref.RenditionID, middleware.GetUserID(ctx))
 		if err != nil {
 			return nil, err
@@ -265,6 +373,29 @@ func (h *CommentHandler) deleteComment(api huma.API) {
 		ref, err := decodeCommentReference(input.PathID)
 		if err != nil {
 			return nil, huma.Error400BadRequest("invalid comment ID")
+		}
+		if strings.TrimSpace(ref.ImportedPostID) != "" {
+			post, account, err := h.loadImportedPostCommentContext(ctx, ref.ImportedPostID, middleware.GetUserID(ctx))
+			if err != nil {
+				return nil, err
+			}
+			if h.featureGate != nil {
+				enabled, gateErr := h.featureGate.IsEffectiveEnabled(ctx, account.ID, "engagement")
+				if gateErr != nil || !enabled {
+					return nil, huma.Error403Forbidden("engagement is disabled for this account")
+				}
+			}
+			if err := requireWorkspaceLevel(ctx, h.db, post.WorkspaceID, middleware.GetUserID(ctx), workspaceaccess.LevelEdit); err != nil {
+				return nil, err
+			}
+			commenter, accessToken, err := h.commentAdapter(ctx, account)
+			if err != nil {
+				return nil, err
+			}
+			if err := commenter.DeleteComment(ctx, accessToken, account.AccountID, ref.ProviderCommentID); err != nil {
+				return nil, commentProviderError("delete comment", err)
+			}
+			return commentActionMessage("comment deleted", ref.ProviderCommentID), nil
 		}
 		rendition, publication, account, err := h.loadCommentContext(ctx, ref.RenditionID, middleware.GetUserID(ctx))
 		if err != nil {
@@ -380,8 +511,8 @@ func commentProviderError(action string, err error) error {
 }
 
 func encodeCommentReference(ref commentReference) (string, error) {
-	if strings.TrimSpace(ref.RenditionID) == "" || strings.TrimSpace(ref.ProviderCommentID) == "" {
-		return "", fmt.Errorf("comment reference requires rendition and provider comment IDs")
+	if (strings.TrimSpace(ref.RenditionID) == "" && strings.TrimSpace(ref.ImportedPostID) == "") || strings.TrimSpace(ref.ProviderCommentID) == "" {
+		return "", fmt.Errorf("comment reference requires post and provider comment IDs")
 	}
 	data, err := json.Marshal(ref)
 	if err != nil {
@@ -399,8 +530,8 @@ func decodeCommentReference(encoded string) (commentReference, error) {
 	if err := json.Unmarshal(data, &ref); err != nil {
 		return ref, err
 	}
-	if strings.TrimSpace(ref.RenditionID) == "" || strings.TrimSpace(ref.ProviderCommentID) == "" {
-		return ref, fmt.Errorf("comment reference requires rendition and provider comment IDs")
+	if (strings.TrimSpace(ref.RenditionID) == "" && strings.TrimSpace(ref.ImportedPostID) == "") || strings.TrimSpace(ref.ProviderCommentID) == "" {
+		return ref, fmt.Errorf("comment reference requires post and provider comment IDs")
 	}
 	return ref, nil
 }
