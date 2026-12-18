@@ -692,8 +692,30 @@
           const initials = (fullName.split(/\s+/).map(w => w[0]).join('').slice(0, 2) || 'LX').toUpperCase();
           return { firstName, fullName, initials, username: rawUser && !/@/.test(rawUser) ? rawUser : '' };
         }
+        const isSignedIn = Boolean((s.auth && s.auth.signedIn) || (s.backend && s.backend.token));
         const profNames = resolveProfileNames(s);
         const displayName = profNames.firstName;
+        const profileSlotHtml = isSignedIn ? `
+              <div class="lx-profile-wrap">
+                <button type="button" class="lx-profile-chip" id="profile-menu-btn" aria-expanded="${popoverOpen}">
+                  <span class="lx-avatar">${s.profile.avatarUrl ? `<img src="${esc(s.profile.avatarUrl)}" alt="" style="width:100%;height:100%;object-fit:cover;">` : esc(profNames.initials)}</span>
+                  <span class="lx-profile-name">${esc(displayName)}</span>
+                </button>
+                <div class="lx-profile-menu ${popoverOpen ? 'open' : ''}" id="profile-popover">
+                  <div class="lx-pm-head">
+                    <div style="font-size:13px;font-weight:700;">${esc(profNames.fullName)}</div>
+                    <div style="font-size:11px;color:var(--lx-muted);">${s.globalPause ? 'Workspace Paused' : (profNames.username ? '@' + esc(profNames.username) + ' · LIFTX OS' : 'Online · LIFTX OS')}</div>
+                  </div>
+                  <button type="button" class="lx-pm-item" id="pop-profile"><span>Profile</span><span class="lx-pm-badge">Edit</span></button>
+                  <button type="button" class="lx-pm-item" id="pop-accounts"><span>Connected Accounts</span><span class="lx-pm-badge">${connCount}/${A.PLATFORMS.length}</span></button>
+                  <button type="button" class="lx-pm-item" id="pop-rules"><span>Workspace Rules</span></button>
+                  <button type="button" class="lx-pm-item" id="pop-audit"><span>Audit Log</span></button>
+                  <button type="button" class="lx-pm-item" id="pop-pause"><span>Global Pause</span><span class="lx-pm-badge">${s.globalPause ? 'On' : 'Off'}</span></button>
+                  <div class="popover-sep"></div>
+                  <button type="button" class="lx-pm-item danger" id="pop-logout"><span>Log out</span></button>
+                </div>
+              </div>` : `
+              <a href="signin.html" class="lx-profile-chip" id="topbar-signin-btn" style="text-decoration:none;font-weight:600;padding:0 14px;">Sign In</a>`;
         return `
           <header class="lx-topbar">
             <div class="lx-topbar-left">
@@ -714,26 +736,7 @@
                 <span class="bell-dot ${unread ? 'visible' : ''}"></span>
               </button>
               <button type="button" class="lx-new-btn" id="topbar-new-post-btn">+ New Post</button>
-
-              <div class="lx-profile-wrap">
-                <button type="button" class="lx-profile-chip" id="profile-menu-btn" aria-expanded="${popoverOpen}">
-                  <span class="lx-avatar">${s.profile.avatarUrl ? `<img src="${esc(s.profile.avatarUrl)}" alt="" style="width:100%;height:100%;object-fit:cover;">` : esc(profNames.initials)}</span>
-                  <span class="lx-profile-name">${esc(displayName)}</span>
-                </button>
-                <div class="lx-profile-menu ${popoverOpen ? 'open' : ''}" id="profile-popover">
-                  <div class="lx-pm-head">
-                    <div style="font-size:13px;font-weight:700;">${esc(profNames.fullName)}</div>
-                    <div style="font-size:11px;color:var(--lx-muted);">${s.globalPause ? 'Workspace Paused' : (profNames.username ? '@' + esc(profNames.username) + ' · LIFTX OS' : 'Online · LIFTX OS')}</div>
-                  </div>
-                  <button type="button" class="lx-pm-item" id="pop-profile"><span>Profile</span><span class="lx-pm-badge">Edit</span></button>
-                  <button type="button" class="lx-pm-item" id="pop-accounts"><span>Connected Accounts</span><span class="lx-pm-badge">${connCount}/${A.PLATFORMS.length}</span></button>
-                  <button type="button" class="lx-pm-item" id="pop-rules"><span>Workspace Rules</span></button>
-                  <button type="button" class="lx-pm-item" id="pop-audit"><span>Audit Log</span></button>
-                  <button type="button" class="lx-pm-item" id="pop-pause"><span>Global Pause</span><span class="lx-pm-badge">${s.globalPause ? 'On' : 'Off'}</span></button>
-                  <div class="popover-sep"></div>
-                  <button type="button" class="lx-pm-item danger" id="pop-logout"><span>Log out</span></button>
-                </div>
-              </div>
+              ${profileSlotHtml}
             </div>
           </header>
         `;
