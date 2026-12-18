@@ -1591,9 +1591,13 @@
         </div>
       `;
     }).join('');
+    const trustHtml = `
+      <div style="padding:10px 12px;border-radius:10px;background:rgba(37,99,235,0.08);border:1px solid rgba(37,99,235,0.22);font-size:12px;line-height:1.45;margin-bottom:4px;">
+        <strong>Official OAuth 2.0:</strong> Clicking Connect redirects your own browser to LinkedIn, Meta, or X's official site. LIFTX never sees your password—any 2FA prompt is from your own browser signing in there.
+      </div>`;
     openModal({
       title: 'My Accounts',
-      bodyHtml: `<div style="display:grid;gap:8px;">${rows}</div>`,
+      bodyHtml: `<div style="display:grid;gap:8px;">${trustHtml}${rows}</div>`,
       footerHtml: `<button type="button" class="btn btn-primary" id="sa-acc-done">Done</button>`
     });
     document.getElementById('sa-acc-done').onclick = closeModal;
@@ -1780,5 +1784,40 @@
   };
 
   window.SocialAgent = window.SA = window.App = API;
+
+  function initInAppBrowserBanner() {
+    try {
+      const ua = navigator.userAgent || '';
+      const isInApp = /(WhatsApp|FBAN|FBAV|Instagram|Telegram|Messenger|Snapchat|LinkedInApp|Line\/|Twitter|;\s*wv\))/i.test(ua);
+      if (!isInApp || document.getElementById('liftx-webview-banner')) return;
+      if (sessionStorage.getItem('liftx_webview_banner_dismissed') === '1') return;
+      const banner = document.createElement('div');
+      banner.id = 'liftx-webview-banner';
+      banner.style.cssText = 'position:sticky;top:0;z-index:9999;background:#1D4ED8;color:#FFFFFF;padding:10px 14px;font-family:Inter,system-ui,sans-serif;font-size:12.5px;line-height:1.4;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;box-shadow:0 2px 10px rgba(0,0,0,0.18);';
+      banner.innerHTML = `
+        <div style="flex:1;min-width:220px;">
+          <strong>Opened inside an in-app browser:</strong> For seamless Google, LinkedIn, Meta &amp; X sign-in (and to avoid "Unknown device" 2FA alerts), tap <strong>⋯ / Share → Open in Chrome or Safari</strong>.
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <button type="button" id="liftx-wv-copy" style="background:#FFFFFF;color:#1D4ED8;border:none;border-radius:7px;padding:5px 10px;font-size:12px;font-weight:600;cursor:pointer;">Copy Link</button>
+          <button type="button" id="liftx-wv-close" aria-label="Dismiss" style="background:transparent;color:#FFFFFF;border:1px solid rgba(255,255,255,0.4);border-radius:7px;padding:4px 8px;font-size:12px;cursor:pointer;">✕</button>
+        </div>`;
+      document.body.insertBefore(banner, document.body.firstChild);
+      const copyBtn = document.getElementById('liftx-wv-copy');
+      if (copyBtn) copyBtn.onclick = () => {
+        const url = window.location.href;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(url).then(() => { copyBtn.textContent = 'Copied!'; setTimeout(() => { copyBtn.textContent = 'Copy Link'; }, 2000); }).catch(() => {});
+        }
+      };
+      const closeBtn = document.getElementById('liftx-wv-close');
+      if (closeBtn) closeBtn.onclick = () => {
+        try { sessionStorage.setItem('liftx_webview_banner_dismissed', '1'); } catch (e) {}
+        banner.remove();
+      };
+    } catch (e) {}
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initInAppBrowserBanner);
+  else initInAppBrowserBanner();
 
 })();
