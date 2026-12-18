@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Admin Overview — LIFTX</title>
+  <link rel="icon" type="image/png" href="liftx-favicon.png">
+  <script>
+    (function () {
+      try {
+        var raw = localStorage.getItem('social_media_agent_v2');
+        if (raw) {
+          var s = JSON.parse(raw);
+          if (s && s.theme === 'dark') document.documentElement.dataset.theme = 'dark';
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="styles.css?v=20261216g">
+  <style>
+    .admin-shell { max-width: 1120px; margin: 0 auto; padding: 28px 20px 64px; }
+    .admin-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 22px; }
+    .admin-kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin-bottom: 20px; }
+    .admin-kpi { padding: 18px 18px 16px; border-radius: 14px; border: 1px solid var(--border); background: var(--surface); }
+    .admin-kpi-label { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .admin-kpi-value { font-size: 28px; font-weight: 700; margin-top: 6px; letter-spacing: -0.02em; }
+    .admin-kpi-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .admin-section { border: 1px solid var(--border); border-radius: 14px; background: var(--surface); padding: 18px; margin-bottom: 20px; }
+    .admin-section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+    .admin-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+    .admin-pill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border); font-size: 13px; background: var(--bg); }
+    .admin-table-wrap { overflow-x: auto; }
+    .admin-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    .admin-table th { text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); padding: 10px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    .admin-table td { padding: 11px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    .admin-table tr:last-child td { border-bottom: none; }
+    .admin-plat-tag { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; margin: 2px 4px 2px 0; background: rgba(37, 99, 235, 0.1); color: var(--accent, #2563eb); }
+    .admin-badge { display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; background: rgba(16, 185, 129, 0.14); color: #059669; margin-left: 6px; }
+    .admin-empty { text-align: center; padding: 48px 20px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+  </style>
+</head>
+<body>
+  <div id="topbar-root"></div>
+
+  <main class="admin-shell">
+    <div class="admin-header">
+      <div>
+        <div class="eyebrow">Owner Only · Server-Verified Access</div>
+        <h1 class="display-title" style="font-size:clamp(1.6rem, 4vw, 2.2rem);margin-top:6px;">LIFTX Admin Overview</h1>
+        <div class="muted small" id="admin-updated-at" style="margin-top:4px;">Loading live user &amp; platform metrics…</div>
+      </div>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+        <button class="btn" id="admin-refresh-btn" type="button">Refresh</button>
+        <a class="btn btn-primary" href="workspace.html">← Back to Workspace</a>
+      </div>
+    </div>
+
+    <div id="admin-content">
+      <div class="admin-empty muted">Verifying admin session…</div>
+    </div>
+  </main>
+
+  <script src="app.js?v=20261218g"></script>
+  <script>
+    (function () {
+      var SA = window.SocialAgent;
+      var latestData = null;
+
+      var PLATFORM_LABELS = {
+        linkedin: 'LinkedIn',
+        instagram: 'Instagram',
+        facebook: 'Facebook',
+        threads: 'Threads',
+        x: 'X',
+        twitter: 'X'
+      };
+
+      function fmtDate(iso) {
+        if (!iso) return '—';
+        try {
+          return new Date(iso).toLocaleString(undefined, {
+            year: 'numeric', month: 'short', day: 'numeric',
+            hour: 'numeric', minute: '2-digit'
+          });
+        } catch (e) {
+          return iso;
+        }
+      }
+
+      function platLabel(p) {
+        var key = String(p || '').toLowerCase();
+        return PLATFORM_LABELS[key] || (key ? key.toUpperCase() : 'Other');
+      }
+
+      function renderDenied(reason) {
+        var updatedEl = document.getElementById('admin-updated-at');
+        if (updatedEl) updatedEl.textContent = 'Access restricted';
+        document.getElementById('admin-content').innerHTML =
+          '<div class="admin-empty">' +
+            '<h2 style="margin:0 0 8px;">Access Denied</h2>' +
+            '<p class="muted" style="max-width:460px;margin:0 auto 18px;">' +
+              SA.escapeHtml(reason || 'This page is restricted to verified LIFTX instance administrators.') +
+            '</p>' +
+            '<a class="btn btn-primary" href="workspace.html">Return to Workspace</a>' +
+          '</div>';
+      }
+
+      function renderUsersRows(users, query) {
+        var q = String(query || '').trim().toLowerCase();
+        var filtered = (users || []).filter(function (u) {
+          if (!q) return true;
+          var plats = (u.platforms || []).map(function (p) { return p.platform + ' ' + (p.handle || ''); }).join(' ');
+          var hay = ((u.email || '') + ' ' + (u.display_name || '') + ' ' + (u.username || '') + ' ' + (u.sign_in_method || '') + ' ' + plats).toLowerCase();
+          return hay.indexOf(q) !== -1;
+        });
+        if (!filtered.length) {
+          return '<tr><td colspan="5" class="muted" style="text-align:center;padding:24px;">No matching users found.</td></tr>';
+        }
+        return filtered.map(function (u) {
+          var name = u.display_name || u.username || u.email.split('@')[0];
+          var platHtml = (u.platforms && u.platforms.length)
+            ? u.platforms.map(function (p) {
+                return '<span class="admin-plat-tag">' + SA.escapeHtml(platLabel(p.platform)) + (p.handle ? ' · @' + SA.escapeHtml(String(p.handle).replace(/^@/, '')) : '') + '</span>';
+              }).join('')
+            : '<span class="muted small">None yet</span>';
+          return (
+            '<tr>' +
+              '<td>' +
+                '<div style="font-weight:600;">' + SA.escapeHtml(name) + (u.is_admin ? '<span class="admin-badge">Admin</span>' : '') + '</div>' +
+                '<div class="muted small">' + SA.escapeHtml(u.email) + '</div>' +
+              '</td>' +
+              '<td><span class="admin-plat-tag">' + SA.escapeHtml(u.sign_in_method || 'Email') + '</span></td>' +
+              '<td>' + SA.escapeHtml(fmtDate(u.signed_up_at)) + '</td>' +
+              '<td>' + SA.escapeHtml(fmtDate(u.last_active_at)) + '</td>' +
+              '<td>' + platHtml + '</td>' +
+            '</tr>'
+          );
+        }).join('');
+      }
+
+      function renderDashboard(data) {
+        latestData = data;
+        var updatedEl = document.getElementById('admin-updated-at');
+        if (updatedEl) updatedEl.textContent = 'Last refreshed ' + fmtDate(data.generated_at);
+
+        var platCounts = data.platform_counts || {};
+        var orderedPlats = ['linkedin', 'instagram', 'facebook', 'threads', 'x'];
+        Object.keys(platCounts).forEach(function (k) {
+          if (orderedPlats.indexOf(k) === -1) orderedPlats.push(k);
+        });
+        var pillsHtml = orderedPlats.map(function (k) {
+          return '<span class="admin-pill"><strong>' + SA.escapeHtml(platLabel(k)) + '</strong><span>' + Number(platCounts[k] || 0) + '</span></span>';
+        }).join('');
+
+        var signInsHtml = (data.recent_sign_ins && data.recent_sign_ins.length)
+          ? data.recent_sign_ins.map(function (s) {
+              return (
+                '<tr>' +
+                  '<td><strong>' + SA.escapeHtml(s.display_name || s.email.split('@')[0]) + '</strong><div class="muted small">' + SA.escapeHtml(s.email) + '</div></td>' +
+                  '<td>' + SA.escapeHtml(s.device || 'Web Browser') + '</td>' +
+                  '<td>' + SA.escapeHtml(fmtDate(s.signed_in_at)) + '</td>' +
+                  '<td>' + SA.escapeHtml(fmtDate(s.last_used_at)) + '</td>' +
+                '</tr>'
+              );
+            }).join('')
+          : '<tr><td colspan="4" class="muted" style="text-align:center;padding:24px;">No recent sign-ins recorded.</td></tr>';
+
+        document.getElementById('admin-content').innerHTML =
+          '<div class="admin-kpi-grid">' +
+            '<div class="admin-kpi"><div class="admin-kpi-label">Total Users</div><div class="admin-kpi-value">' + Number(data.total_users || 0) + '</div><div class="admin-kpi-sub">All registered accounts</div></div>' +
+            '<div class="admin-kpi"><div class="admin-kpi-label">Active (7 Days)</div><div class="admin-kpi-value">' + Number(data.active_users_7d || 0) + '</div><div class="admin-kpi-sub">Unique signed-in users</div></div>' +
+            '<div class="admin-kpi"><div class="admin-kpi-label">Active (30 Days)</div><div class="admin-kpi-value">' + Number(data.active_users_30d || 0) + '</div><div class="admin-kpi-sub">Monthly active users</div></div>' +
+            '<div class="admin-kpi"><div class="admin-kpi-label">New Sign-Ups (7d)</div><div class="admin-kpi-value">' + Number(data.new_users_7d || 0) + '</div><div class="admin-kpi-sub">Joined this week</div></div>' +
+            '<div class="admin-kpi"><div class="admin-kpi-label">Connected Channels</div><div class="admin-kpi-value">' + Number(data.active_social_accounts || 0) + '</div><div class="admin-kpi-sub">Active OAuth links</div></div>' +
+          '</div>' +
+
+          '<section class="admin-section">' +
+            '<div class="admin-section-head"><h2 style="margin:0;font-size:16px;">Connected Accounts by Platform</h2></div>' +
+            '<div class="admin-pills">' + pillsHtml + '</div>' +
+          '</section>' +
+
+          '<section class="admin-section">' +
+            '<div class="admin-section-head">' +
+              '<h2 style="margin:0;font-size:16px;">Registered Users (' + (data.users ? data.users.length : 0) + ')</h2>' +
+              '<input class="input" id="admin-user-search" type="search" placeholder="Search by name, email, sign-in, or platform…" style="max-width:320px;">' +
+            '</div>' +
+            '<div class="admin-table-wrap">' +
+              '<table class="admin-table">' +
+                '<thead><tr><th>User &amp; Sign-In Email</th><th>Sign-In Account</th><th>Signed Up</th><th>Last Active</th><th>Connected LIFTX Accounts</th></tr></thead>' +
+                '<tbody id="admin-users-tbody">' + renderUsersRows(data.users, '') + '</tbody>' +
+              '</table>' +
+            '</div>' +
+          '</section>' +
+
+          '<section class="admin-section">' +
+            '<div class="admin-section-head"><h2 style="margin:0;font-size:16px;">Recent Sign-In Activity</h2></div>' +
+            '<div class="admin-table-wrap">' +
+              '<table class="admin-table">' +
+                '<thead><tr><th>User</th><th>Device</th><th>Signed In</th><th>Last Active</th></tr></thead>' +
+                '<tbody>' + signInsHtml + '</tbody>' +
+              '</table>' +
+            '</div>' +
+          '</section>';
+
+        var searchEl = document.getElementById('admin-user-search');
+        if (searchEl) {
+          searchEl.oninput = function () {
+            var tbody = document.getElementById('admin-users-tbody');
+            if (tbody && latestData) tbody.innerHTML = renderUsersRows(latestData.users, searchEl.value);
+          };
+        }
+      }
+
+      async function loadOverview() {
+        var btn = document.getElementById('admin-refresh-btn');
+        if (btn) { btn.disabled = true; btn.textContent = 'Refreshing…'; }
+        try {
+          var data = await SA.fetchAdminOverview();
+          renderDashboard(data);
+        } catch (err) {
+          if (err && (err.status === 401 || err.status === 403)) {
+            renderDenied('Access denied. Make sure you are signed in with your admin email and LIFTX_ADMIN_EMAILS is configured on Render.');
+          } else {
+            renderDenied((err && err.message) || 'Unable to load admin overview.');
+          }
+        } finally {
+          if (btn) { btn.disabled = false; btn.textContent = 'Refresh'; }
+        }
+      }
+
+      SA.renderTopbar('topbar-root', { showStatus: false });
+      document.getElementById('admin-refresh-btn').onclick = loadOverview;
+      loadOverview();
+    })();
+  </script>
+</body>
+</html>

@@ -213,6 +213,17 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 	}, h.handlePutWorkspaceState)
 
 	huma.Register(api, huma.Operation{
+		OperationID: "personal-os-admin-overview",
+		Method:      http.MethodGet,
+		Path:        "/personal-os/admin/overview",
+		Summary:     "Get server-verified LIFTX owner admin overview",
+		Description: "Return total users, user directory, connected platform counts, and recent sign-ins (human-only, is_admin + LIFTX_ADMIN_EMAILS enforced)",
+		Tags:        []string{"PersonalSocialOS"},
+		Extensions:  humanOnlyAutomationExtensions(),
+		Middlewares: huma.Middlewares{authMiddleware},
+	}, h.handleGetAdminOverview)
+
+	huma.Register(api, huma.Operation{
 		OperationID: "personal-os-policy-set",
 		Method:      http.MethodPost,
 		Path:        "/personal-os/policy",

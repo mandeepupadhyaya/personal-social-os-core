@@ -1806,7 +1806,12 @@
     logOut,
     renderTopbar,
     ensureBackendSession,
-    computeInitials, syncWorkspaceState, syncBackendAccounts, syncBackendProfile, updateBackendProfile, syncBackendPublications, syncBackendAnalytics, refreshBackendAnalytics, syncAccountFeatures, enableAccountAnalytics, enableAccountEngagement, ensureAnalyticsEnabledForConnected, fetchPostComments, replyToComment, hideComment, deleteComment, fetchAccountStories, fetchAccountAudience, syncAccountPostImports, setAccountPostImports, syncAllPostImports, enableAllSupportedPostImports, getAccountsPendingHistoryChoice, openSyncPreferenceModal, mapBackendPublication, retryFailedPublication, cancelPublication, deletePublication, apiFetch, wakeBackend, createPublication, upsertPublicationRenditions, approvePublication, getPublication, publishPublication, uploadMedia
+    computeInitials, syncWorkspaceState, syncBackendAccounts, syncBackendProfile, updateBackendProfile, syncBackendPublications, syncBackendAnalytics, refreshBackendAnalytics, syncAccountFeatures, enableAccountAnalytics, enableAccountEngagement, ensureAnalyticsEnabledForConnected, fetchPostComments, replyToComment, hideComment, deleteComment, fetchAccountStories, fetchAccountAudience, syncAccountPostImports, setAccountPostImports, syncAllPostImports, enableAllSupportedPostImports, getAccountsPendingHistoryChoice, openSyncPreferenceModal, mapBackendPublication, retryFailedPublication, cancelPublication, deletePublication, apiFetch, wakeBackend, createPublication, upsertPublicationRenditions, approvePublication, getPublication, publishPublication, uploadMedia,
+    fetchAdminOverview: async function () {
+      await ensureBackendSession();
+      const res = await apiFetch('/personal-os/admin/overview', { method: 'GET' });
+      return res.json();
+    }
   };
 
   window.SocialAgent = window.SA = window.App = API;

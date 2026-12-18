@@ -57,7 +57,8 @@
       <p><strong>Strict Platform API Compliance:</strong> We do <strong>not</strong> sell, rent, or broker personal data. Third-party platform data obtained via Meta (Instagram, Facebook, Threads), LinkedIn, or X APIs is used strictly to power your own LIFTX workspace and is never repurposed, sold, or mined for unrelated third-party profiling, in full compliance with each platform's Developer Terms.</p>
 
       <h2>3. User-Controlled Data Storage, Security &amp; Retention</h2>
-      <p>Workspace records and encrypted OAuth credentials are stored in PostgreSQL, and uploaded media is stored in Cloudflare R2 object storage. LIFTX follows <strong>user-controlled retention</strong>: we retain your workspace records and uploaded media until you delete individual items, disconnect an account, or request full account and data deletion—we do not silently expire your library after 14 days. Encrypted database backups automatically rotate out within 30 days.</p>
+      <p>Workspace records are stored in encrypted PostgreSQL, uploaded media is stored in Cloudflare R2 object storage, and every connected OAuth token is protected with per-token <strong>AES-256-GCM envelope encryption</strong> wrapped by an RSA-2048 master key in <strong>Microsoft Azure Key Vault</strong> under least-privilege IAM (wrap/unwrap only). LIFTX connects strictly via official OAuth 2.0 (never storing social passwords) and revokes tokens upstream when you click <strong>Disconnect</strong>. Read our full <a href="security.html" style="color:var(--accent-text);text-decoration:underline;">Data Security &amp; Architecture</a> overview for details.</p>
+      <p>LIFTX follows <strong>user-controlled retention</strong>: we retain your workspace records and uploaded media until you delete individual items, disconnect an account, or request full account and data deletion—we do not silently expire your library after 14 days. Encrypted database backups automatically rotate out within 30 days.</p>
 
       <h2>4. Your Rights (India DPDP Act, 2023 &amp; Global Privacy Standards)</h2>
       <p>In accordance with India's Digital Personal Data Protection (DPDP) Act, 2023 and applicable privacy laws, you have the right to:</p>
@@ -73,6 +74,7 @@
 
       <nav class="legal-nav" aria-label="Legal navigation">
         <a href="index.html">&larr; Back to LIFTX</a>
+        <a href="security.html">Data Security</a>
         <a href="terms.html">Terms of Service</a>
         <a href="data-deletion.html">Data Deletion Instructions</a>
       </nav>

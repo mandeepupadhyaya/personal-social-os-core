@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Data Security &amp; Architecture — LIFTX</title>
+  <link rel="icon" type="image/png" href="liftx-favicon.png">
+  <script>
+    (function () {
+      try {
+        var raw = localStorage.getItem('social_media_agent_v2');
+        if (raw) {
+          var s = JSON.parse(raw);
+          if (s && s.theme === 'dark') document.documentElement.dataset.theme = 'dark';
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="styles.css?v=20261216g">
+  <style>
+    .sec-container { max-width: 820px; margin: 0 auto; padding: 36px 20px 64px; }
+    .sec-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 32px 28px; box-shadow: var(--shadow-sm); }
+    .sec-card h1 { font-family: var(--font-serif); font-weight: 400; font-size: clamp(1.75rem, 5vw, 2.35rem); margin: 8px 0 10px; line-height: 1.15; }
+    .sec-lead { color: var(--text-secondary); font-size: 14.5px; line-height: 1.65; margin-bottom: 24px; }
+    .sec-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin: 18px 0 26px; }
+    .sec-pillar { border: 1px solid var(--border); border-radius: 12px; padding: 18px; background: var(--bg); }
+    .sec-pillar-tag { display: inline-block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent-text, #2563eb); background: rgba(37, 99, 235, 0.1); padding: 3px 9px; border-radius: 999px; margin-bottom: 10px; }
+    .sec-pillar h2 { font-size: 15.5px; font-weight: 600; margin: 0 0 6px; }
+    .sec-pillar p { margin: 0; font-size: 13.5px; color: var(--text-secondary); line-height: 1.58; }
+    .sec-list { padding-left: 20px; margin: 8px 0 14px; }
+    .sec-list li { color: var(--text-secondary); font-size: 14px; line-height: 1.65; margin-bottom: 6px; }
+    .sec-nav { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 28px; padding-top: 18px; border-top: 1px solid var(--border); font-size: 13px; }
+    .sec-nav a { color: var(--accent-text); text-decoration: underline; text-underline-offset: 3px; }
+    @media (max-width: 640px) { .sec-container { padding: 20px 14px 48px; } .sec-card { padding: 22px 18px; } }
+  </style>
+</head>
+<body>
+  <main class="sec-container">
+    <article class="sec-card">
+      <a href="index.html" class="brand-logo-wrap brand-home-link auth-logo" aria-label="LIFTX Home">
+        <img src="liftx-logo.png" alt="LIFTX" class="brand-logo brand-logo-light" draggable="false">
+        <img src="liftx-logo-dark.png" alt="LIFTX" class="brand-logo brand-logo-dark" draggable="false">
+      </a>
+      <div class="eyebrow">Security Architecture · Last Updated December 18, 2026</div>
+      <h1>How LIFTX Protects Your Accounts &amp; Data</h1>
+      <p class="sec-lead">
+        Connecting your social accounts requires real trust. LIFTX is engineered from the ground up with cloud KMS envelope encryption, official OAuth 2.0 flows, least-privilege IAM, and instant token revocation—so you stay in full control of every channel.
+      </p>
+
+      <div class="sec-grid">
+        <div class="sec-pillar">
+          <span class="sec-pillar-tag">Envelope Encryption</span>
+          <h2>Microsoft Azure Key Vault KMS</h2>
+          <p>Every OAuth access and refresh token is encrypted individually with a unique 256-bit <strong>AES-256-GCM</strong> data key, wrapped using an <strong>RSA-2048</strong> master key inside Microsoft Azure Key Vault (RSA-OAEP-256). The master key never leaves Azure Key Vault.</p>
+        </div>
+
+        <div class="sec-pillar">
+          <span class="sec-pillar-tag">Least-Privilege IAM</span>
+          <h2>Scoped Wrap/Unwrap Access Only</h2>
+          <p>The LIFTX backend authenticates to Azure Key Vault using a dedicated service principal restricted strictly to the <strong>Key Vault Crypto Service Encryption User</strong> role—it can only wrap and unwrap keys and cannot export, delete, or read vault secrets.</p>
+        </div>
+
+        <div class="sec-pillar">
+          <span class="sec-pillar-tag">Zero Passwords</span>
+          <h2>Official OAuth 2.0 Redirects Only</h2>
+          <p>When you connect LinkedIn, Instagram, Facebook, Threads, or X, your browser signs in directly on each platform's official authorization screen. LIFTX never asks for, sees, or stores your social media passwords.</p>
+        </div>
+
+        <div class="sec-pillar">
+          <span class="sec-pillar-tag">Instant Revocation</span>
+          <h2>Real Upstream Disconnect</h2>
+          <p>Clicking <strong>Disconnect</strong> on any connected account revokes the OAuth grant directly with the platform and wipes the encrypted token record from PostgreSQL immediately.</p>
+        </div>
+
+        <div class="sec-pillar">
+          <span class="sec-pillar-tag">Browser Isolation</span>
+          <h2>Zero Secrets in localStorage</h2>
+          <p>Drafts, templates, preferences, and audit history are persisted in encrypted PostgreSQL rather than browser local storage—keeping your workspace clean on shared devices.</p>
+        </div>
+
+        <div class="sec-pillar">
+          <span class="sec-pillar-tag">Human-in-the-Loop</span>
+          <h2>Official APIs &amp; Explicit Approval</h2>
+          <p>LIFTX uses official platform APIs exclusively—never scraping or automating unauthorized browser sessions—and never publishes to your channels without your explicit approval or schedule.</p>
+        </div>
+      </div>
+
+      <h2 style="font-size:16px;font-weight:600;margin:22px 0 8px;">Transport, Storage &amp; Access Controls</h2>
+      <ul class="sec-list">
+        <li><strong>Encryption in Transit:</strong> All traffic between your browser, LIFTX (`liftx.me`), the backend API, Neon PostgreSQL, Cloudflare R2, and Azure Key Vault is encrypted over TLS/HTTPS.</li>
+        <li><strong>Encryption at Rest:</strong> Database records and media assets are encrypted at rest by our cloud infrastructure providers, with OAuth tokens receiving an additional application-layer AES-256-GCM envelope wrapped by Azure Key Vault.</li>
+        <li><strong>Strict Role Isolation:</strong> Administrative analytics are isolated behind server-side multi-layer checks (authenticated human session, database admin role, environment allowlist, and `Cache-Control: no-store`) and never expose OAuth tokens, password hashes, or raw secrets.</li>
+        <li><strong>User-Controlled Deletion:</strong> You can disconnect any social platform or request permanent deletion of your account and stored media at any time via our <a href="data-deletion.html" style="color:var(--accent-text);text-decoration:underline;">Data Deletion Instructions</a>.</li>
+      </ul>
+
+      <nav class="sec-nav" aria-label="Security and legal navigation">
+        <a href="index.html">&larr; Back to LIFTX</a>
+        <a href="privacy.html">Privacy Policy</a>
+        <a href="terms.html">Terms of Service</a>
+        <a href="data-deletion.html">Data Deletion Instructions</a>
+      </nav>
+    </article>
+  </main>
+</body>
+</html>
