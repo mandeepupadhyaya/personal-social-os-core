@@ -45,7 +45,9 @@ func NewTokenEncryptor(key string) *TokenEncryptor {
 		vault = v
 	}
 	var kms EnvelopeKMS
-	if k, err := NewGCPKMSFromEnv(); err == nil && k != nil {
+	if akv := NewAzureKeyVaultFromEnv(); akv != nil {
+		kms = akv
+	} else if k, err := NewGCPKMSFromEnv(); err == nil && k != nil {
 		kms = k
 	}
 	return &TokenEncryptor{
@@ -102,7 +104,9 @@ func NewTokenEncryptorWithKeyring(primaryKeyID, primaryKey string, previousKeys 
 		vault = v
 	}
 	var kms EnvelopeKMS
-	if k, err := NewGCPKMSFromEnv(); err == nil && k != nil {
+	if akv := NewAzureKeyVaultFromEnv(); akv != nil {
+		kms = akv
+	} else if k, err := NewGCPKMSFromEnv(); err == nil && k != nil {
 		kms = k
 	}
 	return &TokenEncryptor{
