@@ -32,6 +32,7 @@ type TokenEncryptor struct {
 	legacyKeyIDs  []string
 	writeEnvelope bool
 	vault         SecretVault
+	kms           EnvelopeKMS
 }
 
 // NewTokenEncryptor initializes a TokenEncryptor using a master key string.
@@ -43,6 +44,10 @@ func NewTokenEncryptor(key string) *TokenEncryptor {
 	if v := NewInfisicalVaultFromEnv(); v != nil {
 		vault = v
 	}
+	var kms EnvelopeKMS
+	if k, err := NewGCPKMSFromEnv(); err == nil && k != nil {
+		kms = k
+	}
 	return &TokenEncryptor{
 		key:           derivedKey,
 		primaryKeyID:  defaultEncryptionKeyID,
@@ -50,6 +55,7 @@ func NewTokenEncryptor(key string) *TokenEncryptor {
 		legacyKeyIDs:  []string{defaultEncryptionKeyID},
 		writeEnvelope: false,
 		vault:         vault,
+		kms:           kms,
 	}
 }
 
@@ -95,6 +101,10 @@ func NewTokenEncryptorWithKeyring(primaryKeyID, primaryKey string, previousKeys 
 	if v := NewInfisicalVaultFromEnv(); v != nil {
 		vault = v
 	}
+	var kms EnvelopeKMS
+	if k, err := NewGCPKMSFromEnv(); err == nil && k != nil {
+		kms = k
+	}
 	return &TokenEncryptor{
 		key:           primaryDerivedKey,
 		primaryKeyID:  primaryKeyID,
@@ -102,6 +112,7 @@ func NewTokenEncryptorWithKeyring(primaryKeyID, primaryKey string, previousKeys 
 		legacyKeyIDs:  legacyKeyIDs,
 		writeEnvelope: true,
 		vault:         vault,
+		kms:           kms,
 	}, nil
 }
 
@@ -157,6 +168,9 @@ func (te *TokenEncryptor) Encrypt(plaintext string) ([]byte, error) {
 	if plaintext == "" {
 		return nil, nil
 	}
+	if te.kms != nil {
+		return te.encryptWithKMS(plaintext)
+	}
 
 	gcm, err := newGCM(te.key)
 	if err != nil {
@@ -188,6 +202,9 @@ func (te *TokenEncryptor) Encrypt(plaintext string) ([]byte, error) {
 func (te *TokenEncryptor) Decrypt(ciphertext []byte) (string, error) {
 	if len(ciphertext) == 0 {
 		return "", nil
+	}
+	if IsKMSEnvelope(ciphertext) {
+		return te.decryptWithKMS(ciphertext)
 	}
 	resolved, _, err := te.resolveVaultCiphertext(ciphertext)
 	if err != nil {
