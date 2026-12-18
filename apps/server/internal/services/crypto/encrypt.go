@@ -31,6 +31,7 @@ type TokenEncryptor struct {
 	keys          map[string][]byte
 	legacyKeyIDs  []string
 	writeEnvelope bool
+	vault         SecretVault
 }
 
 // NewTokenEncryptor initializes a TokenEncryptor using a master key string.
@@ -38,12 +39,17 @@ type TokenEncryptor struct {
 // before an operator explicitly begins a keyring cutover.
 func NewTokenEncryptor(key string) *TokenEncryptor {
 	derivedKey := deriveKey(key)
+	var vault SecretVault
+	if v := NewInfisicalVaultFromEnv(); v != nil {
+		vault = v
+	}
 	return &TokenEncryptor{
 		key:           derivedKey,
 		primaryKeyID:  defaultEncryptionKeyID,
 		keys:          map[string][]byte{defaultEncryptionKeyID: derivedKey},
 		legacyKeyIDs:  []string{defaultEncryptionKeyID},
 		writeEnvelope: false,
+		vault:         vault,
 	}
 }
 
@@ -85,12 +91,17 @@ func NewTokenEncryptorWithKeyring(primaryKeyID, primaryKey string, previousKeys 
 	sort.Strings(previousKeyIDs)
 	legacyKeyIDs = append(legacyKeyIDs, previousKeyIDs...)
 
+	var vault SecretVault
+	if v := NewInfisicalVaultFromEnv(); v != nil {
+		vault = v
+	}
 	return &TokenEncryptor{
 		key:           primaryDerivedKey,
 		primaryKeyID:  primaryKeyID,
 		keys:          keys,
 		legacyKeyIDs:  legacyKeyIDs,
 		writeEnvelope: true,
+		vault:         vault,
 	}, nil
 }
 
@@ -155,26 +166,34 @@ func (te *TokenEncryptor) Encrypt(plaintext string) ([]byte, error) {
 	if _, err = io.ReadFull(rand.Reader, nonce); err != nil {
 		return nil, err
 	}
+	var localCiphertext []byte
 	if !te.writeEnvelope {
-		return gcm.Seal(nonce, nonce, []byte(plaintext), nil), nil
+		localCiphertext = gcm.Seal(nonce, nonce, []byte(plaintext), nil)
+	} else {
+		header := makeEnvelopeHeader(te.primaryKeyID)
+		sealed := gcm.Seal(nil, nonce, []byte(plaintext), header)
+		localCiphertext = make([]byte, 0, len(header)+len(nonce)+len(sealed))
+		localCiphertext = append(localCiphertext, header...)
+		localCiphertext = append(localCiphertext, nonce...)
+		localCiphertext = append(localCiphertext, sealed...)
 	}
-
-	header := makeEnvelopeHeader(te.primaryKeyID)
-	sealed := gcm.Seal(nil, nonce, []byte(plaintext), header)
-
-	ciphertext := make([]byte, 0, len(header)+len(nonce)+len(sealed))
-	ciphertext = append(ciphertext, header...)
-	ciphertext = append(ciphertext, nonce...)
-	ciphertext = append(ciphertext, sealed...)
-	return ciphertext, nil
+	if te.vault != nil {
+		return te.encryptViaVault(localCiphertext)
+	}
+	return localCiphertext, nil
 }
 
-// Decrypt accepts current envelopes, envelopes for configured previous keys,
-// and legacy unversioned nonce-prefixed ciphertext.
+// Decrypt accepts Infisical vault references, current envelopes, envelopes for
+// configured previous keys, and legacy unversioned nonce-prefixed ciphertext.
 func (te *TokenEncryptor) Decrypt(ciphertext []byte) (string, error) {
 	if len(ciphertext) == 0 {
 		return "", nil
 	}
+	resolved, _, err := te.resolveVaultCiphertext(ciphertext)
+	if err != nil {
+		return "", err
+	}
+	ciphertext = resolved
 
 	plaintext, enveloped, err := te.DecryptEnvelope(ciphertext)
 	if err != nil {
