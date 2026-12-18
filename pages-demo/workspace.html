@@ -216,8 +216,18 @@
     .lx-panel { padding: 18px 20px; display: flex; flex-direction: column; }
     .lx-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
     .lx-panel-title { font-size: 14.5px; font-weight: 700; letter-spacing: -0.015em; margin: 0; }
-    .lx-tall-chart { flex: 1; min-height: 360px; display: flex; align-items: center; }
-    .lx-tall-chart svg { width: 100%; height: 100%; min-height: 350px; display: block; }
+    .lx-tall-chart { position: relative; flex: 1; min-height: 360px; display: flex; align-items: center; touch-action: pan-y; }
+    .lx-tall-chart svg { width: 100%; height: 100%; min-height: 350px; display: block; cursor: crosshair; user-select: none; }
+    .lx-chart-tooltip { position: absolute; top: 10px; left: 0; pointer-events: none; z-index: 15; min-width: 156px; padding: 9px 12px; border-radius: 11px; background: rgba(255,255,255,0.95); border: 1px solid var(--lx-border); box-shadow: 0 10px 26px rgba(15,23,42,0.14); backdrop-filter: blur(8px); opacity: 0; transform: translate(-50%, 4px); transition: opacity 0.14s ease, transform 0.14s ease; font-size: 12px; }
+    [data-theme="dark"] .lx-chart-tooltip { background: rgba(30,41,59,0.95); box-shadow: 0 10px 26px rgba(0,0,0,0.42); }
+    .lx-chart-tooltip.visible { opacity: 1; transform: translate(-50%, 0); }
+    .lx-tt-date { font-size: 11px; font-weight: 700; color: var(--lx-muted); margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.04em; }
+    .lx-tt-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 2px; }
+    .lx-tt-dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; margin-right: 6px; }
+    .lx-tt-delta { font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 999px; }
+    .lx-tt-delta.up { background: rgba(16,185,129,0.14); color: #059669; }
+    .lx-tt-delta.down { background: rgba(239,68,68,0.12); color: #DC2626; }
+    .lx-plat-card:hover .lx-plat-spark path { filter: drop-shadow(0 2px 6px rgba(37,99,235,0.38)); }
 
     .lx-right-stack { display: flex; flex-direction: column; gap: 14px; }
     .lx-pie-card { padding: 16px 18px; display: flex; flex-direction: column; }
@@ -303,6 +313,8 @@
       let dragEventId = null;
       let insightsRange = '30d';
       let insightsTab = 'overview';
+      let chartSeriesMode = 'all';
+      let lastTallChartData = null;
       let pieYaw = 0;
       let piePitch = 0.69;
       let lastPieSlices = [];
@@ -1978,23 +1990,31 @@
           }
         }
 
-        const maxVal = Math.max(4, ...points.map(p => Math.max(p.primary, p.secondary)));
+        const showPrimary = chartSeriesMode !== 'engagement';
+        const showSecondary = hasLiveTrendValues && chartSeriesMode !== 'views';
+        const maxVal = Math.max(4, ...points.map(p => Math.max(showPrimary ? p.primary : 0, showSecondary ? p.secondary : 0)));
         const W = 640, H = 340, padL = 36, padR = 18, padT = 22, padB = 34;
         const plotW = W - padL - padR, plotH = H - padT - padB;
         const xAt = idx => padL + (points.length > 1 ? (idx / (points.length - 1)) * plotW : plotW / 2);
         const yAt = val => padT + plotH - (val / maxVal) * plotH;
-        const primaryPts = points.map((p, i) => ({ x: xAt(i), y: yAt(p.primary), label: p.label, val: p.primary, sec: p.secondary }));
+        const primaryPts = points.map((p, i) => ({ x: xAt(i), y: yAt(p.primary), sy: yAt(p.secondary), label: p.label, val: p.primary, sec: p.secondary }));
         const secondaryPts = points.map((p, i) => ({ x: xAt(i), y: yAt(p.secondary) }));
         const primaryCurve = buildSmoothPath(primaryPts);
         const secondaryCurve = buildSmoothPath(secondaryPts);
         const areaPath = `${primaryCurve} L ${primaryPts[primaryPts.length - 1].x.toFixed(1)},${(padT + plotH).toFixed(1)} L ${primaryPts[0].x.toFixed(1)},${(padT + plotH).toFixed(1)} Z`;
+        const secAreaPath = `${secondaryCurve} L ${secondaryPts[secondaryPts.length - 1].x.toFixed(1)},${(padT + plotH).toFixed(1)} L ${secondaryPts[0].x.toFixed(1)},${(padT + plotH).toFixed(1)} Z`;
+        lastTallChartData = { W, H, padL, padR, padT, plotH, points: primaryPts, primaryLabel, hasLiveTrendValues, showPrimary, showSecondary };
 
         const tallChartSvg = `
-          <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Overall Portfolio Performance">
+          <svg id="portfolio-perf-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Interactive Overall Portfolio Performance Chart">
             <defs>
               <linearGradient id="lxTallFill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="#2563EB" stop-opacity="0.22"/>
+                <stop offset="0%" stop-color="#2563EB" stop-opacity="0.24"/>
                 <stop offset="100%" stop-color="#2563EB" stop-opacity="0.0"/>
+              </linearGradient>
+              <linearGradient id="lxSecFill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#60A5FA" stop-opacity="0.22"/>
+                <stop offset="100%" stop-color="#60A5FA" stop-opacity="0.0"/>
               </linearGradient>
             </defs>
             ${[0, 0.25, 0.5, 0.75, 1].map(f => {
@@ -2002,18 +2022,24 @@
               const v = Math.round(maxVal * f);
               return `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="var(--lx-border)" stroke-dasharray="3 3"/><text x="4" y="${(y + 4).toFixed(1)}" font-size="11" fill="var(--lx-muted)">${formatCompactNum(v)}</text>`;
             }).join('')}
-            <path d="${areaPath}" fill="url(#lxTallFill)"/>
-            ${hasLiveTrendValues ? `<path d="${secondaryCurve}" fill="none" stroke="#60A5FA" stroke-width="2" stroke-dasharray="5 4" opacity="0.88"/>` : ''}
-            <path d="${primaryCurve}" fill="none" stroke="#2563EB" stroke-width="2.8" stroke-linecap="round"/>
-            ${primaryPts.map((pt) => `
-              <g>
-                <circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="4.5" fill="var(--lx-surface)" stroke="#2563EB" stroke-width="2.2">
-                  <title>${esc(pt.label)}: ${pt.val} ${primaryLabel.toLowerCase()}${hasLiveTrendValues ? (' · ' + pt.sec + ' engagement') : ''}</title>
-                </circle>
+            ${showPrimary ? `<path d="${areaPath}" fill="url(#lxTallFill)"/>` : ''}
+            ${(!showPrimary && showSecondary) ? `<path d="${secAreaPath}" fill="url(#lxSecFill)"/>` : ''}
+            ${showSecondary ? `<path d="${secondaryCurve}" fill="none" stroke="#60A5FA" stroke-width="${showPrimary ? '2.1' : '2.8'}" ${showPrimary ? 'stroke-dasharray="5 4"' : ''} opacity="0.92" stroke-linecap="round"/>` : ''}
+            ${showPrimary ? `<path d="${primaryCurve}" fill="none" stroke="#2563EB" stroke-width="2.8" stroke-linecap="round"/>` : ''}
+            <line id="lx-perf-crosshair" x1="0" y1="${padT}" x2="0" y2="${padT + plotH}" stroke="var(--lx-accent)" stroke-width="1.25" stroke-dasharray="4 3" opacity="0"/>
+            ${primaryPts.map((pt, idx) => `
+              <g data-perf-pt="${idx}">
+                ${showSecondary ? `<circle cx="${pt.x.toFixed(1)}" cy="${pt.sy.toFixed(1)}" r="3.5" fill="var(--lx-surface)" stroke="#60A5FA" stroke-width="1.8" opacity="0.85"/>` : ''}
+                ${showPrimary ? `<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="4.3" fill="var(--lx-surface)" stroke="#2563EB" stroke-width="2.2"/>` : ''}
                 <text x="${pt.x.toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="11" fill="var(--lx-muted)">${esc(pt.label)}</text>
               </g>
             `).join('')}
+            <circle id="lx-perf-halo-p" cx="0" cy="0" r="9" fill="rgba(37,99,235,0.22)" opacity="0"/>
+            <circle id="lx-perf-dot-p" cx="0" cy="0" r="5.2" fill="#2563EB" stroke="#FFFFFF" stroke-width="2" opacity="0"/>
+            <circle id="lx-perf-dot-s" cx="0" cy="0" r="4.5" fill="#60A5FA" stroke="#FFFFFF" stroke-width="1.8" opacity="0"/>
+            <rect x="${padL}" y="${padT}" width="${plotW}" height="${plotH}" fill="transparent"/>
           </svg>
+          <div class="lx-chart-tooltip" id="lx-perf-tooltip" aria-hidden="true"></div>
         `;
 
         // 3D Revolvable Portfolio Mix Pie (100% real post distribution)
@@ -2153,9 +2179,14 @@
           <section class="lx-dash-split">
             <div class="lx-card lx-panel">
               <div class="lx-panel-head">
-                <div style="display:flex;align-items:center;gap:8px;">
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                   <h2 class="lx-panel-title">Portfolio Performance</h2>
-                  <span class="lx-pill">${hasLiveTrendValues ? 'Visibility · Eng' : primaryLabel}</span>
+                  ${insightsTab === 'overview' && hasLiveTrendValues ? `
+                  <div class="segmented-control" style="padding:2px;">
+                    <button type="button" class="seg-btn ${chartSeriesMode === 'all' ? 'active' : ''}" data-chart-mode="all" style="height:22px;padding:0 7px;font-size:11px;">All</button>
+                    <button type="button" class="seg-btn ${chartSeriesMode === 'views' ? 'active' : ''}" data-chart-mode="views" style="height:22px;padding:0 7px;font-size:11px;">Views</button>
+                    <button type="button" class="seg-btn ${chartSeriesMode === 'engagement' ? 'active' : ''}" data-chart-mode="engagement" style="height:22px;padding:0 7px;font-size:11px;">Engagement</button>
+                  </div>` : `<span class="lx-pill">${primaryLabel}</span>`}
                 </div>
                 <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                   <div class="segmented-control">
@@ -2754,7 +2785,67 @@
               } finally { render(); }
             };
           });
-          // Interactive, Revolvable & Rotatable 3D Portfolio Mix Pie Chart
+          // Interactive Portfolio Performance Chart (hover/touch crosshair + floating tooltip + metric toggle)
+        document.querySelectorAll('[data-chart-mode]').forEach(btn => {
+          btn.onclick = () => { chartSeriesMode = btn.dataset.chartMode || 'all'; render(); };
+        });
+        const perfSvg = document.getElementById('portfolio-perf-svg');
+        const perfTip = document.getElementById('lx-perf-tooltip');
+        if (perfSvg && perfTip && lastTallChartData && lastTallChartData.points.length) {
+          const cd = lastTallChartData;
+          const crossEl = document.getElementById('lx-perf-crosshair');
+          const haloP = document.getElementById('lx-perf-halo-p');
+          const dotP = document.getElementById('lx-perf-dot-p');
+          const dotS = document.getElementById('lx-perf-dot-s');
+          const updatePerfHover = (clientX) => {
+            const rect = perfSvg.getBoundingClientRect();
+            if (!rect.width) return;
+            const svgX = ((clientX - rect.left) / rect.width) * cd.W;
+            let bestIdx = 0;
+            let bestDist = Infinity;
+            cd.points.forEach((pt, idx) => {
+              const d = Math.abs(pt.x - svgX);
+              if (d < bestDist) { bestDist = d; bestIdx = idx; }
+            });
+            const pt = cd.points[bestIdx];
+            const prev = bestIdx > 0 ? cd.points[bestIdx - 1] : null;
+            if (crossEl) { crossEl.setAttribute('x1', pt.x.toFixed(1)); crossEl.setAttribute('x2', pt.x.toFixed(1)); crossEl.setAttribute('opacity', '1'); }
+            if (haloP && dotP) {
+              if (cd.showPrimary) {
+                haloP.setAttribute('cx', pt.x.toFixed(1)); haloP.setAttribute('cy', pt.y.toFixed(1)); haloP.setAttribute('opacity', '1');
+                dotP.setAttribute('cx', pt.x.toFixed(1)); dotP.setAttribute('cy', pt.y.toFixed(1)); dotP.setAttribute('opacity', '1');
+              } else { haloP.setAttribute('opacity', '0'); dotP.setAttribute('opacity', '0'); }
+            }
+            if (dotS) {
+              if (cd.showSecondary) { dotS.setAttribute('cx', pt.x.toFixed(1)); dotS.setAttribute('cy', pt.sy.toFixed(1)); dotS.setAttribute('opacity', '1'); }
+              else { dotS.setAttribute('opacity', '0'); }
+            }
+            let deltaHtml = '';
+            if (prev && prev.val > 0 && cd.showPrimary) {
+              const pct = Math.round(((pt.val - prev.val) / prev.val) * 100);
+              if (pct !== 0) deltaHtml = `<span class="lx-tt-delta ${pct > 0 ? 'up' : 'down'}">${pct > 0 ? '+' : ''}${pct}%</span>`;
+            }
+            perfTip.innerHTML = `
+              <div class="lx-tt-date" style="display:flex;align-items:center;justify-content:space-between;gap:8px;"><span>${esc(pt.label)}</span>${deltaHtml}</div>
+              ${cd.showPrimary ? `<div class="lx-tt-row"><span><span class="lx-tt-dot" style="background:#2563EB;"></span>${esc(cd.primaryLabel)}</span><strong>${formatCompactNum(pt.val)}</strong></div>` : ''}
+              ${cd.showSecondary ? `<div class="lx-tt-row"><span><span class="lx-tt-dot" style="background:#60A5FA;"></span>Engagement</span><strong>${formatCompactNum(pt.sec)}</strong></div>` : ''}
+            `;
+            const leftPct = Math.max(14, Math.min(86, (pt.x / cd.W) * 100));
+            perfTip.style.left = leftPct.toFixed(1) + '%';
+            perfTip.classList.add('visible');
+          };
+          perfSvg.addEventListener('pointermove', (e) => updatePerfHover(e.clientX));
+          perfSvg.addEventListener('pointerdown', (e) => updatePerfHover(e.clientX));
+          perfSvg.addEventListener('pointerleave', () => {
+            if (crossEl) crossEl.setAttribute('opacity', '0');
+            if (haloP) haloP.setAttribute('opacity', '0');
+            if (dotP) dotP.setAttribute('opacity', '0');
+            if (dotS) dotS.setAttribute('opacity', '0');
+            perfTip.classList.remove('visible');
+          });
+        }
+
+        // Interactive, Revolvable & Rotatable 3D Portfolio Mix Pie Chart
         const mixWrap = document.getElementById('portfolio-mix-wrap');
         const mixPill = document.getElementById('pie-live-pill');
         const pieSpinBtn = document.getElementById('pie-spin-btn');

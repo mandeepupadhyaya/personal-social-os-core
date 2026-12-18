@@ -181,6 +181,34 @@ func (i *InstagramAdapter) FetchAccountAnalytics(ctx context.Context, accessToke
 	values := AnalyticsValues{}
 	addOptionalMetric(values, MetricFollowers, response.FollowersCount)
 	addOptionalMetric(values, MetricPosts, response.MediaCount)
+
+	// Best-effort 30-day account-level live views & reach from Instagram Insights.
+	now := time.Now().UTC()
+	since := now.Add(-30 * 24 * time.Hour).Unix()
+	until := now.Unix()
+	tryAccountInsights := func(metrics string) bool {
+		iq := url.Values{
+			"metric":              {metrics},
+			"period":              {"day"},
+			"metric_type":         {"total_value"},
+			"since":               {fmt.Sprintf("%d", since)},
+			"until":               {fmt.Sprintf("%d", until)},
+			oauthParamAccessToken: {accessToken},
+		}
+		iBody, iErr := DoRequest(ctx, http.MethodGet, i.graphURL(url.PathEscape(input.AccountID)+"/insights")+"?"+iq.Encode(), nil, nil)
+		if iErr != nil {
+			return false
+		}
+		var parsed metaInsightsResponse
+		if json.Unmarshal(iBody, &parsed) != nil || len(parsed.Data) == 0 {
+			return false
+		}
+		addMetaInsights(values, parsed)
+		return true
+	}
+	if !tryAccountInsights("views,reach") {
+		tryAccountInsights("views")
+	}
 	return values, nil
 }
 
@@ -206,18 +234,29 @@ func (i *InstagramAdapter) FetchContentAnalytics(ctx context.Context, accessToke
 		addOptionalMetric(total, MetricComments, base.CommentsCount)
 
 		// Insights (views, reach, saved, shares) require instagram_manage_insights.
-		// Treat them as best-effort so real like_count and comments_count are never
-		// discarded if insights permissions are pending or a media type omits insights.
-		response, err := fetchMetaInsights(
-			ctx,
-			i.graphURL(externalID+"/insights"),
-			accessToken,
-			[]string{"views", "reach", "saved", "shares"},
-		)
+		// Meta rejects the entire batched call if even one metric is unsupported for a
+		// specific media type (e.g., Carousel vs Reel vs Feed photo), so cascade cleanly
+		// down to ["views","reach"] and individual ["views"]/["plays"] to never drop views.
+		insightsURL := i.graphURL(externalID + "/insights")
+		perItem := AnalyticsValues{}
+		response, err := fetchMetaInsights(ctx, insightsURL, accessToken, []string{"views", "reach", "saved", "shares"})
 		if err == nil {
-			addMetaInsights(total, response)
-		} else if base.LikeCount == nil && base.CommentsCount == nil {
-			return nil, fmt.Errorf("instagram content insights: %w", err)
+			addMetaInsights(perItem, response)
+		} else {
+			if r2, e2 := fetchMetaInsights(ctx, insightsURL, accessToken, []string{"views", "reach"}); e2 == nil {
+				addMetaInsights(perItem, r2)
+			} else if r3, e3 := fetchMetaInsights(ctx, insightsURL, accessToken, []string{"views"}); e3 == nil {
+				addMetaInsights(perItem, r3)
+			} else if r4, e4 := fetchMetaInsights(ctx, insightsURL, accessToken, []string{"plays"}); e4 == nil {
+				addMetaInsights(perItem, r4)
+			} else if r5, e5 := fetchMetaInsights(ctx, insightsURL, accessToken, []string{"impressions"}); e5 == nil {
+				addMetaInsights(perItem, r5)
+			} else if base.LikeCount == nil && base.CommentsCount == nil {
+				return nil, fmt.Errorf("instagram content insights: %w", err)
+			}
+		}
+		for k, v := range perItem {
+			total[k] += v
 		}
 	}
 	return total, nil
