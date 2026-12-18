@@ -1492,13 +1492,39 @@
     });
     const reauthBtn = document.getElementById('sa-mgr-reauth');
     if (reauthBtn) reauthBtn.onclick = () => { closeModal(); openSetupModal(platformId, onDone); };
-    document.getElementById('sa-mgr-disconnect').onclick = () => {
+    document.getElementById('sa-mgr-disconnect').onclick = async () => {
+      const discBtn = document.getElementById('sa-mgr-disconnect');
+      if (discBtn) { discBtn.disabled = true; discBtn.textContent = 'Revoking…'; }
       const st = loadState();
+      const backendId = st.accounts[platformId] && st.accounts[platformId].backendAccountId;
+      let revokedOnServer = false;
+      if (backendId) {
+        try {
+          await apiFetch('/accounts/' + encodeURIComponent(backendId) + '/grant', { method: 'DELETE' });
+          revokedOnServer = true;
+        } catch (err) {
+          try {
+            await apiFetch('/accounts/' + encodeURIComponent(backendId), { method: 'DELETE' });
+            revokedOnServer = true;
+          } catch (err2) {
+            if (discBtn) { discBtn.disabled = false; discBtn.textContent = 'Disconnect'; }
+            toast('Failed to revoke token on server: ' + ((err2 && err2.message) || (err && err.message) || 'error'), true);
+            return;
+          }
+        }
+      }
       st.accounts[platformId].connected = false;
+      st.accounts[platformId].backendAccountId = null;
+      if (backendId && st.historyPreferences && st.historyPreferences[backendId]) {
+        delete st.historyPreferences[backendId];
+      }
       saveState(st);
-      addAudit(`Disconnected ${p.name}`, 'Removed active session');
+      if (revokedOnServer) {
+        await syncBackendAccounts().catch(() => {});
+      }
+      addAudit(`Disconnected ${p.name}`, revokedOnServer ? 'Revoked OAuth grant & wiped server token' : 'Removed active session');
       closeModal();
-      toast(`${p.name} disconnected`);
+      toast(revokedOnServer ? `${p.name} disconnected & OAuth token revoked` : `${p.name} disconnected`);
       if (onDone) onDone();
     };
     document.getElementById('sa-mgr-save').onclick = async () => {
