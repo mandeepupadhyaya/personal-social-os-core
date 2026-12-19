@@ -336,7 +336,7 @@
 <body>
   <div id="workspace-app"></div>
   <div id="alex-root" class="alex-dock"></div>
-  <script src="app.js?v=20261219c"></script>
+  <script src="app.js?v=20261219d"></script>
   <script>
     (function () {
       const A = window.App;
@@ -3489,7 +3489,7 @@
                 return;
               }
               const hasVideo = draft.photos.some(p => p.isVideo);
-              const pubProfile = hasVideo ? 'video' : 'post';
+              const pubProfile = hasVideo ? 'short_video' : 'post';
               const renditions = connectedTargets.map(pid => ({ social_account_id: st.accounts[pid].backendAccountId, body: getCaption(pid), title: draft.headline || 'LIFTX post', media }));
               const pub = await A.createPublication({
                 workspace_id: st.backend && st.backend.workspaceId, title: draft.headline || 'LIFTX post',

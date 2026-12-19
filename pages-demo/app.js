@@ -374,23 +374,32 @@
     return candidate.toISOString();
   }
 
+  function trimToCleanBoundary(text, maxLen) {
+    const s = String(text || '').trim();
+    if (s.length <= maxLen) return s;
+    const slice = s.slice(0, maxLen);
+    const lastSent = Math.max(slice.lastIndexOf('. '), slice.lastIndexOf('! '), slice.lastIndexOf('? '), slice.lastIndexOf('\n'));
+    if (lastSent >= Math.floor(maxLen * 0.55)) return slice.slice(0, lastSent + 1).trim();
+    const lastSpace = slice.lastIndexOf(' ');
+    return (lastSpace > 0 ? slice.slice(0, lastSpace) : slice).replace(/[,;:\-—]+$/, '').trim();
+  }
+
   function adaptWithAI(headline, body, category, platformId) {
     const h = (headline || '').trim();
     const b = (body || '').trim();
-    const core = [h, b].filter(Boolean).join('\n\n') || 'Sharing a quick update from our team.';
+    const core = [h, b].filter(Boolean).join('\n\n') || 'Sharing a quick update.';
     if (platformId === 'x') {
-      const prefix = h ? h + ' — ' : '';
-      const raw = (prefix + (b || '')).replace(/\n+/g, ' ').trim();
-      return raw.length > 268 ? raw.slice(0, 265) + '...' : raw;
+      const raw = (h && b && !b.toLowerCase().startsWith(h.toLowerCase())) ? `${h} — ${b}` : (b || h);
+      return trimToCleanBoundary(raw.replace(/\n+/g, ' '), 275);
     }
     if (platformId === 'li') {
-      return `${h ? h + '\n\n' : ''}${b || 'Key learnings and next steps from this milestone.'}\n\n#${category || 'Update'} #Engineering #Craft`;
+      return `${h ? h + '\n\n' : ''}${b || ''}`.trim();
     }
     if (platformId === 'ig') {
-      return `${h ? h + '\n\n' : ''}${b || ''}\n\nSave this for later.\n#${(category || 'Update').toLowerCase()} #buildinpublic #design`.trim();
+      return trimToCleanBoundary(`${h ? h + '\n\n' : ''}${b || ''}`.trim(), 2150);
     }
     if (platformId === 'th') {
-      return `${h ? h + '\n' : ''}${b || ''}`.slice(0, 480);
+      return trimToCleanBoundary(`${h ? h + '\n\n' : ''}${b || ''}`.trim(), 495);
     }
     return core;
   }
@@ -803,15 +812,39 @@
         });
         if (!uploadResponse.ok) throw new Error('Media upload failed (' + uploadResponse.status + ')');
       }
-      return await apiFetch('/media/upload-session/' + encodeURIComponent(session.media_id) + '/complete', {
+      const done = await apiFetch('/media/upload-session/' + encodeURIComponent(session.media_id) + '/complete', {
         method: 'POST',
         body: JSON.stringify({ workspace_id: workspaceId })
       }).then(r => r.json());
+      return await waitForVideoAnalysis(done, workspaceId, file);
     } catch (directErr) {
       // Cross-origin S3/R2 presigned PUT fails with "Failed to fetch" if bucket CORS isn't set for liftx.me.
       // Automatically fall back to Render's authenticated multipart proxy upload (/api/v1/media/upload).
-      return uploadMediaViaProxy(file, workspaceId, token, opts);
+      const done = await uploadMediaViaProxy(file, workspaceId, token, opts);
+      return await waitForVideoAnalysis(done, workspaceId, file);
     }
+  }
+
+  async function waitForVideoAnalysis(uploaded, workspaceId, file) {
+    const isVideo = Boolean((file && file.type && file.type.startsWith('video/')) || /\.(mp4|mov|m4v|webm)$/i.test((file && file.name) || ''));
+    const mediaId = uploaded && (uploaded.id || uploaded.media_id);
+    if (!isVideo || !mediaId) return uploaded;
+    const initStatus = String((uploaded && uploaded.analysis_status) || '').toLowerCase();
+    if (initStatus === 'ready') return uploaded;
+    toast('Analyzing video before publishing…');
+    for (let i = 0; i < 30; i++) {
+      await new Promise(r => setTimeout(r, 1500));
+      try {
+        const res = await apiFetch('/media/' + encodeURIComponent(mediaId) + '?workspace_id=' + encodeURIComponent(workspaceId), { method: 'GET' });
+        const item = await res.json();
+        const st = String((item && item.analysis_status) || '').toLowerCase();
+        if (st === 'ready') return item;
+        if (st === 'failed') throw new Error((item && item.analysis_error) || 'Video analysis failed');
+      } catch (err) {
+        if (err && /analysis failed/i.test(String(err.message || ''))) throw err;
+      }
+    }
+    return uploaded;
   }
 
   async function createPublication(payload) {
