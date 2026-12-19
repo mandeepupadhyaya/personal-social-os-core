@@ -3488,10 +3488,12 @@
                 A.saveState(st); A.toast(isSchedule ? 'Story scheduled' : 'Publishing Story…'); space = 'schedule'; render();
                 return;
               }
+              const hasVideo = draft.photos.some(p => p.isVideo);
+              const pubProfile = hasVideo ? 'video' : 'post';
               const renditions = connectedTargets.map(pid => ({ social_account_id: st.accounts[pid].backendAccountId, body: getCaption(pid), title: draft.headline || 'LIFTX post', media }));
               const pub = await A.createPublication({
                 workspace_id: st.backend && st.backend.workspaceId, title: draft.headline || 'LIFTX post',
-                content_profile: 'post', creation_preset: 'post',
+                content_profile: pubProfile, creation_preset: pubProfile,
                 source_text: draft.composerMode === 'thread' ? draft.threadPosts.join('\n\n') : (draft.body || draft.headline || ''),
                 scheduled_at: schedISO || undefined, social_account_ids: accounts, renditions
               });

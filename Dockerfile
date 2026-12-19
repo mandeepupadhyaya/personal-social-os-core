@@ -12,7 +12,7 @@ RUN printf '%s\n' '{"schema_version":1,"routes":["/","/settings"]}' > ./cmd/open
 RUN CGO_ENABLED=0 GOOS=linux go build -o /app/server ./cmd/openpost
 
 FROM postgres:17-bookworm
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates tzdata && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates tzdata ffmpeg && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 
 COPY --from=builder /app/server /app/server
