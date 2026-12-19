@@ -228,10 +228,30 @@ func (b *BotAgent) Chat(ctx context.Context, req BotChatRequest) (*BotChatRespon
 		return resp
 	}
 
-	// 1. Gemini chain: gemini-helium (medium) -> gemini-4-hydrogen (medium) — supports native audio!
+	simple := audioData == "" && isSimpleBotQuery(msg)
+
+	// 1. Gemini chain:
+	// - Fast lane (simple chat/help/theme/navigation): gemini-3.5-flash-lite (minimal) -> gemini-helium (minimal)
+	// - Smart lane (analytics, drafting, strategy, multi-step): gemini-helium (medium) -> gemini-4-hydrogen (medium)
 	if b.GeminiAPIKey != "" {
-		for _, model := range []string{DefaultAutoGemini1, DefaultAutoGemini2} {
-			resp, callErr := b.callGemini(ctx, model, systemPrompt, string(userPayload), audioData, audioMime)
+		geminiModels := []struct {
+			model string
+			level string
+		}{
+			{DefaultAutoGemini1, b.ThinkingLevel},
+			{DefaultAutoGemini2, b.ThinkingLevel},
+		}
+		if simple {
+			geminiModels = []struct {
+				model string
+				level string
+			}{
+				{DefaultAutoGemini3, "minimal"},
+				{DefaultAutoGemini1, "minimal"},
+			}
+		}
+		for _, gm := range geminiModels {
+			resp, callErr := b.callGeminiWithLevel(ctx, gm.model, gm.level, systemPrompt, string(userPayload), audioData, audioMime)
 			if callErr == nil && resp != nil {
 				return attachTranscript(resp), nil
 			}
@@ -245,13 +265,17 @@ func (b *BotAgent) Chat(ctx context.Context, req BotChatRequest) (*BotChatRespon
 		}, nil
 	}
 
-	// 2. Groq chain: openai/gpt-oss-120b -> openai/gpt-oss-20b
+	// 2. Groq chain (20B first on simple queries for ~0.4s speed, 120B first on complex tasks)
 	if b.GroqAPIKey != "" {
 		baseURL := b.GroqBaseURL
 		if baseURL == "" {
 			baseURL = DefaultGroqBaseURL
 		}
-		for _, model := range []string{DefaultGroqModel, FallbackGroqModel} {
+		groqModels := []string{DefaultGroqModel, FallbackGroqModel}
+		if simple {
+			groqModels = []string{FallbackGroqModel, DefaultGroqModel}
+		}
+		for _, model := range groqModels {
 			resp, callErr := b.callOpenAICompat(ctx, ProviderGroq, baseURL, b.GroqAPIKey, model, systemPrompt, string(userPayload))
 			if callErr == nil && resp != nil {
 				return attachTranscript(resp), nil
@@ -341,8 +365,27 @@ func (b *BotAgent) transcribeWithGroqWhisper(ctx context.Context, audioBase64, a
 	return strings.TrimSpace(decoded.Text), nil
 }
 
-func (b *BotAgent) callGemini(ctx context.Context, model, systemPrompt, userJSON, audioData, audioMime string) (*BotChatResponse, error) {
-	level := resolveThinkingLevel(model, b.ThinkingLevel)
+// isSimpleBotQuery classifies lightweight greetings, help, navigation, and theme toggles
+// so Alex answers in ~1-2s on the fast model instead of spending medium thinking tokens.
+func isSimpleBotQuery(msg string) bool {
+	m := strings.ToLower(strings.TrimSpace(msg))
+	if m == "" || len(m) > 90 {
+		return false
+	}
+	complexHints := []string{
+		"draft", "write", "post", "caption", "adapt", "analy", "stat", "metric",
+		"peak", "suggest", "idea", "strategy", "schedule", "publish", "thread", "story", "yes",
+	}
+	for _, h := range complexHints {
+		if strings.Contains(m, h) {
+			return false
+		}
+	}
+	return len(strings.Fields(m)) <= 10
+}
+
+func (b *BotAgent) callGeminiWithLevel(ctx context.Context, model, configuredLevel, systemPrompt, userJSON, audioData, audioMime string) (*BotChatResponse, error) {
+	level := resolveThinkingLevel(model, configuredLevel)
 	if level == "" {
 		level = DefaultBotThinkingLevel
 	}

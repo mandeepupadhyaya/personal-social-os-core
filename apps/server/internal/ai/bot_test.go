@@ -54,7 +54,7 @@ func TestBotAgent_UsesHeliumMediumThinking(t *testing.T) {
 	}
 
 	resp, err := bot.Chat(context.Background(), BotChatRequest{
-		Message: "Turn on dark mode",
+		Message: "Analyze my stats and draft a LinkedIn post for peak time",
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -72,5 +72,18 @@ func TestBotAgent_UsesHeliumMediumThinking(t *testing.T) {
 	}
 	if len(resp.Actions) != 1 || resp.Actions[0].Type != "set_theme" {
 		t.Fatalf("unexpected actions: %+v", resp.Actions)
+	}
+
+	// Simple queries should route to the fast lane with minimal thinking.
+	_, err = bot.Chat(context.Background(), BotChatRequest{
+		Message: "What can you do?",
+	})
+	if err != nil {
+		t.Fatalf("unexpected error on simple query: %v", err)
+	}
+	fastCfg := captured["generationConfig"].(map[string]any)
+	fastTC := fastCfg["thinkingConfig"].(map[string]any)
+	if fastTC["thinkingLevel"] != "minimal" {
+		t.Fatalf("expected minimal thinkingLevel on fast lane, got %+v", fastTC)
 	}
 }

@@ -15,7 +15,7 @@ import (
 const (
 	ProviderGemini              = "gemini"
 	DefaultGeminiModel          = "gemini-helium"
-	DefaultGeminiThinkingLevel  = "low"
+	DefaultGeminiThinkingLevel  = "minimal"
 	ExecutionModeLive           = "live"
 	ExecutionModeFallback       = "deterministic_fallback"
 	defaultGeminiEndpointFormat = "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s"
