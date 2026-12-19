@@ -3425,8 +3425,10 @@
 
           const schedBtn = document.getElementById('approve-schedule-btn');
           const postNowBtn = document.getElementById('post-now-btn');
+          let publishingInFlight = false;
 
           async function executePublish(mode) {
+            if (publishingInFlight) return;
             const isSchedule = mode === 'schedule';
             const targets = draft.targetPlatforms.filter(id => !draft.skipped[id]);
             if (!targets.length) { A.toast('Select a platform', true); return; }
@@ -3449,9 +3451,13 @@
             const accounts = connectedTargets.map(pid => st.accounts[pid].backendAccountId);
             if (!accounts.length) { A.toast(isStoryOnly ? 'Connect Instagram first (Profile → Connected Accounts)' : 'Connect an account first (Profile → Connected Accounts)', true); return; }
             const schedISO = isSchedule ? new Date(draft.scheduledFor).toISOString() : null;
+            let createdPubId = null;
+            const prevPostText = postNowBtn ? postNowBtn.textContent : 'Post Now →';
+            const prevSchedText = schedBtn ? schedBtn.textContent : 'Schedule →';
+            publishingInFlight = true;
             try {
-              if (schedBtn) schedBtn.disabled = true;
-              if (postNowBtn) postNowBtn.disabled = true;
+              if (schedBtn) { schedBtn.disabled = true; if (isSchedule) schedBtn.textContent = 'Uploading…'; }
+              if (postNowBtn) { postNowBtn.disabled = true; if (!isSchedule) postNowBtn.textContent = 'Uploading & Publishing…'; }
               const uploadedMedia = [];
               for (const photo of draft.photos) {
                 if (photo.file instanceof File) uploadedMedia.push(await A.uploadMedia(photo.file, { alt_text: photo.name }));
@@ -3498,8 +3504,10 @@
                 scheduled_at: schedISO || undefined, social_account_ids: accounts, renditions
               });
               const pubId = pub.id || (pub.publication && pub.publication.id);
+              createdPubId = pubId;
               const rev = pub.revision || (pub.publication && pub.publication.revision) || 1;
               await A.publishPublication(pubId, rev, schedISO);
+              createdPubId = null;
               if (draft.alsoIgStory && connectedTargets.includes('ig') && st.accounts.ig && st.accounts.ig.backendAccountId) {
                 try {
                   const igAccId = st.accounts.ig.backendAccountId;
@@ -3534,6 +3542,7 @@
               clearPersistedDraft();
               A.saveState(st); A.toast(isSchedule ? 'Scheduled' : 'Publishing…'); space = 'schedule'; render();
             } catch (err) {
+              if (createdPubId && A.deletePublication) { try { await A.deletePublication(createdPubId); } catch (e) {} }
               const rawMsg = String((err && err.message) || 'Publish failed');
               const m = rawMsg.match(/not ready \(([^)]+)\):\s*needs_configuration/i);
               if (m && m[1]) {
@@ -3545,7 +3554,11 @@
                 A.toast(rawMsg, true);
               }
             }
-            finally { if (schedBtn) schedBtn.disabled = false; if (postNowBtn) postNowBtn.disabled = false; }
+            finally {
+              publishingInFlight = false;
+              if (schedBtn) { schedBtn.disabled = false; schedBtn.textContent = prevSchedText; }
+              if (postNowBtn) { postNowBtn.disabled = false; postNowBtn.textContent = prevPostText; }
+            }
           }
           if (schedBtn) schedBtn.onclick = () => executePublish('schedule');
           if (postNowBtn) postNowBtn.onclick = () => executePublish('now');
