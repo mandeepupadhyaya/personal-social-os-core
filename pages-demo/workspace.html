@@ -1750,8 +1750,10 @@
         window.__lxPreviewPosts = {};
         const mergedPostRows = [];
         const seenUrls = new Set();
+        const seenRenditionIds = new Set();
         pContent.forEach((c, idx) => {
           if (c.external_url) seenUrls.add(c.external_url);
+          if (c.rendition_id) seenRenditionIds.add(c.rendition_id);
           const dt = c.published_at ? new Date(c.published_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
           const ts = c.published_at ? new Date(c.published_at).getTime() : 0;
           const lk = getContentMetric(c, 'likes');
@@ -1801,6 +1803,7 @@
         });
         importedPosts.forEach((ip, idx) => {
           if (ip.external_url && seenUrls.has(ip.external_url)) return;
+          if (ip.external_url) seenUrls.add(ip.external_url);
           const dt = ip.published_at ? new Date(ip.published_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
           const ts = ip.published_at ? new Date(ip.published_at).getTime() : 0;
           const fullText = String(ip.title || ip.text || 'Native Post');
@@ -1832,26 +1835,30 @@
             `
           });
         });
-        if (!mergedPostRows.length) {
-          pDests.filter(d => d.status === 'published').slice(0, 6).forEach((d, idx) => {
-            const dt = d.scheduledFor ? new Date(d.scheduledFor).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
-            const ts = d.scheduledFor ? new Date(d.scheduledFor).getTime() : 0;
-            const rowKey = 'pub_' + idx;
-            window.__lxPreviewPosts[rowKey] = { platformId: p.id, platformName: p.name, handle: accObj.handle || p.name, date: dt, kind: 'Published', text: String(d.headline || 'Published Post'), url: d.externalUrl || '', metrics: null };
-            mergedPostRows.push({
-              ts,
-              html: `
-                <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 10px;border:1px solid var(--lx-border);border-radius:10px;background:var(--lx-subtle);">
-                  <div style="min-width:0;flex:1;">
-                    <div style="font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(d.headline || 'Published Post')}</div>
-                    <div style="font-size:11px;color:var(--lx-muted);margin-top:2px;">${esc(dt)} · Awaiting metrics sync</div>
+        pDests.filter(d => d.status === 'published').forEach((d, idx) => {
+          if ((d.id && seenRenditionIds.has(d.id)) || (d.externalUrl && seenUrls.has(d.externalUrl))) return;
+          if (d.id) seenRenditionIds.add(d.id);
+          if (d.externalUrl) seenUrls.add(d.externalUrl);
+          const dt = d.scheduledFor ? new Date(d.scheduledFor).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
+          const ts = d.scheduledFor ? new Date(d.scheduledFor).getTime() : 0;
+          const rowKey = 'pub_' + idx;
+          window.__lxPreviewPosts[rowKey] = { platformId: p.id, platformName: p.name, accountId: accBackendId || '', renditionId: d.id || '', handle: accObj.handle || p.name, date: dt, kind: 'Published', text: String(d.caption || d.headline || 'Published Post'), url: d.externalUrl || '', metrics: null };
+          mergedPostRows.push({
+            ts,
+            html: `
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 10px;border:1px solid var(--lx-border);border-radius:10px;background:var(--lx-subtle);">
+                <div style="min-width:0;flex:1;">
+                  <div style="font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(d.headline || 'Published Post')}</div>
+                  <div style="display:flex;align-items:center;gap:8px;margin-top:2px;flex-wrap:wrap;">
+                    ${dt ? `<span style="font-size:11px;color:var(--lx-muted);">${esc(dt)}</span>` : ''}
+                    <span class="lx-pill">Live · Syncing metrics</span>
                   </div>
-                  <button type="button" class="btn btn-sm" data-preview-post="${rowKey}" style="flex-shrink:0;">Preview</button>
                 </div>
-              `
-            });
+                <button type="button" class="btn btn-sm" data-preview-post="${rowKey}" style="flex-shrink:0;">Preview</button>
+              </div>
+            `
           });
-        }
+        });
         mergedPostRows.sort((a, b) => b.ts - a.ts);
         const livePostsCount = Math.max(mergedPostRows.length, pPub);
         const recentPosts = mergedPostRows.slice(0, 12).map(r => r.html).join('') || `<div style="padding:22px 12px;text-align:center;font-size:12.5px;color:var(--lx-muted);">No published ${p.name} posts in this range yet.</div>`;
