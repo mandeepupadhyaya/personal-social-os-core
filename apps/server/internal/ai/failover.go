@@ -11,15 +11,22 @@ import (
 )
 
 const (
-	ProviderGroq         = "groq"
-	DefaultGroqBaseURL   = "https://api.groq.com/openai/v1"
-	DefaultGroqModel     = "openai/gpt-oss-120b"
-	FallbackGroqModel    = "openai/gpt-oss-20b"
-	DefaultAutoGemini1   = "gemini-3.8-flash"
-	DefaultAutoGemini2   = "gemini-3.1-flash-lite"
-	PortfolioThreshold   = 5
-	ModeColdStartNiche   = "niche_100_cold_start"
-	ModeHybridNiche75_25 = "niche_75_portfolio_25"
+	ProviderGroq           = "groq"
+	ProviderOpenRouter     = "openrouter"
+	ProviderMistral        = "mistral"
+	DefaultGroqBaseURL     = "https://api.groq.com/openai/v1"
+	DefaultGroqModel       = "openai/gpt-oss-120b"
+	FallbackGroqModel      = "openai/gpt-oss-20b"
+	DefaultOpenRouterURL   = "https://openrouter.ai/api/v1"
+	DefaultOpenRouterModel = "openrouter/free"
+	DefaultMistralBaseURL  = "https://api.mistral.ai/v1"
+	DefaultMistralModel    = "mistral-small-latest"
+	DefaultAutoGemini1     = "gemini-helium"
+	DefaultAutoGemini2     = "gemini-4-hydrogen"
+	DefaultAutoGemini3     = "gemini-3.5-flash-lite"
+	PortfolioThreshold     = 5
+	ModeColdStartNiche     = "niche_100_cold_start"
+	ModeHybridNiche75_25   = "niche_75_portfolio_25"
 )
 
 // AdaptationMode returns whether this request should run 100% niche-based (first 5 posts)
@@ -168,7 +175,8 @@ func NewGroqProvidersFromEnv(enableFallback bool) []TextVariantProvider {
 }
 
 // NewAutoFailoverProviderFromEnv builds a single-account multi-model + multi-provider
-// failover chain: Gemini primary -> Gemini Flash-Lite -> Groq primary -> Groq lite.
+// failover chain: Gemini (Helium -> Hydrogen -> 3.5 Flash-Lite) -> Groq (120B -> 20B)
+// -> OpenRouter (openrouter/free) -> Mistral (mistral-small-latest).
 func NewAutoFailoverProviderFromEnv(defaultGeminiModel string, enableFallback bool) TextVariantProvider {
 	var chain []TextVariantProvider
 
@@ -185,14 +193,20 @@ func NewAutoFailoverProviderFromEnv(defaultGeminiModel string, enableFallback bo
 				primaryGemini = DefaultAutoGemini1
 			}
 		}
-		geminiModels := []string{primaryGemini}
-		if primaryGemini != DefaultAutoGemini2 {
-			geminiModels = append(geminiModels, DefaultAutoGemini2)
+		thinkingLevel := strings.TrimSpace(os.Getenv("PERSONAL_OS_GEMINI_THINKING_LEVEL"))
+		if thinkingLevel == "" {
+			thinkingLevel = strings.TrimSpace(os.Getenv("GEMINI_THINKING_LEVEL"))
 		}
-		for _, m := range geminiModels {
+		seen := map[string]bool{}
+		for _, m := range []string{primaryGemini, DefaultAutoGemini2, DefaultAutoGemini3} {
+			if m == "" || seen[m] {
+				continue
+			}
+			seen[m] = true
 			chain = append(chain, &GeminiClient{
 				APIKey:                geminiKey,
 				Model:                 m,
+				ThinkingLevel:         thinkingLevel,
 				DeterministicFallback: false,
 				HTTPClient:            &http.Client{Timeout: 20 * time.Second},
 			})
@@ -201,6 +215,36 @@ func NewAutoFailoverProviderFromEnv(defaultGeminiModel string, enableFallback bo
 
 	if strings.TrimSpace(os.Getenv("GROQ_API_KEY")) != "" {
 		chain = append(chain, NewGroqProvidersFromEnv(false)...)
+	}
+
+	if orKey := strings.TrimSpace(os.Getenv("OPENROUTER_API_KEY")); orKey != "" {
+		orModel := strings.TrimSpace(os.Getenv("OPENROUTER_MODEL"))
+		if orModel == "" {
+			orModel = DefaultOpenRouterModel
+		}
+		chain = append(chain, &OpenAICompatibleProvider{
+			BaseURL:               DefaultOpenRouterURL,
+			APIKey:                orKey,
+			Model:                 orModel,
+			ProviderName:          ProviderOpenRouter,
+			DeterministicFallback: false,
+			HTTPClient:            &http.Client{Timeout: 25 * time.Second},
+		})
+	}
+
+	if mistralKey := strings.TrimSpace(os.Getenv("MISTRAL_API_KEY")); mistralKey != "" {
+		mistralModel := strings.TrimSpace(os.Getenv("MISTRAL_MODEL"))
+		if mistralModel == "" {
+			mistralModel = DefaultMistralModel
+		}
+		chain = append(chain, &OpenAICompatibleProvider{
+			BaseURL:               DefaultMistralBaseURL,
+			APIKey:                mistralKey,
+			Model:                 mistralModel,
+			ProviderName:          ProviderMistral,
+			DeterministicFallback: false,
+			HTTPClient:            &http.Client{Timeout: 25 * time.Second},
+		})
 	}
 
 	if len(chain) == 0 {

@@ -14,7 +14,8 @@ import (
 
 const (
 	ProviderGemini              = "gemini"
-	DefaultGeminiModel          = "gemini-2.5-flash"
+	DefaultGeminiModel          = "gemini-helium"
+	DefaultGeminiThinkingLevel  = "low"
 	ExecutionModeLive           = "live"
 	ExecutionModeFallback       = "deterministic_fallback"
 	defaultGeminiEndpointFormat = "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s"
@@ -70,7 +71,30 @@ var geminiPricing = map[string]modelPricing{
 	"gemini-3.1-flash-lite": {InputPer1M: 0.25, OutputPer1M: 1.50},
 	"gemini-3.5-flash-lite": {InputPer1M: 0.25, OutputPer1M: 1.50},
 	"gemini-3.8-flash":      {InputPer1M: 0.50, OutputPer1M: 3.00},
-	"gemini-4-hydrogen":     {InputPer1M: 0.50, OutputPer1M: 3.00},
+	"gemini-4-hydrogen":     {InputPer1M: 1.50, OutputPer1M: 7.50},
+	"gemini-helium":         {InputPer1M: 1.50, OutputPer1M: 7.50},
+}
+
+func isGeminiHeliumOrV4(model string) bool {
+	m := strings.ToLower(strings.TrimSpace(model))
+	return m == "gemini-helium" || strings.HasPrefix(m, "gemini-4-")
+}
+
+func supportsThinkingLevel(model string) bool {
+	m := strings.ToLower(strings.TrimSpace(model))
+	return isGeminiHeliumOrV4(m) || strings.HasPrefix(m, "gemini-3.")
+}
+
+func resolveThinkingLevel(model, configured string) string {
+	level := strings.ToLower(strings.TrimSpace(configured))
+	if level == "" {
+		level = DefaultGeminiThinkingLevel
+	}
+	// gemini-4-* (Hydrogen/Neon/Carbon/Argon) do not support "minimal"; fall back to "low".
+	if level == "minimal" && strings.HasPrefix(strings.ToLower(strings.TrimSpace(model)), "gemini-4-") {
+		return "low"
+	}
+	return level
 }
 
 // EstimateGeminiCostUSD computes estimated USD cost for a Gemini call.
@@ -86,6 +110,7 @@ func EstimateGeminiCostUSD(model string, promptTokens, outputTokens int) float64
 type GeminiClient struct {
 	APIKey                string
 	Model                 string
+	ThinkingLevel         string
 	BaseURL               string
 	DeterministicFallback bool
 	HTTPClient            *http.Client
@@ -104,9 +129,14 @@ func NewGeminiClientFromEnv(model string, enableFallback bool) *GeminiClient {
 	if resolvedModel == "" {
 		resolvedModel = DefaultGeminiModel
 	}
+	thinkingLevel := strings.TrimSpace(os.Getenv("PERSONAL_OS_GEMINI_THINKING_LEVEL"))
+	if thinkingLevel == "" {
+		thinkingLevel = strings.TrimSpace(os.Getenv("GEMINI_THINKING_LEVEL"))
+	}
 	return &GeminiClient{
 		APIKey:                strings.TrimSpace(os.Getenv("GEMINI_API_KEY")),
 		Model:                 resolvedModel,
+		ThinkingLevel:         thinkingLevel,
 		DeterministicFallback: enableFallback,
 		HTTPClient:            &http.Client{Timeout: 20 * time.Second},
 	}
@@ -148,6 +178,18 @@ func (c *GeminiClient) callLiveAPI(ctx context.Context, req TextVariantRequest, 
 		return nil, err
 	}
 
+	generationConfig := map[string]any{
+		"responseMimeType": "application/json",
+	}
+	if !isGeminiHeliumOrV4(model) {
+		generationConfig["temperature"] = 0.35
+	}
+	if supportsThinkingLevel(model) {
+		generationConfig["thinkingConfig"] = map[string]any{
+			"thinkingLevel": resolveThinkingLevel(model, c.ThinkingLevel),
+		}
+	}
+
 	payload := map[string]any{
 		"system_instruction": map[string]any{
 			"parts": []map[string]string{{"text": systemPrompt}},
@@ -156,10 +198,7 @@ func (c *GeminiClient) callLiveAPI(ctx context.Context, req TextVariantRequest, 
 			"role":  "user",
 			"parts": []map[string]string{{"text": string(userInput)}},
 		}},
-		"generationConfig": map[string]any{
-			"responseMimeType": "application/json",
-			"temperature":      0.35,
-		},
+		"generationConfig": generationConfig,
 	}
 
 	rawBody, err := json.Marshal(payload)

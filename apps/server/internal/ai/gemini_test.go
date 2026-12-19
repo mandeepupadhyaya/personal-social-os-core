@@ -121,3 +121,58 @@ func TestNewGeminiClientFromEnv_ModelPrecedence(t *testing.T) {
 		t.Fatalf("expected DefaultGeminiModel fallback, got %q", c.Model)
 	}
 }
+
+func TestGeminiClient_HeliumRequestConfig(t *testing.T) {
+	var captured map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(&captured)
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"candidates": []map[string]any{{
+				"content": map[string]any{
+					"parts": []map[string]string{{
+						"text": `{"x":"Helium X update."}`,
+					}},
+				},
+			}},
+			"usageMetadata": map[string]int{
+				"promptTokenCount":     1000,
+				"candidatesTokenCount": 500,
+			},
+		})
+	}))
+	defer srv.Close()
+
+	client := &GeminiClient{
+		APIKey:                "test-key",
+		Model:                 "gemini-helium",
+		BaseURL:               srv.URL,
+		DeterministicFallback: false,
+		HTTPClient:            srv.Client(),
+	}
+
+	resp, err := client.DraftPlatformVariants(context.Background(), TextVariantRequest{
+		WorkspaceID: "ws-1",
+		SourceTitle: "Helium Test",
+		SourceNotes: "Checking Helium payload compliance.",
+		Platforms:   []string{"x"},
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	genCfg, ok := captured["generationConfig"].(map[string]any)
+	if !ok {
+		t.Fatalf("expected generationConfig in payload, got %+v", captured)
+	}
+	if _, hasTemp := genCfg["temperature"]; hasTemp {
+		t.Fatalf("expected gemini-helium request to omit temperature, got %+v", genCfg)
+	}
+	tc, ok := genCfg["thinkingConfig"].(map[string]any)
+	if !ok || tc["thinkingLevel"] != DefaultGeminiThinkingLevel {
+		t.Fatalf("expected thinkingConfig.thinkingLevel=%q, got %+v", DefaultGeminiThinkingLevel, genCfg["thinkingConfig"])
+	}
+	if resp.Usage.Model != "gemini-helium" {
+		t.Fatalf("expected model gemini-helium, got %q", resp.Usage.Model)
+	}
+}
