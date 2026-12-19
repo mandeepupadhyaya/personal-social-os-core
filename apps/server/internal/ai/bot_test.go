@@ -67,8 +67,8 @@ func TestBotAgent_UsesHeliumMediumThinking(t *testing.T) {
 		t.Fatalf("expected gemini-helium bot request to omit temperature")
 	}
 	tc, ok := genCfg["thinkingConfig"].(map[string]any)
-	if !ok || tc["thinkingLevel"] != "medium" {
-		t.Fatalf("expected medium thinkingLevel, got %+v", genCfg["thinkingConfig"])
+	if !ok || tc["thinkingLevel"] != DefaultBotThinkingLevel {
+		t.Fatalf("expected %s thinkingLevel, got %+v", DefaultBotThinkingLevel, genCfg["thinkingConfig"])
 	}
 	if len(resp.Actions) != 1 || resp.Actions[0].Type != "set_theme" {
 		t.Fatalf("unexpected actions: %+v", resp.Actions)

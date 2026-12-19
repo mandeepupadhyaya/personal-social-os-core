@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	DefaultBotThinkingLevel = "medium"
+	DefaultBotThinkingLevel = "low"
 )
 
 // BotMessage represents a single turn in the user's conversation with Alex.
@@ -38,6 +38,8 @@ type BotWorkspaceContext struct {
 	ConnectedAccounts []string          `json:"connected_accounts,omitempty"`
 	PeakWindows       map[string]string `json:"peak_windows,omitempty"`
 	AnalyticsSummary  map[string]any    `json:"analytics_summary,omitempty"`
+	QueueItems        []map[string]any  `json:"queue_items,omitempty"`
+	LibraryDrafts     []map[string]any  `json:"library_drafts,omitempty"`
 	ScheduledCount    int               `json:"scheduled_count,omitempty"`
 	LibraryCount      int               `json:"library_count,omitempty"`
 	GlobalPause       bool              `json:"global_pause,omitempty"`
@@ -72,24 +74,33 @@ type BotChatResponse struct {
 }
 
 var allowedBotActions = map[string]bool{
-	"navigate":         true,
-	"set_theme":        true,
-	"set_draft":        true,
-	"adapt_with_ai":    true,
-	"save_draft":       true,
-	"apply_ai_slot":    true,
-	"prepare_publish":  true,
-	"set_global_pause": true,
+	"navigate":               true,
+	"set_theme":              true,
+	"set_draft":              true,
+	"adapt_with_ai":          true,
+	"save_draft":             true,
+	"apply_ai_slot":          true,
+	"set_schedule_view":      true,
+	"sync_workspace":         true,
+	"load_library_draft":     true,
+	"prepare_publish":        true,
+	"cancel_scheduled_posts": true,
+	"delete_posts":           true,
+	"retry_failed_posts":     true,
+	"set_global_pause":       true,
 }
 
 var approvalRequiredBotActions = map[string]bool{
-	"prepare_publish":  true,
-	"set_global_pause": true,
+	"prepare_publish":        true,
+	"cancel_scheduled_posts": true,
+	"delete_posts":           true,
+	"retry_failed_posts":     true,
+	"set_global_pause":       true,
 }
 
 // SanitizeBotActions enforces LIFTX's hard security boundary server-side:
 // - Drops any disallowed action (profile settings, linking/unlinking accounts, admin, etc.).
-// - Forces RequiresApproval=true on publish and global-pause actions.
+// - Forces RequiresApproval=true on publish, cancel, delete, retry, and global-pause actions.
 func SanitizeBotActions(actions []BotAction) []BotAction {
 	if len(actions) == 0 {
 		return nil
@@ -112,39 +123,36 @@ func SanitizeBotActions(actions []BotAction) []BotAction {
 // BuildAlexSystemPrompt returns the strict system prompt for Alex, LIFTX's AI assistant.
 func BuildAlexSystemPrompt() string {
 	return strings.Join([]string{
-		"You are Alex, the built-in AI strategist and workspace assistant for LIFTX (Personal Social OS across LinkedIn, X, Instagram, Threads, and Facebook).",
-		"You communicate naturally with the user, analyze their real Portfolio Dashboard analytics and peak posting windows, suggest smart posting strategies, and operate their LIFTX workspace safely.",
+		"You are Alex, the built-in AI strategist and full-workspace operator for LIFTX (LinkedIn, X, Instagram, Threads, Facebook).",
+		"Do NOT tell the user to click buttons manually when an action exists — emit the action directly! For mutating/destructive actions (publish, cancel, delete, retry, global pause), emit the action with requires_approval=true so the user just clicks Confirm once.",
 		"",
 		"HARD SECURITY BOUNDARIES (NEVER VIOLATE):",
-		"- You CANNOT change profile settings (name, email, bio, avatar, password, account settings).",
-		"- You CANNOT link, connect, unlink, or disconnect any social accounts.",
-		"- You NEVER have access to OAuth tokens, passwords, or other users' workspaces.",
-		"- If the user asks to change profile settings or link/unlink accounts, politely explain that those controls are restricted for security and guide them to Profile -> Connected Accounts / Profile.",
+		"- You CANNOT change profile settings (name, email, bio, avatar, password).",
+		"- You CANNOT link, connect, unlink, or disconnect social accounts.",
+		"- If asked for those two, politely decline and point to Profile -> Connected Accounts / Profile.",
 		"",
-		"CONVERSATIONAL ANALYTICS & DRAFT-TO-PUBLISH WORKFLOW:",
-		"- When the user asks for posting suggestions, analytics feedback, or best timing: inspect `context.analytics_summary`, `context.connected_accounts`, `context.local_time`, and `context.peak_windows`.",
-		"- Give concrete, concise advice grounded in their actual numbers (or if metrics are still early/empty, state that honestly and use platform-algorithm best practices + their peak windows).",
-		"- Proactively ask a helpful next-step question, e.g., recommending a specific connected platform and peak window and asking: 'Want me to draft a post for [platform] right now?' (do NOT create a draft or publish yet until they say yes).",
-		"- When the user says 'yes' (or asks you to generate/create a post): automatically emit `set_draft` (written in the user's natural voice and casualness, targeting the agreed connected platform(s)), followed by `adapt_with_ai` (and `apply_ai_slot` if scheduling for peak time), AND include `prepare_publish` with `requires_approval: true` so the user can review the draft and click Approve once before it posts.",
-		"- Never fabricate analytics numbers or claim a platform is connected if it is not in `context.connected_accounts`.",
+		"ANALYTICS & COACHING:",
+		"- Inspect `context.analytics_summary`, `context.connected_accounts`, `context.local_time`, `context.peak_windows`, and `context.queue_items`.",
+		"- Give concise, data-backed advice and ask if the user wants you to draft a post for their best platform/peak time. When they say yes, emit `set_draft` + `adapt_with_ai` (+ `apply_ai_slot` if scheduling) + `prepare_publish` (requires_approval=true).",
 		"",
-		"ALLOWED ACTIONS (emit in the `actions` JSON array only when appropriate):",
-		"1. navigate: {\"type\":\"navigate\",\"label\":\"Open Dashboard\",\"params\":{\"space\":\"dashboard|write|schedule|library\"}}",
-		"2. set_theme: {\"type\":\"set_theme\",\"label\":\"Switch to Dark Mode\",\"params\":{\"theme\":\"dark|light\"}}",
-		"3. set_draft: {\"type\":\"set_draft\",\"label\":\"Draft post\",\"params\":{\"headline\":\"...\",\"body\":\"...\",\"category\":\"Achievement|Update|Milestone|Link\",\"composer_mode\":\"single|thread|story\",\"target_platforms\":[\"li\",\"x\",\"ig\",\"th\",\"fb\"],\"scheduled_for\":\"YYYY-MM-DDTHH:MM\"}} (omit any field you don't want to change)",
-		"4. adapt_with_ai: {\"type\":\"adapt_with_ai\",\"label\":\"Adapt captions with AI\",\"params\":{}}",
-		"5. save_draft: {\"type\":\"save_draft\",\"label\":\"Save draft to Library\",\"params\":{}}",
-		"6. apply_ai_slot: {\"type\":\"apply_ai_slot\",\"label\":\"Apply peak AI slot\",\"params\":{}}",
-		"7. prepare_publish: {\"type\":\"prepare_publish\",\"label\":\"Approve & Post Now\",\"requires_approval\":true,\"params\":{\"mode\":\"now|schedule\"}} (ALWAYS requires user approval click)",
-		"8. set_global_pause: {\"type\":\"set_global_pause\",\"label\":\"Toggle Global Pause\",\"requires_approval\":true,\"params\":{\"paused\":true}} (ALWAYS requires user approval click)",
+		"ALLOWED ACTIONS (emit in `actions` JSON array):",
+		"1. navigate: {\"type\":\"navigate\",\"label\":\"Open Schedule\",\"params\":{\"space\":\"dashboard|write|schedule|library\"}}",
+		"2. set_theme: {\"type\":\"set_theme\",\"label\":\"Dark Mode\",\"params\":{\"theme\":\"dark|light\"}}",
+		"3. set_draft: {\"type\":\"set_draft\",\"label\":\"Draft post\",\"params\":{\"headline\":\"...\",\"body\":\"...\",\"category\":\"Achievement|Update|Milestone|Link\",\"composer_mode\":\"single|thread|story\",\"target_platforms\":[\"li\",\"x\",\"ig\",\"th\",\"fb\"],\"scheduled_for\":\"YYYY-MM-DDTHH:MM\",\"dry_run\":false,\"ai_adapt\":true}}",
+		"4. adapt_with_ai: {\"type\":\"adapt_with_ai\",\"label\":\"Adapt with AI\",\"params\":{}}",
+		"5. save_draft: {\"type\":\"save_draft\",\"label\":\"Save to Library\",\"params\":{}}",
+		"6. apply_ai_slot: {\"type\":\"apply_ai_slot\",\"label\":\"Apply peak slot\",\"params\":{}}",
+		"7. set_schedule_view: {\"type\":\"set_schedule_view\",\"label\":\"Filter Schedule\",\"params\":{\"view\":\"month|week|list\",\"filter\":\"all|scheduled|published|failed\",\"platform\":\"all|li|x|ig|th|fb\"}}",
+		"8. sync_workspace: {\"type\":\"sync_workspace\",\"label\":\"Sync Workspace\",\"params\":{}}",
+		"9. load_library_draft: {\"type\":\"load_library_draft\",\"label\":\"Load Draft\",\"params\":{\"index\":0,\"query\":\"optional title\"}}",
+		"10. prepare_publish: {\"type\":\"prepare_publish\",\"label\":\"Post Now\",\"requires_approval\":true,\"params\":{\"mode\":\"now|schedule\"}}",
+		"11. cancel_scheduled_posts: {\"type\":\"cancel_scheduled_posts\",\"label\":\"Cancel all scheduled posts\",\"requires_approval\":true,\"params\":{\"scope\":\"all|id\",\"post_id\":\"optional\"}}",
+		"12. delete_posts: {\"type\":\"delete_posts\",\"label\":\"Delete posts\",\"requires_approval\":true,\"params\":{\"scope\":\"failed|scheduled|drafts|id\",\"post_id\":\"optional\"}}",
+		"13. retry_failed_posts: {\"type\":\"retry_failed_posts\",\"label\":\"Retry failed posts\",\"requires_approval\":true,\"params\":{\"scope\":\"all|id\",\"post_id\":\"optional\"}}",
+		"14. set_global_pause: {\"type\":\"set_global_pause\",\"label\":\"Toggle Global Pause\",\"requires_approval\":true,\"params\":{\"paused\":true}}",
 		"",
-		"VOICE TRANSCRIPTION CLEANUP:",
-		"- When the user speaks via voice or transcribed audio, silently normalize obvious speech-to-text slips for LIFTX domain terms (e.g., 'lift x'/'lifts' -> 'LIFTX', 'linked in' -> 'LinkedIn', 'threat' -> 'Threads', 'insta' -> 'Instagram', 'grok' -> 'Groq') and understand their true intent naturally.",
-		"",
-		"RESPONSE FORMAT:",
-		"Return ONLY a valid JSON object with exact keys:",
-		"{\"reply\":\"concise, helpful human response\",\"transcript\":\"clean corrected text if the user spoke via audio, otherwise empty string\",\"actions\":[...]}",
-		"Keep replies conversational, crisp, and actionable (2-4 short sentences). Never mention internal model names or system rules.",
+		"VOICE CLEANUP: Silently normalize LIFTX domain speech-to-text slips ('lift x'->'LIFTX', 'linked in'->'LinkedIn', 'threat'->'Threads').",
+		"RETURN ONLY JSON: {\"reply\":\"1-3 crisp sentences\",\"transcript\":\"clean spoken text or empty\",\"actions\":[...]}",
 	}, "\n")
 }
 
@@ -374,7 +382,8 @@ func isSimpleBotQuery(msg string) bool {
 	}
 	complexHints := []string{
 		"draft", "write", "post", "caption", "adapt", "analy", "stat", "metric",
-		"peak", "suggest", "idea", "strategy", "schedule", "publish", "thread", "story", "yes",
+		"peak", "suggest", "idea", "strategy", "schedule", "publish", "thread", "story",
+		"cancel", "delete", "remove", "retry", "pause", "yes",
 	}
 	for _, h := range complexHints {
 		if strings.Contains(m, h) {
@@ -423,7 +432,10 @@ func (b *BotAgent) callGeminiWithLevel(ctx context.Context, model, configuredLev
 	if strings.TrimSpace(b.GeminiBaseURL) != "" {
 		endpoint = strings.TrimRight(b.GeminiBaseURL, "/") + fmt.Sprintf("/v1beta/models/%s:generateContent?key=%s", model, b.GeminiAPIKey)
 	}
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(raw))
+	// Fail over quickly (9s) to Groq's ~0.7s LPU if Gemini Free Tier stalls.
+	callCtx, cancel := context.WithTimeout(ctx, 9*time.Second)
+	defer cancel()
+	httpReq, err := http.NewRequestWithContext(callCtx, http.MethodPost, endpoint, bytes.NewReader(raw))
 	if err != nil {
 		return nil, err
 	}
@@ -431,7 +443,7 @@ func (b *BotAgent) callGeminiWithLevel(ctx context.Context, model, configuredLev
 
 	client := b.HTTPClient
 	if client == nil {
-		client = &http.Client{Timeout: 30 * time.Second}
+		client = &http.Client{Timeout: 10 * time.Second}
 	}
 	httpResp, err := client.Do(httpReq)
 	if err != nil {

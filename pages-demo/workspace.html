@@ -3709,7 +3709,9 @@
 
       const ALEX_ALLOWED_ACTIONS = new Set([
         'navigate', 'set_theme', 'set_draft', 'adapt_with_ai',
-        'save_draft', 'apply_ai_slot', 'prepare_publish', 'set_global_pause'
+        'save_draft', 'apply_ai_slot', 'set_schedule_view', 'sync_workspace',
+        'load_library_draft', 'prepare_publish', 'cancel_scheduled_posts',
+        'delete_posts', 'retry_failed_posts', 'set_global_pause'
       ]);
 
       function buildAlexContext() {
@@ -3761,6 +3763,17 @@
             by_platform: byPlatform,
             top_posts: topPosts
           },
+          queue_items: (Array.isArray(st.queue) ? st.queue : []).slice(0, 15).map(q => ({
+            id: q.id || '',
+            headline: String(q.headline || '').slice(0, 80),
+            status: (q.destinations && q.destinations[0] && q.destinations[0].status) || q.status || 'scheduled',
+            scheduled_for: q.scheduledFor || ''
+          })),
+          library_drafts: (Array.isArray(st.achievements) ? st.achievements : []).slice(0, 10).map((a, idx) => ({
+            index: idx,
+            headline: String(a.headline || '').slice(0, 80),
+            category: a.category || ''
+          })),
           scheduled_count: Array.isArray(st.queue) ? st.queue.length : 0,
           library_count: Array.isArray(st.achievements) ? st.achievements.length : 0,
           global_pause: !!st.globalPause
@@ -3848,6 +3861,128 @@
             const mode = String(p.mode || 'now').toLowerCase();
             const targetBtn = document.getElementById(mode === 'schedule' ? 'approve-schedule-btn' : 'post-now-btn');
             if (targetBtn) targetBtn.click();
+            return true;
+          }
+          case 'set_schedule_view': {
+            space = 'schedule';
+            if (typeof p.view === 'string' && ['month', 'week', 'list'].includes(p.view.toLowerCase())) scheduleView = p.view.toLowerCase();
+            if (typeof p.filter === 'string' && ['all', 'scheduled', 'published', 'failed'].includes(p.filter.toLowerCase())) queueFilter = p.filter.toLowerCase();
+            if (typeof p.platform === 'string') calPlatformFilter = p.platform.toLowerCase();
+            render();
+            return true;
+          }
+          case 'sync_workspace': {
+            A.toast('Syncing workspace…');
+            await Promise.allSettled([
+              A.syncBackendPublications ? A.syncBackendPublications() : Promise.resolve(),
+              A.syncBackendAnalytics ? A.syncBackendAnalytics(analyticsDaysFromRange(insightsRange)) : Promise.resolve()
+            ]);
+            A.toast('Workspace synced');
+            render();
+            return true;
+          }
+          case 'load_library_draft': {
+            const st = A.getState();
+            const list = Array.isArray(st.achievements) ? st.achievements : [];
+            let item = null;
+            if (typeof p.query === 'string' && p.query.trim()) {
+              const q = p.query.trim().toLowerCase();
+              item = list.find(a => String(a.headline || '').toLowerCase().includes(q) || String(a.body || '').toLowerCase().includes(q));
+            }
+            if (!item && Number.isFinite(Number(p.index)) && list[Number(p.index)]) item = list[Number(p.index)];
+            if (!item && list[0]) item = list[0];
+            if (!item) { A.toast('No saved draft found in Library', true); return false; }
+            draft.headline = item.headline || '';
+            draft.body = item.body || '';
+            if (item.category) draft.category = item.category;
+            draft.captions = {};
+            space = 'write';
+            A.toast('Loaded draft into Write');
+            render();
+            return true;
+          }
+          case 'cancel_scheduled_posts': {
+            const st = A.getState();
+            const scope = String(p.scope || 'all').toLowerCase();
+            const targetId = String(p.post_id || '').trim();
+            const isScheduled = (q) => {
+              const ds = Array.isArray(q.destinations) ? q.destinations : [];
+              const st0 = String((ds[0] && ds[0].status) || q.status || '').toLowerCase();
+              return st0 === 'scheduled' || st0 === 'pending' || st0 === 'queued';
+            };
+            const matches = (st.queue || []).filter(q => scope === 'id' && targetId ? q.id === targetId : isScheduled(q));
+            if (!matches.length) { A.toast('No scheduled posts found to cancel'); return true; }
+            let canceled = 0;
+            for (const q of matches) {
+              try {
+                if (!q.dryRun && A.cancelPublication && q.id) await A.cancelPublication(q.id);
+                canceled++;
+              } catch (err) {}
+            }
+            const ids = new Set(matches.map(m => m.id));
+            const latest = A.getState();
+            latest.queue = (latest.queue || []).filter(q => !ids.has(q.id));
+            A.saveState(latest);
+            if (A.syncBackendPublications) await A.syncBackendPublications().catch(() => {});
+            A.toast('Canceled ' + canceled + ' scheduled post' + (canceled === 1 ? '' : 's'));
+            space = 'schedule';
+            render();
+            return true;
+          }
+          case 'delete_posts': {
+            const st = A.getState();
+            const scope = String(p.scope || 'failed').toLowerCase();
+            const targetId = String(p.post_id || '').trim();
+            if (scope === 'drafts') {
+              const count = (st.achievements || []).length;
+              st.achievements = [];
+              A.saveState(st);
+              A.toast('Cleared ' + count + ' saved draft' + (count === 1 ? '' : 's'));
+              render();
+              return true;
+            }
+            const matches = (st.queue || []).filter(q => {
+              if (scope === 'id' && targetId) return q.id === targetId;
+              const ds = Array.isArray(q.destinations) ? q.destinations : [];
+              const st0 = String((ds[0] && ds[0].status) || q.status || '').toLowerCase();
+              return st0 === scope;
+            });
+            if (!matches.length) { A.toast('No matching posts found to delete'); return true; }
+            let deleted = 0;
+            for (const q of matches) {
+              try {
+                if (!q.dryRun && A.deletePublication && q.id) await A.deletePublication(q.id);
+                deleted++;
+              } catch (err) {}
+            }
+            const ids = new Set(matches.map(m => m.id));
+            const latest = A.getState();
+            latest.queue = (latest.queue || []).filter(q => !ids.has(q.id));
+            A.saveState(latest);
+            if (A.syncBackendPublications) await A.syncBackendPublications().catch(() => {});
+            A.toast('Deleted ' + deleted + ' post' + (deleted === 1 ? '' : 's'));
+            render();
+            return true;
+          }
+          case 'retry_failed_posts': {
+            const st = A.getState();
+            const scope = String(p.scope || 'all').toLowerCase();
+            const targetId = String(p.post_id || '').trim();
+            const matches = (st.queue || []).filter(q => {
+              if (scope === 'id' && targetId) return q.id === targetId;
+              const ds = Array.isArray(q.destinations) ? q.destinations : [];
+              return ds.some(d => String(d.status || '').toLowerCase() === 'failed') || String(q.status || '').toLowerCase() === 'failed';
+            });
+            if (!matches.length) { A.toast('No failed posts to retry'); return true; }
+            let retried = 0;
+            for (const q of matches) {
+              try {
+                if (!q.dryRun && A.retryFailedPublication && q.id) { await A.retryFailedPublication(q.id); retried++; }
+              } catch (err) {}
+            }
+            if (A.syncBackendPublications) await A.syncBackendPublications().catch(() => {});
+            A.toast('Retried ' + retried + ' failed post' + (retried === 1 ? '' : 's'));
+            render();
             return true;
           }
           case 'set_global_pause': {
@@ -4191,7 +4326,7 @@
             <div class="alex-action-card">
               <span>${esc(act.label || act.type)}</span>
               ${act.requires_approval && !act.done
-                ? `<button type="button" class="alex-approve-btn" data-alex-approve="${mi}:${ai}">Approve</button>`
+                ? `<button type="button" class="alex-approve-btn" data-alex-approve="${mi}:${ai}">Confirm</button>`
                 : `<span style="color:var(--lx-accent);font-weight:600;">${act.done ? '✓ Done' : 'Ready'}</span>`}
             </div>
           `).join('');
