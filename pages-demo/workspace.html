@@ -410,6 +410,42 @@
         approved: true
       };
 
+      const ACTIVE_DRAFT_KEY = 'liftx_active_draft_v1';
+      function persistDraft() {
+        try {
+          localStorage.setItem(ACTIVE_DRAFT_KEY, JSON.stringify({
+            category: draft.category,
+            composerMode: draft.composerMode,
+            aiAdapt: draft.aiAdapt,
+            headline: draft.headline,
+            body: draft.body,
+            threadPosts: draft.threadPosts,
+            targetPlatforms: draft.targetPlatforms,
+            previewPlatform: draft.previewPlatform,
+            captions: draft.captions,
+            skipped: draft.skipped,
+            scheduledFor: draft.scheduledFor,
+            storyText: draft.storyText,
+            storyFont: draft.storyFont,
+            storyTheme: draft.storyTheme,
+            storyLinkLabel: draft.storyLinkLabel,
+            storyLinkUrl: draft.storyLinkUrl
+          }));
+        } catch (e) {}
+      }
+      function clearPersistedDraft() {
+        try { localStorage.removeItem(ACTIVE_DRAFT_KEY); } catch (e) {}
+      }
+      try {
+        const savedDraft = JSON.parse(localStorage.getItem(ACTIVE_DRAFT_KEY) || 'null');
+        if (savedDraft && typeof savedDraft === 'object') {
+          ['category','composerMode','aiAdapt','headline','body','threadPosts','targetPlatforms','previewPlatform','captions','skipped','scheduledFor','storyText','storyFont','storyTheme','storyLinkLabel','storyLinkUrl'].forEach(k => {
+            if (savedDraft[k] !== undefined && savedDraft[k] !== null) draft[k] = savedDraft[k];
+          });
+        }
+      } catch (e) {}
+      window.addEventListener('beforeunload', persistDraft);
+
       function toLocalDateKey(d) {
         const dt = d instanceof Date ? d : new Date(d);
         if (isNaN(dt.getTime())) return '';
@@ -491,6 +527,7 @@
 
       function markSaved() {
         savedLabel = 'Saved';
+        persistDraft();
         const el = document.getElementById('saved-status');
         if (el) el.textContent = savedLabel;
       }
@@ -3260,6 +3297,7 @@
                 ? await A.adaptWithBackendAI(draft.headline, draft.body, draft.category, activeIds, (draft.photos || []).length > 0)
                 : { captions: Object.fromEntries(activeIds.map(id => [id, A.adaptWithAI(draft.headline, draft.body, draft.category, id)])), live: false };
               Object.keys(result.captions || {}).forEach(pid => { draft.captions[pid] = result.captions[pid]; });
+              persistDraft();
               if (result.live) {
                 A.toast('Captions adapted for your platforms');
               } else if (result.rateLimited && result.error) {
@@ -3491,6 +3529,7 @@
                 scheduledFor: schedISO || new Date().toISOString(), dryRun: false, photosCount: draft.photos.length,
                 destinations: connectedTargets.map(pid => ({ platformId: pid, status: isSchedule ? 'scheduled' : 'publishing', caption: getCaption(pid), checkedStatus: false }))
               });
+              clearPersistedDraft();
               A.saveState(st); A.toast(isSchedule ? 'Scheduled' : 'Publishing…'); space = 'schedule'; render();
             } catch (err) {
               const rawMsg = String((err && err.message) || 'Publish failed');
