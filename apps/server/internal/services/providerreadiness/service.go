@@ -651,12 +651,16 @@ func (s *Service) AppendRuntimeControl(ctx context.Context, event RuntimeControl
 }
 
 type NotReadyError struct {
+	Platform string
 	Decision Decision
 }
 
 func (e *NotReadyError) Error() string {
 	if e == nil {
 		return "provider operation is not ready"
+	}
+	if strings.TrimSpace(e.Platform) != "" {
+		return fmt.Sprintf("provider operation is not ready (%s): %s", e.Platform, e.Decision.State)
 	}
 	return fmt.Sprintf("provider operation is not ready: %s", e.Decision.State)
 }

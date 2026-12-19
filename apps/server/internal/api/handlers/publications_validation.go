@@ -620,7 +620,7 @@ func (h *PublicationHandler) requireRenditionReadinessWithDB(
 		providerreadiness.PublicationPolicyMode(account, capability, settings),
 	)
 	if !decision.Publishable {
-		return &providerreadiness.NotReadyError{Decision: decision}
+		return &providerreadiness.NotReadyError{Platform: account.Platform, Decision: decision}
 	}
 	return nil
 }

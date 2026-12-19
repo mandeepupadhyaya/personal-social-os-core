@@ -3478,8 +3478,12 @@
               A.saveState(st); A.toast(isSchedule ? 'Scheduled' : 'Publishing…'); space = 'schedule'; render();
             } catch (err) {
               const rawMsg = String((err && err.message) || 'Publish failed');
-              if (/needs_configuration/i.test(rawMsg)) {
-                A.toast('One or more selected platforms need setup in Profile → Connected Accounts (or deselect them to post to connected channels).', true);
+              const m = rawMsg.match(/not ready \(([^)]+)\):\s*needs_configuration/i);
+              if (m && m[1]) {
+                const pname = m[1].charAt(0).toUpperCase() + m[1].slice(1);
+                A.toast(pname + ' is missing OAuth/app config on the server — deselect ' + pname + ' to post to your other connected channels.', true);
+              } else if (/needs_configuration/i.test(rawMsg)) {
+                A.toast('One of your selected connected platforms is missing server OAuth config (e.g. Facebook/Instagram/X/Threads) — try deselecting it and posting to LinkedIn only.', true);
               } else {
                 A.toast(rawMsg, true);
               }
