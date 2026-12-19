@@ -327,6 +327,9 @@
     .alex-send-btn { background: #2563EB; border-color: #2563EB; color: #FFFFFF; }
     .alex-send-btn:hover { background: #1D4ED8; }
     .alex-send-btn:disabled { opacity: 0.5; cursor: default; }
+    .alex-quick-row { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 14px 10px; }
+    .alex-quick-chip { border: 1px solid var(--lx-border); background: var(--lx-canvas); color: var(--lx-ink); border-radius: 999px; padding: 5px 10px; font-size: 11.5px; font-weight: 500; cursor: pointer; font-family: inherit; transition: border-color 0.14s ease, color 0.14s ease; }
+    .alex-quick-chip:hover { border-color: var(--lx-accent); color: var(--lx-accent); }
     @keyframes alexPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(220,38,38,0.45); } 50% { box-shadow: 0 0 0 8px rgba(220,38,38,0); } }
   </style>
 </head>
@@ -3709,15 +3712,52 @@
       function buildAlexContext() {
         const st = A.getState();
         const connected = A.PLATFORMS.filter(p => st.accounts[p.id] && st.accounts[p.id].connected).map(p => p.id);
+        const peakWindows = {};
+        A.PLATFORMS.forEach(p => {
+          const slot = A.AI_OPTIMAL_SLOTS && A.AI_OPTIMAL_SLOTS[p.id];
+          if (slot && slot.label) peakWindows[p.id] = slot.label;
+        });
+        const an = st.analytics || {};
+        const posts = Array.isArray(an.posts) ? an.posts : [];
+        const byPlatform = {};
+        posts.forEach(pt => {
+          const pid = pt.platform || 'other';
+          if (!byPlatform[pid]) byPlatform[pid] = { posts: 0, impressions: 0, engagements: 0 };
+          byPlatform[pid].posts += 1;
+          byPlatform[pid].impressions += Number(pt.impressions || pt.views || 0);
+          byPlatform[pid].engagements += Number(pt.likes || 0) + Number(pt.comments || 0) + Number(pt.shares || pt.reposts || 0);
+        });
+        const topPosts = posts
+          .slice()
+          .sort((a, b) => (Number(b.likes || 0) + Number(b.comments || 0) + Number(b.shares || 0)) - (Number(a.likes || 0) + Number(a.comments || 0) + Number(a.shares || 0)))
+          .slice(0, 3)
+          .map(pt => ({
+            platform: pt.platform || '',
+            snippet: String(pt.text || pt.title || '').trim().slice(0, 140),
+            likes: Number(pt.likes || 0),
+            comments: Number(pt.comments || 0),
+            impressions: Number(pt.impressions || pt.views || 0)
+          }));
+        const localTime = new Date().toLocaleString(undefined, {
+          weekday: 'long', year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'
+        });
         return {
           current_space: space,
           theme: st.theme || 'light',
+          local_time: localTime,
           draft_headline: draft.headline || '',
           draft_body: draft.body || '',
           draft_category: draft.category || 'Achievement',
           composer_mode: draft.composerMode || 'single',
           target_platforms: draft.targetPlatforms.slice(),
           connected_accounts: connected,
+          peak_windows: peakWindows,
+          analytics_summary: {
+            range_days: st.analyticsDays || 30,
+            total_posts: posts.length,
+            by_platform: byPlatform,
+            top_posts: topPosts
+          },
           scheduled_count: Array.isArray(st.queue) ? st.queue.length : 0,
           library_count: Array.isArray(st.achievements) ? st.achievements.length : 0,
           global_pause: !!st.globalPause
@@ -3767,6 +3807,7 @@
           case 'adapt_with_ai': {
             space = 'write';
             render();
+            await new Promise(r => setTimeout(r, 40));
             const btn = document.getElementById('adapt-ai-btn');
             if (btn) btn.click();
             return true;
@@ -3950,6 +3991,12 @@
               ${msgsHtml}
               ${alexState.busy ? '<div class="alex-msg bot" style="opacity:0.7;">Thinking…</div>' : ''}
             </div>
+            ${alexState.messages.length <= 1 ? `
+              <div class="alex-quick-row">
+                <button type="button" class="alex-quick-chip" data-alex-quick="Analyze my analytics and suggest what I should post next.">Analyze my stats</button>
+                <button type="button" class="alex-quick-chip" data-alex-quick="Is it a good peak time to post right now on my connected platforms?">Peak time now?</button>
+                <button type="button" class="alex-quick-chip" data-alex-quick="Suggest a post idea in my style and ask me before drafting.">Suggest a post</button>
+              </div>` : ''}
             <form class="alex-input-bar" id="alex-form">
               <button type="button" class="alex-mic-btn ${alexState.recording ? 'recording' : ''}" id="alex-mic-btn" title="${alexState.recording ? 'Stop voice input' : 'Speak to Alex'}" aria-label="Voice input">
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
@@ -3970,6 +4017,9 @@
         if (inp) inp.oninput = () => { alexState.input = inp.value; };
         const form = document.getElementById('alex-form');
         if (form) form.onsubmit = (e) => { e.preventDefault(); sendAlexMessage(inp ? inp.value : alexState.input); };
+        root.querySelectorAll('[data-alex-quick]').forEach(btn => {
+          btn.onclick = () => sendAlexMessage(btn.dataset.alexQuick);
+        });
 
         root.querySelectorAll('[data-alex-approve]').forEach(btn => {
           btn.onclick = async () => {
