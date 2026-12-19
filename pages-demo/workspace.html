@@ -3895,49 +3895,194 @@
         }
       }
 
-      function toggleAlexVoice() {
-        const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-        if (!SpeechRec) {
-          A.toast('Voice input is not supported in this browser — try Chrome, Dia, or Safari.', true);
+      let alexMediaRecorder = null;
+      let alexMediaStream = null;
+      let alexAudioChunks = [];
+      let alexUseMediaRecorder = false;
+
+      async function sendAlexVoiceBlob(blob) {
+        if (!blob || blob.size < 400) {
+          A.toast('No voice detected — click the mic, speak clearly, then click again to send.', true);
           return;
         }
+        const st = A.getState();
+        const isSignedIn = Boolean((st.auth && st.auth.signedIn) || (st.backend && st.backend.token));
+        if (!isSignedIn) {
+          alexState.messages.push({ role: 'assistant', text: 'Please sign in first so I can safely work inside your LIFTX workspace.', actions: [] });
+          renderAlex();
+          return;
+        }
+        const userPlaceholder = { role: 'user', text: '🎙 Voice message…', actions: [] };
+        alexState.messages.push(userPlaceholder);
+        alexState.busy = true;
+        renderAlex();
+        try {
+          const dataUrl = await new Promise((resolve, reject) => {
+            const r = new FileReader();
+            r.onload = () => resolve(r.result);
+            r.onerror = reject;
+            r.readAsDataURL(blob);
+          });
+          const base64 = String(dataUrl || '').split(',')[1] || '';
+          const mime = (blob.type || 'audio/webm').split(';')[0];
+          const history = alexState.messages.slice(-8, -1).map(m => ({ role: m.role, content: m.text }));
+          const resp = await A.chatWithAlex({
+            audio_base64: base64,
+            audio_mime_type: mime,
+            history,
+            context: buildAlexContext()
+          });
+          if (resp && resp.transcript && resp.transcript.trim()) {
+            userPlaceholder.text = '🎙 ' + resp.transcript.trim();
+          }
+          const actions = Array.isArray(resp && resp.actions)
+            ? resp.actions.filter(a => a && ALEX_ALLOWED_ACTIONS.has(a.type)).map(a => Object.assign({}, a, { done: false }))
+            : [];
+          const botMsg = { role: 'assistant', text: (resp && resp.reply) || 'Done!', actions };
+          alexState.messages.push(botMsg);
+          for (const act of actions) {
+            if (!act.requires_approval) {
+              await runAlexAction(act);
+              act.done = true;
+            }
+          }
+        } catch (err) {
+          alexState.messages.push({ role: 'assistant', text: (err && err.message) || 'Could not process voice right now. Please try again.', actions: [] });
+        } finally {
+          alexState.busy = false;
+          renderAlex();
+        }
+      }
+
+      async function startAlexMediaRecording() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+          A.toast('Microphone recording is unavailable in this browser.', true);
+          return;
+        }
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          alexMediaStream = stream;
+          alexAudioChunks = [];
+          const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+            ? 'audio/webm;codecs=opus'
+            : (MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : (MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4' : ''));
+          const mr = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+          alexMediaRecorder = mr;
+          mr.ondataavailable = (e) => { if (e.data && e.data.size > 0) alexAudioChunks.push(e.data); };
+          mr.onstop = () => {
+            const chunks = alexAudioChunks.slice();
+            alexAudioChunks = [];
+            if (alexMediaStream) {
+              alexMediaStream.getTracks().forEach(t => t.stop());
+              alexMediaStream = null;
+            }
+            alexMediaRecorder = null;
+            alexState.recording = false;
+            renderAlex();
+            if (chunks.length) {
+              const blob = new Blob(chunks, { type: mr.mimeType || 'audio/webm' });
+              sendAlexVoiceBlob(blob);
+            }
+          };
+          mr.start();
+          alexState.recording = true;
+          A.toast('Listening… click the mic button again when done speaking');
+          renderAlex();
+        } catch (err) {
+          alexState.recording = false;
+          renderAlex();
+          A.toast('Microphone blocked — allow microphone access for liftx.me in your browser settings.', true);
+        }
+      }
+
+      function toggleAlexVoice() {
+        // Stop active MediaRecorder if currently recording
+        if (alexState.recording && alexMediaRecorder && alexMediaRecorder.state !== 'inactive') {
+          try { alexMediaRecorder.stop(); } catch (e) {}
+          return;
+        }
+        // Stop active SpeechRecognition if currently recording
         if (alexState.recording && alexRecognition) {
           try { alexRecognition.stop(); } catch (e) {}
           alexState.recording = false;
           renderAlex();
           return;
         }
+
+        const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+        // Dia, Brave, Arc, and Firefox don't have Google's Web Speech backend; use native MediaRecorder -> Gemini Helium audio directly.
+        if (alexUseMediaRecorder || !SpeechRec) {
+          startAlexMediaRecording();
+          return;
+        }
+
         const rec = new SpeechRec();
-        rec.lang = 'en-US';
+        rec.lang = navigator.language || 'en-US';
         rec.interimResults = true;
-        rec.continuous = false;
+        rec.continuous = true;
         let finalTranscript = '';
+        let fellBackToMedia = false;
+        let silenceTimer = null;
         alexRecognition = rec;
         alexState.recording = true;
         renderAlex();
+
+        const resetSilenceTimer = () => {
+          if (silenceTimer) clearTimeout(silenceTimer);
+          silenceTimer = setTimeout(() => {
+            try { rec.stop(); } catch (e) {}
+          }, 2200);
+        };
 
         rec.onresult = (evt) => {
           let interim = '';
           for (let i = evt.resultIndex; i < evt.results.length; i++) {
             const t = evt.results[i][0].transcript;
-            if (evt.results[i].isFinal) finalTranscript += t;
+            if (evt.results[i].isFinal) finalTranscript += t + ' ';
             else interim += t;
           }
           alexState.input = (finalTranscript + interim).trim();
           const inp = document.getElementById('alex-chat-input');
           if (inp) inp.value = alexState.input;
+          resetSilenceTimer();
         };
-        rec.onerror = () => {
+        rec.onerror = (evt) => {
+          if (silenceTimer) clearTimeout(silenceTimer);
+          const code = evt && evt.error;
           alexState.recording = false;
+          alexRecognition = null;
+          if (code === 'not-allowed' || code === 'audio-capture') {
+            renderAlex();
+            A.toast('Microphone blocked — allow microphone access for liftx.me in your browser.', true);
+            return;
+          }
+          if (code === 'network' || code === 'service-not-allowed' || code === 'language-not-supported') {
+            alexUseMediaRecorder = true;
+            fellBackToMedia = true;
+            startAlexMediaRecording();
+            return;
+          }
           renderAlex();
+          if (code === 'no-speech') {
+            alexUseMediaRecorder = true;
+            fellBackToMedia = true;
+            startAlexMediaRecording();
+          }
         };
         rec.onend = () => {
+          if (silenceTimer) clearTimeout(silenceTimer);
+          if (fellBackToMedia) return;
           alexState.recording = false;
+          alexRecognition = null;
           const spoken = (finalTranscript || alexState.input || '').trim();
           renderAlex();
           if (spoken) sendAlexMessage(spoken);
         };
-        try { rec.start(); } catch (e) { alexState.recording = false; renderAlex(); }
+        try { rec.start(); } catch (e) {
+          alexState.recording = false;
+          alexUseMediaRecorder = true;
+          startAlexMediaRecording();
+        }
       }
 
       function renderAlex() {

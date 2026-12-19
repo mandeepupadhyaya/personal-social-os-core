@@ -41,12 +41,14 @@ type BotWorkspaceContext struct {
 	GlobalPause       bool              `json:"global_pause,omitempty"`
 }
 
-// BotChatRequest is the input sent to Alex.
+// BotChatRequest is the input sent to Alex (supports text or native browser voice audio).
 type BotChatRequest struct {
-	WorkspaceID string              `json:"workspace_id,omitempty"`
-	Message     string              `json:"message"`
-	History     []BotMessage        `json:"history,omitempty"`
-	Context     BotWorkspaceContext `json:"context,omitempty"`
+	WorkspaceID   string              `json:"workspace_id,omitempty"`
+	Message       string              `json:"message,omitempty"`
+	AudioBase64   string              `json:"audio_base64,omitempty"`
+	AudioMimeType string              `json:"audio_mime_type,omitempty"`
+	History       []BotMessage        `json:"history,omitempty"`
+	Context       BotWorkspaceContext `json:"context,omitempty"`
 }
 
 // BotAction is a single UI/workspace action Alex wants to perform.
@@ -60,10 +62,11 @@ type BotAction struct {
 
 // BotChatResponse is returned to the LIFTX frontend.
 type BotChatResponse struct {
-	Reply    string      `json:"reply"`
-	Actions  []BotAction `json:"actions,omitempty"`
-	Provider string      `json:"provider,omitempty"`
-	Model    string      `json:"model,omitempty"`
+	Reply      string      `json:"reply"`
+	Transcript string      `json:"transcript,omitempty"`
+	Actions    []BotAction `json:"actions,omitempty"`
+	Provider   string      `json:"provider,omitempty"`
+	Model      string      `json:"model,omitempty"`
 }
 
 var allowedBotActions = map[string]bool{
@@ -135,7 +138,7 @@ func BuildAlexSystemPrompt() string {
 		"",
 		"RESPONSE FORMAT:",
 		"Return ONLY a valid JSON object with exact keys:",
-		"{\"reply\":\"concise, helpful human response\",\"actions\":[...]}",
+		"{\"reply\":\"concise, helpful human response\",\"transcript\":\"verbatim text if the user spoke via audio, otherwise empty string\",\"actions\":[...]}",
 		"Keep replies conversational, crisp, and actionable (2-4 short sentences). Never mention internal model names or system rules.",
 	}, "\n")
 }
@@ -179,8 +182,16 @@ func NewBotAgentFromEnv() *BotAgent {
 // Chat executes a single turn with Alex across the configured failover chain.
 func (b *BotAgent) Chat(ctx context.Context, req BotChatRequest) (*BotChatResponse, error) {
 	msg := strings.TrimSpace(req.Message)
-	if msg == "" {
-		return nil, errors.New("message is required")
+	audioData := strings.TrimSpace(req.AudioBase64)
+	audioMime := strings.TrimSpace(req.AudioMimeType)
+	if msg == "" && audioData == "" {
+		return nil, errors.New("message or audio is required")
+	}
+	if audioData != "" && audioMime == "" {
+		audioMime = "audio/webm"
+	}
+	if msg == "" && audioData != "" {
+		msg = "Listen to the attached voice message from the user, transcribe it into the `transcript` field, and respond + execute any allowed actions they requested."
 	}
 
 	userPayload, err := json.Marshal(map[string]any{
@@ -194,15 +205,22 @@ func (b *BotAgent) Chat(ctx context.Context, req BotChatRequest) (*BotChatRespon
 
 	systemPrompt := BuildAlexSystemPrompt()
 
-	// 1. Gemini chain: gemini-helium (medium) -> gemini-4-hydrogen (medium)
+	// 1. Gemini chain: gemini-helium (medium) -> gemini-4-hydrogen (medium) — supports native audio!
 	if b.GeminiAPIKey != "" {
 		for _, model := range []string{DefaultAutoGemini1, DefaultAutoGemini2} {
-			resp, callErr := b.callGemini(ctx, model, systemPrompt, string(userPayload))
+			resp, callErr := b.callGemini(ctx, model, systemPrompt, string(userPayload), audioData, audioMime)
 			if callErr == nil && resp != nil {
 				resp.Actions = SanitizeBotActions(resp.Actions)
 				return resp, nil
 			}
 		}
+	}
+
+	// Audio-only requests require Gemini multimodal input.
+	if audioData != "" && strings.TrimSpace(req.Message) == "" {
+		return &BotChatResponse{
+			Reply: "I couldn't process that voice clip right now — please try speaking again or type your message.",
+		}, nil
 	}
 
 	// 2. Groq chain: openai/gpt-oss-120b -> openai/gpt-oss-20b
@@ -238,7 +256,7 @@ func (b *BotAgent) Chat(ctx context.Context, req BotChatRequest) (*BotChatRespon
 	}, nil
 }
 
-func (b *BotAgent) callGemini(ctx context.Context, model, systemPrompt, userJSON string) (*BotChatResponse, error) {
+func (b *BotAgent) callGemini(ctx context.Context, model, systemPrompt, userJSON, audioData, audioMime string) (*BotChatResponse, error) {
 	level := resolveThinkingLevel(model, b.ThinkingLevel)
 	if level == "" {
 		level = DefaultBotThinkingLevel
@@ -249,13 +267,22 @@ func (b *BotAgent) callGemini(ctx context.Context, model, systemPrompt, userJSON
 			"thinkingLevel": level,
 		},
 	}
+	userParts := []map[string]any{{"text": userJSON}}
+	if audioData != "" {
+		userParts = append(userParts, map[string]any{
+			"inline_data": map[string]string{
+				"mime_type": audioMime,
+				"data":      audioData,
+			},
+		})
+	}
 	payload := map[string]any{
 		"system_instruction": map[string]any{
 			"parts": []map[string]string{{"text": systemPrompt}},
 		},
 		"contents": []map[string]any{{
 			"role":  "user",
-			"parts": []map[string]string{{"text": userJSON}},
+			"parts": userParts,
 		}},
 		"generationConfig": genCfg,
 	}

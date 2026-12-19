@@ -22,8 +22,11 @@ func (h *PersonalOSHandler) handleBotChat(ctx context.Context, input *BotChatInp
 	if userID == "" {
 		return nil, huma.Error401Unauthorized("sign in to chat with Alex")
 	}
-	if strings.TrimSpace(input.Body.Message) == "" {
-		return nil, huma.Error400BadRequest("message is required")
+	if strings.TrimSpace(input.Body.Message) == "" && strings.TrimSpace(input.Body.AudioBase64) == "" {
+		return nil, huma.Error400BadRequest("message or audio is required")
+	}
+	if len(input.Body.AudioBase64) > 6*1024*1024 {
+		return nil, huma.Error400BadRequest("voice clip is too long; keep recordings under 45 seconds")
 	}
 
 	req := input.Body
