@@ -789,7 +789,7 @@
         if (igSlideIdx >= visiblePhotos.length) igSlideIdx = Math.max(0, visiblePhotos.length - 1);
 
         const mediaMosaic = visiblePhotos.length
-          ? `<div class="preview-media-mosaic count-${Math.min(4, visiblePhotos.length)}">${visiblePhotos.slice(0, 4).map(ph => `<img src="${ph.url}" alt="${esc(ph.name)}">`).join('')}</div>`
+          ? `<div class="preview-media-mosaic count-${Math.min(4, visiblePhotos.length)}">${visiblePhotos.slice(0, 4).map(ph => ph.isVideo ? `<video src="${ph.url}" controls muted playsinline preload="metadata" style="width:100%;height:100%;object-fit:cover;background:#000;"></video>` : `<img src="${ph.url}" alt="${esc(ph.name)}">`).join('')}</div>`
           : '';
 
         if (previewPid === 'ig') {
@@ -828,7 +828,7 @@
               </div>
               ${activePhoto ? `
                 <div class="ig-crop-stage ratio-${igCropRatio}">
-                  <img src="${activePhoto.url}" alt="${esc(activePhoto.name)}">
+                  ${activePhoto.isVideo ? `<video src="${activePhoto.url}" controls muted playsinline preload="metadata" style="width:100%;height:100%;object-fit:cover;background:#000;"></video>` : `<img src="${activePhoto.url}" alt="${esc(activePhoto.name)}">`}
                   ${visiblePhotos.length > 1 ? `
                     <button type="button" class="ig-carousel-nav prev" id="ig-prev-slide" aria-label="Previous slide">‹</button>
                     <button type="button" class="ig-carousel-nav next" id="ig-next-slide" aria-label="Next slide">›</button>
@@ -942,12 +942,12 @@
 
         const lim = A.computeEffectiveImageLimit(draft.targetPlatforms);
         const overPhotos = lim.max > 0 ? draft.photos.length > lim.max : draft.photos.length > 0;
-        const limitText = lim.max === 0 ? `0 / 0` : `Photos: ${draft.photos.length} / ${lim.max}`;
+        const limitText = lim.max === 0 ? `0 / 0` : `Media: ${draft.photos.length} / ${lim.max}`;
 
         const thumbsHtml = draft.photos.map((ph, idx) => `
           <div class="photo-thumb carousel-tile" draggable="true" data-drag-photo="${idx}" title="Drag to reorder">
-            <img src="${ph.url}" alt="${esc(ph.name)}">
-            ${idx === 0 ? '<span class="photo-cover-badge">Cover</span>' : `<span class="photo-cover-badge">${idx + 1}</span>`}
+            ${ph.isVideo ? `<video src="${ph.url}" muted playsinline preload="metadata" style="width:100%;height:100%;object-fit:cover;background:#000;"></video>` : `<img src="${ph.url}" alt="${esc(ph.name)}">`}
+            ${ph.isVideo ? '<span class="photo-cover-badge">▶ Video</span>' : (idx === 0 ? '<span class="photo-cover-badge">Cover</span>' : `<span class="photo-cover-badge">${idx + 1}</span>`)}
             ${ph.ratioLabel ? `<span class="photo-ratio-tag ${ph.igValid === false ? 'warn' : ''}">${esc(ph.ratioLabel)}</span>` : ''}
             <button type="button" class="photo-remove" data-rm-photo="${idx}" aria-label="Remove">×</button>
             ${draft.photos.length > 1 ? `
@@ -1033,8 +1033,8 @@
                 </div>
                 <div class="pill-row" style="margin-bottom:10px;">${targetPills}</div>
                 <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                  <input type="file" id="photo-file-input" accept="image/*" multiple style="display:none;">
-                  <button type="button" class="btn btn-sm" id="add-photos-btn">+ Upload</button>
+                  <input type="file" id="photo-file-input" accept="image/*,video/mp4,video/quicktime,video/webm,video/*" multiple style="display:none;">
+                  <button type="button" class="btn btn-sm" id="add-photos-btn">+ Photo / Video</button>
                   <button type="button" class="btn btn-sm" id="add-sample-45-btn">+ 4:5</button>
                   <button type="button" class="btn btn-sm" id="add-sample-wide-btn">+ 9:16</button>
                 </div>
@@ -3172,9 +3172,25 @@
           if (fileInput) {
             fileInput.onchange = async () => {
               for (const f of Array.from(fileInput.files || []).slice(0, 4)) {
-                const url = await new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(f); });
-                const dims = await measureImage(url);
-                draft.photos.push(Object.assign({ id: 'ph-' + Date.now() + Math.random(), name: f.name, url, file: f }, dims));
+                const isVideo = Boolean((f.type && f.type.startsWith('video/')) || /\.(mp4|mov|m4v|webm)$/i.test(f.name || ''));
+                if (isVideo) {
+                  const url = URL.createObjectURL(f);
+                  const dims = await new Promise(resolve => {
+                    const v = document.createElement('video');
+                    v.preload = 'metadata';
+                    v.onloadedmetadata = () => {
+                      const w = v.videoWidth || 1080, h = v.videoHeight || 1920;
+                      resolve({ width: w, height: h, ratio: w / h, ratioLabel: formatRatioLabel(w, h), igValid: true, duration: v.duration || 0 });
+                    };
+                    v.onerror = () => resolve({ width: 1080, height: 1920, ratio: 9 / 16, ratioLabel: 'Video', igValid: true, duration: 0 });
+                    v.src = url;
+                  });
+                  draft.photos.push(Object.assign({ id: 'vid-' + Date.now() + Math.random(), name: f.name, url, file: f, isVideo: true }, dims));
+                } else {
+                  const url = await new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(f); });
+                  const dims = await measureImage(url);
+                  draft.photos.push(Object.assign({ id: 'ph-' + Date.now() + Math.random(), name: f.name, url, file: f, isVideo: false }, dims));
+                }
               }
               fileInput.value = ''; render();
             };
