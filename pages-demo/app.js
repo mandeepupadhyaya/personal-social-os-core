@@ -753,40 +753,65 @@
     } catch (e) {}
   }
 
+  async function uploadMediaViaProxy(file, workspaceId, token, opts) {
+    const fd = new FormData();
+    fd.append('workspace_id', workspaceId);
+    fd.append('file', file, file.name || 'upload');
+    fd.append('source', 'upload');
+    fd.append('retention_class', (opts && opts.retention_class) || 'temporary');
+    if (opts && opts.alt_text) fd.append('alt_text', opts.alt_text);
+    const res = await fetch(BACKEND_API_BASE + '/media/upload', {
+      method: 'POST',
+      headers: token ? { Authorization: 'Bearer ' + token } : {},
+      body: fd
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error(body.detail || body.message || ('Media upload failed (' + res.status + ')'));
+    }
+    return res.json();
+  }
+
   async function uploadMedia(file, options) {
     const { token, workspaceId } = await ensureBackendSession();
     const opts = options || {};
-    const session = await apiFetch('/media/upload-session', {
-      method: 'POST',
-      body: JSON.stringify({
-        workspace_id: workspaceId,
-        filename: file.name,
-        size: file.size,
-        mime_type: file.type || 'application/octet-stream',
-        source: 'upload',
-        retention_class: opts.retention_class || 'temporary',
-        alt_text: opts.alt_text || ''
-      })
-    }).then(r => r.json());
-    if (!session.deduped) {
-      const upload = session.upload || {};
-      const backendOrigin = new URL(BACKEND_API_BASE).origin;
-      const uploadUrl = new URL(upload.url, backendOrigin).toString();
-      const uploadHeaders = Object.assign({}, upload.headers || {});
-      if (new URL(uploadUrl).origin === backendOrigin && token && !uploadHeaders.Authorization) {
-        uploadHeaders.Authorization = 'Bearer ' + token;
+    try {
+      const session = await apiFetch('/media/upload-session', {
+        method: 'POST',
+        body: JSON.stringify({
+          workspace_id: workspaceId,
+          filename: file.name,
+          size: file.size,
+          mime_type: file.type || 'application/octet-stream',
+          source: 'upload',
+          retention_class: opts.retention_class || 'temporary',
+          alt_text: opts.alt_text || ''
+        })
+      }).then(r => r.json());
+      if (!session.deduped) {
+        const upload = session.upload || {};
+        const backendOrigin = new URL(BACKEND_API_BASE).origin;
+        const uploadUrl = new URL(upload.url, backendOrigin).toString();
+        const uploadHeaders = Object.assign({}, upload.headers || {});
+        if (new URL(uploadUrl).origin === backendOrigin && token && !uploadHeaders.Authorization) {
+          uploadHeaders.Authorization = 'Bearer ' + token;
+        }
+        const uploadResponse = await fetch(uploadUrl, {
+          method: upload.method || 'PUT',
+          headers: uploadHeaders,
+          body: file
+        });
+        if (!uploadResponse.ok) throw new Error('Media upload failed (' + uploadResponse.status + ')');
       }
-      const uploadResponse = await fetch(uploadUrl, {
-        method: upload.method || 'PUT',
-        headers: uploadHeaders,
-        body: file
-      });
-      if (!uploadResponse.ok) throw new Error('Media upload failed (' + uploadResponse.status + ')');
+      return await apiFetch('/media/upload-session/' + encodeURIComponent(session.media_id) + '/complete', {
+        method: 'POST',
+        body: JSON.stringify({ workspace_id: workspaceId })
+      }).then(r => r.json());
+    } catch (directErr) {
+      // Cross-origin S3/R2 presigned PUT fails with "Failed to fetch" if bucket CORS isn't set for liftx.me.
+      // Automatically fall back to Render's authenticated multipart proxy upload (/api/v1/media/upload).
+      return uploadMediaViaProxy(file, workspaceId, token, opts);
     }
-    return apiFetch('/media/upload-session/' + encodeURIComponent(session.media_id) + '/complete', {
-      method: 'POST',
-      body: JSON.stringify({ workspace_id: workspaceId })
-    }).then(r => r.json());
   }
 
   async function createPublication(payload) {
