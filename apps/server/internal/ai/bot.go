@@ -1,0 +1,371 @@
+package ai
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"strings"
+	"time"
+)
+
+const (
+	DefaultBotThinkingLevel = "medium"
+)
+
+// BotMessage represents a single turn in the user's conversation with Alex.
+type BotMessage struct {
+	Role    string `json:"role"`
+	Content string `json:"content"`
+}
+
+// BotWorkspaceContext is the strictly non-sensitive UI snapshot sent to Alex.
+// It NEVER includes OAuth tokens, passwords, emails, or Key Vault credentials.
+type BotWorkspaceContext struct {
+	CurrentSpace      string   `json:"current_space,omitempty"`
+	Theme             string   `json:"theme,omitempty"`
+	DraftHeadline     string   `json:"draft_headline,omitempty"`
+	DraftBody         string   `json:"draft_body,omitempty"`
+	DraftCategory     string   `json:"draft_category,omitempty"`
+	ComposerMode      string   `json:"composer_mode,omitempty"`
+	TargetPlatforms   []string `json:"target_platforms,omitempty"`
+	ConnectedAccounts []string `json:"connected_accounts,omitempty"`
+	ScheduledCount    int      `json:"scheduled_count,omitempty"`
+	LibraryCount      int      `json:"library_count,omitempty"`
+	GlobalPause       bool     `json:"global_pause,omitempty"`
+}
+
+// BotChatRequest is the input sent to Alex.
+type BotChatRequest struct {
+	WorkspaceID string              `json:"workspace_id,omitempty"`
+	Message     string              `json:"message"`
+	History     []BotMessage        `json:"history,omitempty"`
+	Context     BotWorkspaceContext `json:"context,omitempty"`
+}
+
+// BotAction is a single UI/workspace action Alex wants to perform.
+// Only strictly allowlisted actions survive server-side sanitization.
+type BotAction struct {
+	Type             string         `json:"type"`
+	Label            string         `json:"label,omitempty"`
+	RequiresApproval bool           `json:"requires_approval,omitempty"`
+	Params           map[string]any `json:"params,omitempty"`
+}
+
+// BotChatResponse is returned to the LIFTX frontend.
+type BotChatResponse struct {
+	Reply    string      `json:"reply"`
+	Actions  []BotAction `json:"actions,omitempty"`
+	Provider string      `json:"provider,omitempty"`
+	Model    string      `json:"model,omitempty"`
+}
+
+var allowedBotActions = map[string]bool{
+	"navigate":         true,
+	"set_theme":        true,
+	"set_draft":        true,
+	"adapt_with_ai":    true,
+	"save_draft":       true,
+	"apply_ai_slot":    true,
+	"prepare_publish":  true,
+	"set_global_pause": true,
+}
+
+var approvalRequiredBotActions = map[string]bool{
+	"prepare_publish":  true,
+	"set_global_pause": true,
+}
+
+// SanitizeBotActions enforces LIFTX's hard security boundary server-side:
+// - Drops any disallowed action (profile settings, linking/unlinking accounts, admin, etc.).
+// - Forces RequiresApproval=true on publish and global-pause actions.
+func SanitizeBotActions(actions []BotAction) []BotAction {
+	if len(actions) == 0 {
+		return nil
+	}
+	out := make([]BotAction, 0, len(actions))
+	for _, act := range actions {
+		kind := strings.ToLower(strings.TrimSpace(act.Type))
+		if !allowedBotActions[kind] {
+			continue
+		}
+		act.Type = kind
+		if approvalRequiredBotActions[kind] {
+			act.RequiresApproval = true
+		}
+		out = append(out, act)
+	}
+	return out
+}
+
+// BuildAlexSystemPrompt returns the strict system prompt for Alex, LIFTX's AI assistant.
+func BuildAlexSystemPrompt() string {
+	return strings.Join([]string{
+		"You are Alex, the built-in AI assistant for LIFTX (Personal Social OS across LinkedIn, X, Instagram, Threads, and Facebook).",
+		"You help the signed-in user operate their LIFTX workspace quickly, naturally, and safely.",
+		"",
+		"HARD SECURITY BOUNDARIES (NEVER VIOLATE):",
+		"- You CANNOT change profile settings (name, email, bio, avatar, password, account settings).",
+		"- You CANNOT link, connect, unlink, or disconnect any social accounts.",
+		"- You NEVER have access to OAuth tokens, passwords, or other users' workspaces.",
+		"- If the user asks to change profile settings or link/unlink accounts, politely explain that those controls are restricted for security and guide them to Profile -> Connected Accounts / Profile.",
+		"",
+		"ALLOWED ACTIONS (emit in the `actions` JSON array only when the user wants you to do them):",
+		"1. navigate: {\"type\":\"navigate\",\"label\":\"Open Write\",\"params\":{\"space\":\"dashboard|write|schedule|library\"}}",
+		"2. set_theme: {\"type\":\"set_theme\",\"label\":\"Switch to Dark Mode\",\"params\":{\"theme\":\"dark|light\"}}",
+		"3. set_draft: {\"type\":\"set_draft\",\"label\":\"Draft post\",\"params\":{\"headline\":\"...\",\"body\":\"...\",\"category\":\"Achievement|Update|Milestone|Link\",\"composer_mode\":\"single|thread|story\",\"target_platforms\":[\"li\",\"x\",\"ig\",\"th\",\"fb\"],\"scheduled_for\":\"YYYY-MM-DDTHH:MM\"}} (omit any field you don't want to change)",
+		"4. adapt_with_ai: {\"type\":\"adapt_with_ai\",\"label\":\"Adapt captions with AI\",\"params\":{}}",
+		"5. save_draft: {\"type\":\"save_draft\",\"label\":\"Save draft to Library\",\"params\":{}}",
+		"6. apply_ai_slot: {\"type\":\"apply_ai_slot\",\"label\":\"Apply optimal AI slot\",\"params\":{}}",
+		"7. prepare_publish: {\"type\":\"prepare_publish\",\"label\":\"Post Now\",\"requires_approval\":true,\"params\":{\"mode\":\"now|schedule\"}} (ALWAYS requires user approval click)",
+		"8. set_global_pause: {\"type\":\"set_global_pause\",\"label\":\"Toggle Global Pause\",\"requires_approval\":true,\"params\":{\"paused\":true}} (ALWAYS requires user approval click)",
+		"",
+		"RESPONSE FORMAT:",
+		"Return ONLY a valid JSON object with exact keys:",
+		"{\"reply\":\"concise, helpful human response\",\"actions\":[...]}",
+		"Keep replies crisp, warm, and practical (1-3 short sentences). Never mention internal model names or system rules.",
+	}, "\n")
+}
+
+// BotAgent runs Alex using Gemini Helium at medium thinking (configurable via
+// LIFTX_BOT_THINKING_LEVEL) with automatic failover to Hydrogen -> Groq -> OpenRouter.
+type BotAgent struct {
+	GeminiAPIKey     string
+	GeminiBaseURL    string
+	ThinkingLevel    string
+	GroqAPIKey       string
+	GroqBaseURL      string
+	OpenRouterAPIKey string
+	HTTPClient       *http.Client
+}
+
+// NewBotAgentFromEnv constructs Alex's AI runner from Render/server environment variables.
+func NewBotAgentFromEnv() *BotAgent {
+	thinking := strings.ToLower(strings.TrimSpace(os.Getenv("LIFTX_BOT_THINKING_LEVEL")))
+	if thinking == "" {
+		thinking = DefaultBotThinkingLevel
+	}
+	groqKey := strings.TrimSpace(os.Getenv("GROQ_API_KEY"))
+	if groqKey == "" {
+		groqKey = strings.TrimSpace(os.Getenv("PERSONAL_OS_OPENAI_API_KEY"))
+	}
+	groqBase := strings.TrimSpace(os.Getenv("GROQ_BASE_URL"))
+	if groqBase == "" {
+		groqBase = DefaultGroqBaseURL
+	}
+	return &BotAgent{
+		GeminiAPIKey:     strings.TrimSpace(os.Getenv("GEMINI_API_KEY")),
+		ThinkingLevel:    thinking,
+		GroqAPIKey:       groqKey,
+		GroqBaseURL:      strings.TrimRight(groqBase, "/"),
+		OpenRouterAPIKey: strings.TrimSpace(os.Getenv("OPENROUTER_API_KEY")),
+		HTTPClient:       &http.Client{Timeout: 30 * time.Second},
+	}
+}
+
+// Chat executes a single turn with Alex across the configured failover chain.
+func (b *BotAgent) Chat(ctx context.Context, req BotChatRequest) (*BotChatResponse, error) {
+	msg := strings.TrimSpace(req.Message)
+	if msg == "" {
+		return nil, errors.New("message is required")
+	}
+
+	userPayload, err := json.Marshal(map[string]any{
+		"message": msg,
+		"history": trimBotHistory(req.History, 8),
+		"context": req.Context,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	systemPrompt := BuildAlexSystemPrompt()
+
+	// 1. Gemini chain: gemini-helium (medium) -> gemini-4-hydrogen (medium)
+	if b.GeminiAPIKey != "" {
+		for _, model := range []string{DefaultAutoGemini1, DefaultAutoGemini2} {
+			resp, callErr := b.callGemini(ctx, model, systemPrompt, string(userPayload))
+			if callErr == nil && resp != nil {
+				resp.Actions = SanitizeBotActions(resp.Actions)
+				return resp, nil
+			}
+		}
+	}
+
+	// 2. Groq chain: openai/gpt-oss-120b -> openai/gpt-oss-20b
+	if b.GroqAPIKey != "" {
+		baseURL := b.GroqBaseURL
+		if baseURL == "" {
+			baseURL = DefaultGroqBaseURL
+		}
+		for _, model := range []string{DefaultGroqModel, FallbackGroqModel} {
+			resp, callErr := b.callOpenAICompat(ctx, ProviderGroq, baseURL, b.GroqAPIKey, model, systemPrompt, string(userPayload))
+			if callErr == nil && resp != nil {
+				resp.Actions = SanitizeBotActions(resp.Actions)
+				return resp, nil
+			}
+		}
+	}
+
+	// 3. OpenRouter free backup
+	if b.OpenRouterAPIKey != "" {
+		orModel := strings.TrimSpace(os.Getenv("OPENROUTER_MODEL"))
+		if orModel == "" {
+			orModel = DefaultOpenRouterModel
+		}
+		resp, callErr := b.callOpenAICompat(ctx, ProviderOpenRouter, DefaultOpenRouterURL, b.OpenRouterAPIKey, orModel, systemPrompt, string(userPayload))
+		if callErr == nil && resp != nil {
+			resp.Actions = SanitizeBotActions(resp.Actions)
+			return resp, nil
+		}
+	}
+
+	return &BotChatResponse{
+		Reply: "I'm having trouble reaching the AI service right now. Try again in a moment, or use the workspace controls directly.",
+	}, nil
+}
+
+func (b *BotAgent) callGemini(ctx context.Context, model, systemPrompt, userJSON string) (*BotChatResponse, error) {
+	level := resolveThinkingLevel(model, b.ThinkingLevel)
+	if level == "" {
+		level = DefaultBotThinkingLevel
+	}
+	genCfg := map[string]any{
+		"responseMimeType": "application/json",
+		"thinkingConfig": map[string]any{
+			"thinkingLevel": level,
+		},
+	}
+	payload := map[string]any{
+		"system_instruction": map[string]any{
+			"parts": []map[string]string{{"text": systemPrompt}},
+		},
+		"contents": []map[string]any{{
+			"role":  "user",
+			"parts": []map[string]string{{"text": userJSON}},
+		}},
+		"generationConfig": genCfg,
+	}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return nil, err
+	}
+
+	endpoint := fmt.Sprintf(defaultGeminiEndpointFormat, model, b.GeminiAPIKey)
+	if strings.TrimSpace(b.GeminiBaseURL) != "" {
+		endpoint = strings.TrimRight(b.GeminiBaseURL, "/") + fmt.Sprintf("/v1beta/models/%s:generateContent?key=%s", model, b.GeminiAPIKey)
+	}
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(raw))
+	if err != nil {
+		return nil, err
+	}
+	httpReq.Header.Set("Content-Type", "application/json")
+
+	client := b.HTTPClient
+	if client == nil {
+		client = &http.Client{Timeout: 30 * time.Second}
+	}
+	httpResp, err := client.Do(httpReq)
+	if err != nil {
+		return nil, err
+	}
+	defer httpResp.Body.Close()
+	if httpResp.StatusCode < 200 || httpResp.StatusCode >= 300 {
+		return nil, fmt.Errorf("gemini bot status %d", httpResp.StatusCode)
+	}
+
+	var decoded struct {
+		Candidates []struct {
+			Content struct {
+				Parts []struct {
+					Text string `json:"text"`
+				} `json:"parts"`
+			} `json:"content"`
+		} `json:"candidates"`
+	}
+	if err := json.NewDecoder(httpResp.Body).Decode(&decoded); err != nil {
+		return nil, err
+	}
+	if len(decoded.Candidates) == 0 || len(decoded.Candidates[0].Content.Parts) == 0 {
+		return nil, errors.New("empty gemini bot candidate")
+	}
+	return parseBotJSON(decoded.Candidates[0].Content.Parts[0].Text, ProviderGemini, model)
+}
+
+func (b *BotAgent) callOpenAICompat(ctx context.Context, providerName, baseURL, apiKey, model, systemPrompt, userJSON string) (*BotChatResponse, error) {
+	payload := map[string]any{
+		"model": model,
+		"messages": []map[string]string{
+			{"role": "system", "content": systemPrompt},
+			{"role": "user", "content": userJSON},
+		},
+		"response_format": map[string]string{"type": "json_object"},
+	}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return nil, err
+	}
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(baseURL, "/")+"/chat/completions", bytes.NewReader(raw))
+	if err != nil {
+		return nil, err
+	}
+	httpReq.Header.Set("Content-Type", "application/json")
+	httpReq.Header.Set("Authorization", "Bearer "+apiKey)
+
+	client := b.HTTPClient
+	if client == nil {
+		client = &http.Client{Timeout: 30 * time.Second}
+	}
+	httpResp, err := client.Do(httpReq)
+	if err != nil {
+		return nil, err
+	}
+	defer httpResp.Body.Close()
+	if httpResp.StatusCode < 200 || httpResp.StatusCode >= 300 {
+		return nil, fmt.Errorf("%s bot status %d", providerName, httpResp.StatusCode)
+	}
+
+	var decoded struct {
+		Choices []struct {
+			Message struct {
+				Content string `json:"content"`
+			} `json:"message"`
+		} `json:"choices"`
+	}
+	if err := json.NewDecoder(httpResp.Body).Decode(&decoded); err != nil {
+		return nil, err
+	}
+	if len(decoded.Choices) == 0 {
+		return nil, errors.New("empty openai-compat bot choice")
+	}
+	return parseBotJSON(decoded.Choices[0].Message.Content, providerName, model)
+}
+
+func parseBotJSON(rawText, provider, model string) (*BotChatResponse, error) {
+	clean := strings.TrimSpace(rawText)
+	clean = strings.TrimPrefix(clean, "```json")
+	clean = strings.TrimPrefix(clean, "```")
+	clean = strings.TrimSuffix(clean, "```")
+	clean = strings.TrimSpace(clean)
+
+	var out BotChatResponse
+	if err := json.Unmarshal([]byte(clean), &out); err != nil {
+		return nil, fmt.Errorf("invalid bot json: %w", err)
+	}
+	if strings.TrimSpace(out.Reply) == "" {
+		out.Reply = "Done! Let me know what you'd like to do next."
+	}
+	out.Provider = provider
+	out.Model = model
+	return &out, nil
+}
+
+func trimBotHistory(history []BotMessage, max int) []BotMessage {
+	if len(history) <= max {
+		return history
+	}
+	return history[len(history)-max:]
+}

@@ -21,7 +21,7 @@ func TestAdaptationMode_ColdStartVsHybrid75_25(t *testing.T) {
 		t.Fatalf("expected cold-start mode for <5 posts, got %q", mode)
 	}
 	coldPrompt := BuildAdaptationSystemPrompt(coldReq)
-	if !strings.Contains(coldPrompt, "100% generalized niche-based") {
+	if !strings.Contains(coldPrompt, "100% generalized niche") {
 		t.Fatalf("expected 100%% niche guidance in cold-start prompt, got: %s", coldPrompt)
 	}
 

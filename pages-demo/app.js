@@ -1811,6 +1811,14 @@
       await ensureBackendSession();
       const res = await apiFetch('/personal-os/admin/overview', { method: 'GET' });
       return res.json();
+    },
+    chatWithAlex: async function (payload) {
+      await ensureBackendSession();
+      const res = await apiFetch('/personal-os/bot/chat', {
+        method: 'POST',
+        body: JSON.stringify(payload || {})
+      });
+      return res.json();
     }
   };
 

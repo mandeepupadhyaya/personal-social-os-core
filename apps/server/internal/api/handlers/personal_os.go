@@ -224,6 +224,16 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 	}, h.handleGetAdminOverview)
 
 	huma.Register(api, huma.Operation{
+		OperationID: "personal-os-bot-chat",
+		Method:      http.MethodPost,
+		Path:        "/personal-os/bot/chat",
+		Summary:     "Chat with Alex, LIFTX's workspace AI assistant",
+		Description: "Uses Gemini Helium (medium thinking) with strict server-side action allowlist (blocks profile settings and account link/unlink).",
+		Tags:        []string{"PersonalSocialOS"},
+		Middlewares: huma.Middlewares{authMiddleware},
+	}, h.handleBotChat)
+
+	huma.Register(api, huma.Operation{
 		OperationID: "personal-os-policy-set",
 		Method:      http.MethodPost,
 		Path:        "/personal-os/policy",

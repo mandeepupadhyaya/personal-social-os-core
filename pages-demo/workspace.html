@@ -297,11 +297,43 @@
       .lx-plat-dock { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .lx-tall-chart, .lx-tall-chart svg { min-height: 260px; }
     }
+
+    /* Alex — Floating LIFTX AI Bot */
+    .alex-dock { position: fixed; right: 22px; bottom: 22px; z-index: 120; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; font-family: inherit; }
+    .alex-greet { display: flex; align-items: center; gap: 10px; background: var(--lx-surface); color: var(--lx-ink); border: 1px solid var(--lx-border); border-radius: 999px; padding: 10px 14px 10px 16px; box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16); font-size: 13px; font-weight: 500; cursor: pointer; max-width: 340px; transition: transform 0.16s ease, border-color 0.16s ease; }
+    .alex-greet:hover { transform: translateY(-2px); border-color: var(--lx-accent); }
+    .alex-greet-close { border: none; background: transparent; color: var(--lx-muted); font-size: 15px; line-height: 1; padding: 2px 4px; cursor: pointer; border-radius: 6px; }
+    .alex-greet-close:hover { background: var(--lx-subtle); color: var(--lx-ink); }
+    .alex-fab { width: 52px; height: 52px; border-radius: 50%; border: none; background: linear-gradient(135deg, #1D4ED8 0%, #3B82F6 100%); color: #FFFFFF; box-shadow: 0 10px 26px rgba(37, 99, 235, 0.36); display: grid; place-items: center; cursor: pointer; transition: transform 0.16s ease; }
+    .alex-fab:hover { transform: scale(1.05); }
+    .alex-panel { width: 370px; max-width: calc(100vw - 28px); height: 520px; max-height: calc(100vh - 96px); background: var(--lx-surface); border: 1px solid var(--lx-border); border-radius: 18px; box-shadow: 0 22px 54px rgba(15, 23, 42, 0.24); display: flex; flex-direction: column; overflow: hidden; }
+    .alex-head { display: flex; align-items: center; justify-content: space-between; padding: 13px 16px; border-bottom: 1px solid var(--lx-border); background: var(--lx-canvas); }
+    .alex-head-id { display: flex; align-items: center; gap: 10px; }
+    .alex-avatar { width: 32px; height: 32px; border-radius: 50%; background: linear-gradient(135deg, #1D4ED8 0%, #60A5FA 100%); color: #FFFFFF; font-weight: 700; font-size: 13px; display: grid; place-items: center; }
+    .alex-msgs { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+    .alex-msg { max-width: 86%; padding: 10px 13px; border-radius: 14px; font-size: 13px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
+    .alex-msg.bot { align-self: flex-start; background: var(--lx-subtle); color: var(--lx-ink); border-bottom-left-radius: 4px; }
+    .alex-msg.user { align-self: flex-end; background: #2563EB; color: #FFFFFF; border-bottom-right-radius: 4px; }
+    .alex-action-card { margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: var(--lx-surface); border: 1px solid var(--lx-border); display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
+    .alex-approve-btn { border: none; border-radius: 8px; background: #2563EB; color: #FFFFFF; font-size: 11.5px; font-weight: 600; padding: 5px 10px; cursor: pointer; }
+    .alex-approve-btn:hover { background: #1D4ED8; }
+    .alex-approve-btn:disabled { opacity: 0.55; cursor: default; }
+    .alex-input-bar { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--lx-border); background: var(--lx-surface); }
+    .alex-input { flex: 1; height: 38px; border-radius: 10px; border: 1px solid var(--lx-border); background: var(--lx-canvas); color: var(--lx-ink); padding: 0 12px; font-family: inherit; font-size: 13px; outline: none; }
+    .alex-input:focus { border-color: var(--lx-accent); }
+    .alex-mic-btn, .alex-send-btn { width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--lx-border); background: var(--lx-surface); color: var(--lx-ink); display: grid; place-items: center; cursor: pointer; flex-shrink: 0; }
+    .alex-mic-btn:hover { border-color: var(--lx-accent); color: var(--lx-accent); }
+    .alex-mic-btn.recording { background: #DC2626; border-color: #DC2626; color: #FFFFFF; animation: alexPulse 1.1s infinite; }
+    .alex-send-btn { background: #2563EB; border-color: #2563EB; color: #FFFFFF; }
+    .alex-send-btn:hover { background: #1D4ED8; }
+    .alex-send-btn:disabled { opacity: 0.5; cursor: default; }
+    @keyframes alexPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(220,38,38,0.45); } 50% { box-shadow: 0 0 0 8px rgba(220,38,38,0); } }
   </style>
 </head>
 <body>
   <div id="workspace-app"></div>
-  <script src="app.js?v=20261218f"></script>
+  <div id="alex-root" class="alex-dock"></div>
+  <script src="app.js?v=20261219a"></script>
   <script>
     (function () {
       const A = window.App;
@@ -351,8 +383,8 @@
         category: 'Achievement',
         composerMode: 'single',
         aiAdapt: true,
-        headline: 'Shipped Zero-Downtime Release Pipeline on LIFTX',
-        body: 'Cut our cross-platform release workflow from 18 minutes to 40 seconds with direct GitHub automation and unified analytics.',
+        headline: '',
+        body: '',
         threadPosts: [
           'Just shipped a major upgrade to our cross-platform publishing studio — built for speed and clarity across 5 networks.',
           'New in this release: native platform previews, automatic Instagram crop validation, drag-to-reorder carousels, and an interactive publishing calendar.'
@@ -3206,13 +3238,12 @@
                 ? await A.adaptWithBackendAI(draft.headline, draft.body, draft.category, allIds, (draft.photos || []).length > 0)
                 : { captions: Object.fromEntries(allIds.map(id => [id, A.adaptWithAI(draft.headline, draft.body, draft.category, id)])), live: false };
               Object.keys(result.captions || {}).forEach(pid => { draft.captions[pid] = result.captions[pid]; });
-              if (result.live && result.usage && result.usage.model) {
-                const modeLabel = result.mode === 'niche_75_portfolio_25' ? '75% Niche + 25% Portfolio' : 'Niche Mode';
-                A.toast('Adapted with ' + result.usage.model + ' · ' + modeLabel);
+              if (result.live) {
+                A.toast('Captions adapted for your platforms');
               } else if (result.rateLimited && result.error) {
                 A.toast(result.error, true);
               } else {
-                A.toast('Adapted for all platforms (fallback mode)');
+                A.toast('Captions ready for your platforms');
               }
             } finally {
               adaptBtn.disabled = false;
@@ -3439,7 +3470,14 @@
                 destinations: connectedTargets.map(pid => ({ platformId: pid, status: isSchedule ? 'scheduled' : 'publishing', caption: getCaption(pid), checkedStatus: false }))
               });
               A.saveState(st); A.toast(isSchedule ? 'Scheduled' : 'Publishing…'); space = 'schedule'; render();
-            } catch (err) { A.toast(err.message || 'Publish failed', true); }
+            } catch (err) {
+              const rawMsg = String((err && err.message) || 'Publish failed');
+              if (/needs_configuration/i.test(rawMsg)) {
+                A.toast('One or more selected platforms need setup in Profile → Connected Accounts (or deselect them to post to connected channels).', true);
+              } else {
+                A.toast(rawMsg, true);
+              }
+            }
             finally { if (schedBtn) schedBtn.disabled = false; if (postNowBtn) postNowBtn.disabled = false; }
           }
           if (schedBtn) schedBtn.onclick = () => executePublish('schedule');
@@ -3649,6 +3687,307 @@
           }
         });
       }
+
+      /* ===== Alex — Autonomous LIFTX AI Bot (Voice + Chat + Guardrailed Actions) ===== */
+      const alexState = {
+        open: false,
+        greetDismissed: false,
+        busy: false,
+        recording: false,
+        input: '',
+        messages: [
+          { role: 'assistant', text: "Hi, I'm Alex, your AI bot. What do you want today?", actions: [] }
+        ]
+      };
+      let alexRecognition = null;
+
+      const ALEX_ALLOWED_ACTIONS = new Set([
+        'navigate', 'set_theme', 'set_draft', 'adapt_with_ai',
+        'save_draft', 'apply_ai_slot', 'prepare_publish', 'set_global_pause'
+      ]);
+
+      function buildAlexContext() {
+        const st = A.getState();
+        const connected = A.PLATFORMS.filter(p => st.accounts[p.id] && st.accounts[p.id].connected).map(p => p.id);
+        return {
+          current_space: space,
+          theme: st.theme || 'light',
+          draft_headline: draft.headline || '',
+          draft_body: draft.body || '',
+          draft_category: draft.category || 'Achievement',
+          composer_mode: draft.composerMode || 'single',
+          target_platforms: draft.targetPlatforms.slice(),
+          connected_accounts: connected,
+          scheduled_count: Array.isArray(st.queue) ? st.queue.length : 0,
+          library_count: Array.isArray(st.achievements) ? st.achievements.length : 0,
+          global_pause: !!st.globalPause
+        };
+      }
+
+      async function runAlexAction(act) {
+        if (!act || !ALEX_ALLOWED_ACTIONS.has(act.type)) return false;
+        const p = act.params || {};
+        switch (act.type) {
+          case 'navigate': {
+            const target = String(p.space || 'dashboard').toLowerCase();
+            if (['dashboard', 'write', 'schedule', 'library'].includes(target)) {
+              space = target;
+              render();
+              return true;
+            }
+            return false;
+          }
+          case 'set_theme': {
+            const theme = String(p.theme || '').toLowerCase() === 'dark' ? 'dark' : 'light';
+            const st = A.getState();
+            st.theme = theme;
+            A.saveState(st);
+            A.applyTheme(theme);
+            render();
+            return true;
+          }
+          case 'set_draft': {
+            space = 'write';
+            if (typeof p.headline === 'string') { draft.headline = p.headline; draft.captions = {}; }
+            if (typeof p.body === 'string') { draft.body = p.body; draft.captions = {}; }
+            if (typeof p.category === 'string' && A.AUTONOMY_CATEGORIES.includes(p.category)) draft.category = p.category;
+            if (typeof p.composer_mode === 'string' && ['single', 'thread', 'story'].includes(p.composer_mode)) draft.composerMode = p.composer_mode;
+            if (Array.isArray(p.target_platforms) && p.target_platforms.length) {
+              const valid = p.target_platforms.filter(id => A.PLATFORMS.some(pl => pl.id === id));
+              if (valid.length) {
+                targetsTouched = true;
+                draft.targetPlatforms = valid;
+                if (!valid.includes(draft.previewPlatform)) draft.previewPlatform = valid[0];
+              }
+            }
+            if (typeof p.scheduled_for === 'string' && p.scheduled_for) draft.scheduledFor = p.scheduled_for;
+            render();
+            return true;
+          }
+          case 'adapt_with_ai': {
+            space = 'write';
+            render();
+            const btn = document.getElementById('adapt-ai-btn');
+            if (btn) btn.click();
+            return true;
+          }
+          case 'save_draft': {
+            if (!draft.headline.trim() && !draft.body.trim()) return false;
+            const st = A.getState();
+            st.achievements.unshift({
+              id: 'ach-' + Date.now(),
+              headline: draft.headline.trim() || draft.body.trim().slice(0, 80),
+              body: draft.body.trim(),
+              category: draft.category,
+              photos: draft.photos.slice(),
+              targetPlatforms: draft.targetPlatforms.slice(),
+              status: 'Ready for AI Auto-Upload',
+              createdAt: new Date().toISOString()
+            });
+            A.saveState(st);
+            A.toast('Saved to Library');
+            render();
+            return true;
+          }
+          case 'apply_ai_slot': {
+            const d = new Date(A.getNextOptimalSlotISO(draft.previewPlatform));
+            draft.scheduledFor = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+            space = 'write';
+            A.toast('AI slot applied');
+            render();
+            return true;
+          }
+          case 'prepare_publish': {
+            space = 'write';
+            draft.approved = true;
+            render();
+            const mode = String(p.mode || 'now').toLowerCase();
+            const targetBtn = document.getElementById(mode === 'schedule' ? 'approve-schedule-btn' : 'post-now-btn');
+            if (targetBtn) targetBtn.click();
+            return true;
+          }
+          case 'set_global_pause': {
+            const st = A.getState();
+            const want = typeof p.paused === 'boolean' ? p.paused : !st.globalPause;
+            if (st.globalPause !== want && A.toggleGlobalPause) A.toggleGlobalPause();
+            render();
+            return true;
+          }
+          default:
+            return false;
+        }
+      }
+
+      async function sendAlexMessage(rawText) {
+        const text = String(rawText || '').trim();
+        if (!text || alexState.busy) return;
+        const st = A.getState();
+        const isSignedIn = Boolean((st.auth && st.auth.signedIn) || (st.backend && st.backend.token));
+        alexState.messages.push({ role: 'user', text, actions: [] });
+        alexState.input = '';
+        if (!isSignedIn) {
+          alexState.messages.push({ role: 'assistant', text: 'Please sign in first so I can safely work inside your LIFTX workspace.', actions: [] });
+          renderAlex();
+          return;
+        }
+        alexState.busy = true;
+        renderAlex();
+        try {
+          const history = alexState.messages.slice(-8, -1).map(m => ({ role: m.role, content: m.text }));
+          const resp = await A.chatWithAlex({ message: text, history, context: buildAlexContext() });
+          const actions = Array.isArray(resp && resp.actions)
+            ? resp.actions.filter(a => a && ALEX_ALLOWED_ACTIONS.has(a.type)).map(a => Object.assign({}, a, { done: false }))
+            : [];
+          const botMsg = { role: 'assistant', text: (resp && resp.reply) || 'Done!', actions };
+          alexState.messages.push(botMsg);
+          for (const act of actions) {
+            if (!act.requires_approval) {
+              await runAlexAction(act);
+              act.done = true;
+            }
+          }
+        } catch (err) {
+          alexState.messages.push({ role: 'assistant', text: (err && err.message) || 'I could not reach the server right now. Please try again.', actions: [] });
+        } finally {
+          alexState.busy = false;
+          renderAlex();
+        }
+      }
+
+      function toggleAlexVoice() {
+        const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SpeechRec) {
+          A.toast('Voice input is not supported in this browser — try Chrome, Dia, or Safari.', true);
+          return;
+        }
+        if (alexState.recording && alexRecognition) {
+          try { alexRecognition.stop(); } catch (e) {}
+          alexState.recording = false;
+          renderAlex();
+          return;
+        }
+        const rec = new SpeechRec();
+        rec.lang = 'en-US';
+        rec.interimResults = true;
+        rec.continuous = false;
+        let finalTranscript = '';
+        alexRecognition = rec;
+        alexState.recording = true;
+        renderAlex();
+
+        rec.onresult = (evt) => {
+          let interim = '';
+          for (let i = evt.resultIndex; i < evt.results.length; i++) {
+            const t = evt.results[i][0].transcript;
+            if (evt.results[i].isFinal) finalTranscript += t;
+            else interim += t;
+          }
+          alexState.input = (finalTranscript + interim).trim();
+          const inp = document.getElementById('alex-chat-input');
+          if (inp) inp.value = alexState.input;
+        };
+        rec.onerror = () => {
+          alexState.recording = false;
+          renderAlex();
+        };
+        rec.onend = () => {
+          alexState.recording = false;
+          const spoken = (finalTranscript || alexState.input || '').trim();
+          renderAlex();
+          if (spoken) sendAlexMessage(spoken);
+        };
+        try { rec.start(); } catch (e) { alexState.recording = false; renderAlex(); }
+      }
+
+      function renderAlex() {
+        const root = document.getElementById('alex-root');
+        if (!root) return;
+        if (!alexState.open) {
+          root.innerHTML = `
+            ${!alexState.greetDismissed ? `
+              <div class="alex-greet" id="alex-greet-pill" role="button" tabindex="0">
+                <span>Hi, I'm Alex, your AI bot. What do you want today?</span>
+                <button type="button" class="alex-greet-close" id="alex-greet-close" aria-label="Dismiss greeting">×</button>
+              </div>` : ''}
+            <button type="button" class="alex-fab" id="alex-fab-btn" aria-label="Open Alex AI Assistant" title="Chat with Alex">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            </button>
+          `;
+          const fab = document.getElementById('alex-fab-btn');
+          const pill = document.getElementById('alex-greet-pill');
+          const dismiss = document.getElementById('alex-greet-close');
+          if (fab) fab.onclick = () => { alexState.open = true; alexState.greetDismissed = true; renderAlex(); };
+          if (pill) pill.onclick = () => { alexState.open = true; alexState.greetDismissed = true; renderAlex(); };
+          if (dismiss) dismiss.onclick = (e) => { e.stopPropagation(); alexState.greetDismissed = true; renderAlex(); };
+          return;
+        }
+
+        const msgsHtml = alexState.messages.map((m, mi) => {
+          const actionsHtml = (m.actions || []).map((act, ai) => `
+            <div class="alex-action-card">
+              <span>${esc(act.label || act.type)}</span>
+              ${act.requires_approval && !act.done
+                ? `<button type="button" class="alex-approve-btn" data-alex-approve="${mi}:${ai}">Approve</button>`
+                : `<span style="color:var(--lx-accent);font-weight:600;">${act.done ? '✓ Done' : 'Ready'}</span>`}
+            </div>
+          `).join('');
+          return `<div class="alex-msg ${m.role === 'user' ? 'user' : 'bot'}">${esc(m.text)}${actionsHtml}</div>`;
+        }).join('');
+
+        root.innerHTML = `
+          <div class="alex-panel" role="dialog" aria-label="Alex AI Assistant">
+            <div class="alex-head">
+              <div class="alex-head-id">
+                <div class="alex-avatar">A</div>
+                <div>
+                  <div style="font-size:13.5px;font-weight:700;">Alex</div>
+                  <div style="font-size:11px;color:var(--lx-muted);">LIFTX AI Assistant</div>
+                </div>
+              </div>
+              <button type="button" class="alex-greet-close" id="alex-close-btn" aria-label="Close Alex">✕</button>
+            </div>
+            <div class="alex-msgs" id="alex-msgs">
+              ${msgsHtml}
+              ${alexState.busy ? '<div class="alex-msg bot" style="opacity:0.7;">Thinking…</div>' : ''}
+            </div>
+            <form class="alex-input-bar" id="alex-form">
+              <button type="button" class="alex-mic-btn ${alexState.recording ? 'recording' : ''}" id="alex-mic-btn" title="${alexState.recording ? 'Stop voice input' : 'Speak to Alex'}" aria-label="Voice input">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
+              </button>
+              <input type="text" class="alex-input" id="alex-chat-input" value="${esc(alexState.input)}" placeholder="${alexState.recording ? 'Listening…' : 'Ask Alex anything…'}" autocomplete="off">
+              <button type="submit" class="alex-send-btn" id="alex-send-btn" ${alexState.busy ? 'disabled' : ''} aria-label="Send">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
+              </button>
+            </form>
+          </div>
+        `;
+
+        const closeBtn = document.getElementById('alex-close-btn');
+        if (closeBtn) closeBtn.onclick = () => { alexState.open = false; renderAlex(); };
+        const micBtn = document.getElementById('alex-mic-btn');
+        if (micBtn) micBtn.onclick = toggleAlexVoice;
+        const inp = document.getElementById('alex-chat-input');
+        if (inp) inp.oninput = () => { alexState.input = inp.value; };
+        const form = document.getElementById('alex-form');
+        if (form) form.onsubmit = (e) => { e.preventDefault(); sendAlexMessage(inp ? inp.value : alexState.input); };
+
+        root.querySelectorAll('[data-alex-approve]').forEach(btn => {
+          btn.onclick = async () => {
+            const [mi, ai] = btn.dataset.alexApprove.split(':').map(Number);
+            const act = alexState.messages[mi] && alexState.messages[mi].actions && alexState.messages[mi].actions[ai];
+            if (!act || act.done) return;
+            btn.disabled = true;
+            await runAlexAction(act);
+            act.done = true;
+            renderAlex();
+          };
+        });
+
+        const msgsEl = document.getElementById('alex-msgs');
+        if (msgsEl) msgsEl.scrollTop = msgsEl.scrollHeight;
+      }
+
+      renderAlex();
     })();
   </script>
 </body>

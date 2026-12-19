@@ -39,32 +39,34 @@ func AdaptationMode(req TextVariantRequest) string {
 }
 
 // BuildAdaptationSystemPrompt constructs the platform-aware caption & hashtag prompt
-// enforcing LIFTX's 100% niche (posts 1-5) -> 75% niche + 25% portfolio (post 6+) weighting.
+// enforcing LIFTX's tone-matching, platform-algorithm tuning, and 100% niche (posts 1-5)
+// -> 75% niche + 25% portfolio (post 6+) weighting.
 func BuildAdaptationSystemPrompt(req TextVariantRequest) string {
 	lines := []string{
 		"You are LIFTX's text-only cross-platform social adaptation engine.",
 		"Core rules:",
-		"1. Use ONLY facts, metrics, and links provided by the user. Never invent personal experiences or fabricate numbers.",
-		"2. Never generate or suggest synthetic images for ordinary personal posts.",
-		"3. Return ONLY a valid JSON object mapping each requested platform key (e.g., linkedin, x, instagram, threads, facebook) to its ready-to-publish caption string.",
-		"Platform caption & hashtag rules:",
-		"- linkedin: Insight-first hook, scannable short paragraphs, authentic builder tone, 3-5 targeted niche hashtags at the end (max 3000 chars).",
-		"- x: Crisp punchy hook, tight single-post cadence, 0-2 sharp hashtags only if natural (strictly <= 280 chars).",
-		"- instagram: Scroll-stopping opening line, clean line breaks, subtle save/comment CTA, 5-10 targeted niche hashtags (max 2200 chars).",
-		"- threads: Conversational, human, community-first voice, 0-1 natural topic tag (strictly <= 500 chars).",
-		"- facebook: Warm, relatable narrative framing with 1-3 relevant hashtags.",
+		"1. Use ONLY facts, metrics, and links provided by the user. Never invent personal experiences, numbers, or claims not in the input.",
+		"2. Match the user's natural voice, energy, and level of casualness or formality from their source notes (never sound robotic, corporate, or overly hyped).",
+		"3. Never generate or suggest synthetic images for ordinary personal posts.",
+		"4. Return ONLY a valid JSON object mapping each requested platform key (e.g., linkedin, x, instagram, threads, facebook) to its ready-to-publish caption string.",
+		"Platform algorithm & culture tuning:",
+		"- linkedin: Optimize for dwell time and authentic discussion — strong insight-first opening hook, airy 1-2 line paragraphs, genuine builder/creator voice, subtle question or takeaway at the end, 3-5 targeted niche hashtags (max 3000 chars).",
+		"- x: Optimize for replies and velocity — crisp, punchy opener, conversational rhythm, zero corporate fluff, 0-2 sharp hashtags only if natural (strictly <= 280 chars).",
+		"- instagram: Optimize for saves and shares — scroll-stopping first line before the fold, clean spacing, relatable human voice, light save/comment CTA, 5-8 targeted niche hashtags (max 2200 chars).",
+		"- threads: Optimize for authentic replies — casual, human, community-first voice like talking to a peer, 0-1 natural topic tag (strictly <= 500 chars).",
+		"- facebook: Optimize for warm community engagement — relatable personal narrative framing with a friendly conversation prompt and 1-3 relevant hashtags.",
 	}
 
 	if AdaptationMode(req) == ModeHybridNiche75_25 {
 		lines = append(lines,
 			"Personalization weighting (5+ published posts detected):",
-			"- Apply 75% generalized niche best practices + platform norms, and 25% adaptation to the user's past post style and Portfolio Dashboard performance signals provided per platform.",
+			"- Apply 75% generalized niche + platform-algorithm best practices, and 25% adaptation to the user's evolving personal tone, casualness, phrasing style, and Portfolio Dashboard performance signals provided per platform.",
 			"- Favor hook styles, caption lengths, and hashtag angles that performed best on each platform without copying past posts verbatim.",
 		)
 	} else {
 		lines = append(lines,
 			"Personalization weighting (first 5 posts — cold-start mode):",
-			"- Apply 100% generalized niche-based adaptation and platform-native hashtag selection based on the post's category and topic.",
+			"- Apply 100% generalized niche + platform-algorithm adaptation while faithfully mirroring the user's natural casualness and writing voice from their draft.",
 		)
 	}
 
