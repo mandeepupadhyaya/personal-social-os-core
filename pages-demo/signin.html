@@ -333,7 +333,7 @@
     </div>
   </main>
 
-  <script src="app.js?v=20261218e"></script>
+  <script src="app.js?v=20261219b"></script>
   <script>
     (function () {
       var STORAGE_KEY = 'social_media_agent_v2';
@@ -474,7 +474,12 @@ var GOOGLE_SCOPES = 'openid email profile';
               existing.auth = { signedIn: false };
               saveStateSafe(existing);
             }
-          } catch (e) {}
+          } catch (e) {
+            if (e && (e.status === 429 || /too many/i.test(String(e.message || '')))) {
+              showError(method === 'google' ? googleError : otpError, 'Too many sign-in attempts — please wait 60 seconds and click Continue with Google again.');
+              return;
+            }
+          }
         }
         if (savedProfile) {
           existing.auth = {

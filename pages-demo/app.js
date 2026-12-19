@@ -557,6 +557,8 @@
     window.location.href = 'signin.html';
   }
 
+  let _ensureSessionPromise = null;
+
   async function ensureBackendSession() {
     const state = loadState();
     if (state.backend && state.backend.token && state.backend.workspaceId) {
@@ -564,6 +566,16 @@
         state.sessionActive = true;
         saveState(state);
       }
+      return { token: state.backend.token, workspaceId: state.backend.workspaceId };
+    }
+    if (_ensureSessionPromise) return _ensureSessionPromise;
+    _ensureSessionPromise = _ensureBackendSessionImpl().finally(() => { _ensureSessionPromise = null; });
+    return _ensureSessionPromise;
+  }
+
+  async function _ensureBackendSessionImpl() {
+    const state = loadState();
+    if (state.backend && state.backend.token && state.backend.workspaceId) {
       return { token: state.backend.token, workspaceId: state.backend.workspaceId };
     }
     const email = (state.auth && state.auth.email) || (state.profile && state.profile.email) || '';
@@ -630,7 +642,11 @@
     }
     if (!authRes.ok) {
       const errBody = await authRes.json().catch(() => ({}));
-      throw new Error(errBody.detail || errBody.error || errBody.message || ('Auth failed (' + authRes.status + ')'));
+      const err = new Error(authRes.status === 429
+        ? 'Too many sign-in requests — please wait 60 seconds and try again.'
+        : (errBody.detail || errBody.error || errBody.message || ('Auth failed (' + authRes.status + ')')));
+      err.status = authRes.status;
+      throw err;
     }
     const authData = await authRes.json();
     const token = authData.access_token || authData.token || (authData.data && (authData.data.access_token || authData.data.token));
@@ -705,6 +721,12 @@
       try {
         await ensureBackendSession();
       } catch (err) {
+        // Never wipe the user's session on transient 429 rate-limit or 5xx errors.
+        const stCode = err && err.status;
+        if (stCode === 429 || (stCode >= 500 && stCode < 600)) {
+          toast((err && err.message) || 'Server is busy — please try again in a moment.', true);
+          throw err;
+        }
         if (!err || !err.sessionExpired) expireFrontendSession();
         throw err;
       }
