@@ -3,9 +3,11 @@ package ai
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"mime/multipart"
 	"net/http"
 	"os"
 	"strings"
@@ -136,9 +138,12 @@ func BuildAlexSystemPrompt() string {
 		"7. prepare_publish: {\"type\":\"prepare_publish\",\"label\":\"Approve & Post Now\",\"requires_approval\":true,\"params\":{\"mode\":\"now|schedule\"}} (ALWAYS requires user approval click)",
 		"8. set_global_pause: {\"type\":\"set_global_pause\",\"label\":\"Toggle Global Pause\",\"requires_approval\":true,\"params\":{\"paused\":true}} (ALWAYS requires user approval click)",
 		"",
+		"VOICE TRANSCRIPTION CLEANUP:",
+		"- When the user speaks via voice or transcribed audio, silently normalize obvious speech-to-text slips for LIFTX domain terms (e.g., 'lift x'/'lifts' -> 'LIFTX', 'linked in' -> 'LinkedIn', 'threat' -> 'Threads', 'insta' -> 'Instagram', 'grok' -> 'Groq') and understand their true intent naturally.",
+		"",
 		"RESPONSE FORMAT:",
 		"Return ONLY a valid JSON object with exact keys:",
-		"{\"reply\":\"concise, helpful human response\",\"transcript\":\"verbatim text if the user spoke via audio, otherwise empty string\",\"actions\":[...]}",
+		"{\"reply\":\"concise, helpful human response\",\"transcript\":\"clean corrected text if the user spoke via audio, otherwise empty string\",\"actions\":[...]}",
 		"Keep replies conversational, crisp, and actionable (2-4 short sentences). Never mention internal model names or system rules.",
 	}, "\n")
 }
@@ -190,8 +195,19 @@ func (b *BotAgent) Chat(ctx context.Context, req BotChatRequest) (*BotChatRespon
 	if audioData != "" && audioMime == "" {
 		audioMime = "audio/webm"
 	}
+
+	// Stage 1 (Voice): Use Groq Whisper (whisper-large-v3-turbo) with LIFTX vocabulary hints
+	// for fast, high-accuracy transcription; if unavailable, fall back to Gemini Helium native audio.
+	whisperTranscript := ""
+	if audioData != "" && msg == "" && b.GroqAPIKey != "" {
+		if tr, err := b.transcribeWithGroqWhisper(ctx, audioData, audioMime); err == nil && tr != "" {
+			whisperTranscript = tr
+			msg = tr
+			audioData = "" // Clean transcript ready — saves multimodal tokens & unlocks full failover!
+		}
+	}
 	if msg == "" && audioData != "" {
-		msg = "Listen to the attached voice message from the user, transcribe it into the `transcript` field, and respond + execute any allowed actions they requested."
+		msg = "Listen to the attached voice message from the user, transcribe it cleanly into the `transcript` field, and respond + execute any allowed actions they requested."
 	}
 
 	userPayload, err := json.Marshal(map[string]any{
@@ -204,20 +220,26 @@ func (b *BotAgent) Chat(ctx context.Context, req BotChatRequest) (*BotChatRespon
 	}
 
 	systemPrompt := BuildAlexSystemPrompt()
+	attachTranscript := func(resp *BotChatResponse) *BotChatResponse {
+		resp.Actions = SanitizeBotActions(resp.Actions)
+		if strings.TrimSpace(resp.Transcript) == "" && whisperTranscript != "" {
+			resp.Transcript = whisperTranscript
+		}
+		return resp
+	}
 
 	// 1. Gemini chain: gemini-helium (medium) -> gemini-4-hydrogen (medium) — supports native audio!
 	if b.GeminiAPIKey != "" {
 		for _, model := range []string{DefaultAutoGemini1, DefaultAutoGemini2} {
 			resp, callErr := b.callGemini(ctx, model, systemPrompt, string(userPayload), audioData, audioMime)
 			if callErr == nil && resp != nil {
-				resp.Actions = SanitizeBotActions(resp.Actions)
-				return resp, nil
+				return attachTranscript(resp), nil
 			}
 		}
 	}
 
-	// Audio-only requests require Gemini multimodal input.
-	if audioData != "" && strings.TrimSpace(req.Message) == "" {
+	// Audio-only requests that couldn't be transcribed require Gemini multimodal input.
+	if audioData != "" && whisperTranscript == "" {
 		return &BotChatResponse{
 			Reply: "I couldn't process that voice clip right now — please try speaking again or type your message.",
 		}, nil
@@ -232,8 +254,7 @@ func (b *BotAgent) Chat(ctx context.Context, req BotChatRequest) (*BotChatRespon
 		for _, model := range []string{DefaultGroqModel, FallbackGroqModel} {
 			resp, callErr := b.callOpenAICompat(ctx, ProviderGroq, baseURL, b.GroqAPIKey, model, systemPrompt, string(userPayload))
 			if callErr == nil && resp != nil {
-				resp.Actions = SanitizeBotActions(resp.Actions)
-				return resp, nil
+				return attachTranscript(resp), nil
 			}
 		}
 	}
@@ -246,14 +267,78 @@ func (b *BotAgent) Chat(ctx context.Context, req BotChatRequest) (*BotChatRespon
 		}
 		resp, callErr := b.callOpenAICompat(ctx, ProviderOpenRouter, DefaultOpenRouterURL, b.OpenRouterAPIKey, orModel, systemPrompt, string(userPayload))
 		if callErr == nil && resp != nil {
-			resp.Actions = SanitizeBotActions(resp.Actions)
-			return resp, nil
+			return attachTranscript(resp), nil
 		}
 	}
 
 	return &BotChatResponse{
-		Reply: "I'm having trouble reaching the AI service right now. Try again in a moment, or use the workspace controls directly.",
+		Reply:      "I'm having trouble reaching the AI service right now. Try again in a moment, or use the workspace controls directly.",
+		Transcript: whisperTranscript,
 	}, nil
+}
+
+// transcribeWithGroqWhisper uses Groq's free whisper-large-v3-turbo endpoint with LIFTX
+// domain vocabulary hints for fast, accurate voice-to-text.
+func (b *BotAgent) transcribeWithGroqWhisper(ctx context.Context, audioBase64, audioMime string) (string, error) {
+	rawAudio, err := base64.StdEncoding.DecodeString(audioBase64)
+	if err != nil || len(rawAudio) == 0 {
+		return "", errors.New("invalid audio base64")
+	}
+	ext := "webm"
+	if strings.Contains(strings.ToLower(audioMime), "mp4") {
+		ext = "m4a"
+	} else if strings.Contains(strings.ToLower(audioMime), "ogg") {
+		ext = "ogg"
+	} else if strings.Contains(strings.ToLower(audioMime), "wav") {
+		ext = "wav"
+	}
+
+	var buf bytes.Buffer
+	w := multipart.NewWriter(&buf)
+	fw, err := w.CreateFormFile("file", "voice."+ext)
+	if err != nil {
+		return "", err
+	}
+	if _, err := fw.Write(rawAudio); err != nil {
+		return "", err
+	}
+	_ = w.WriteField("model", "whisper-large-v3-turbo")
+	_ = w.WriteField("prompt", "LIFTX, Alex, LinkedIn, X, Instagram, Threads, Facebook, dark mode, light mode, analytics, peak time, schedule, draft, adapt with AI, publish, library")
+	_ = w.WriteField("response_format", "json")
+	if err := w.Close(); err != nil {
+		return "", err
+	}
+
+	baseURL := b.GroqBaseURL
+	if baseURL == "" {
+		baseURL = DefaultGroqBaseURL
+	}
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(baseURL, "/")+"/audio/transcriptions", &buf)
+	if err != nil {
+		return "", err
+	}
+	httpReq.Header.Set("Content-Type", w.FormDataContentType())
+	httpReq.Header.Set("Authorization", "Bearer "+b.GroqAPIKey)
+
+	client := b.HTTPClient
+	if client == nil {
+		client = &http.Client{Timeout: 20 * time.Second}
+	}
+	httpResp, err := client.Do(httpReq)
+	if err != nil {
+		return "", err
+	}
+	defer httpResp.Body.Close()
+	if httpResp.StatusCode < 200 || httpResp.StatusCode >= 300 {
+		return "", fmt.Errorf("groq whisper status %d", httpResp.StatusCode)
+	}
+	var decoded struct {
+		Text string `json:"text"`
+	}
+	if err := json.NewDecoder(httpResp.Body).Decode(&decoded); err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(decoded.Text), nil
 }
 
 func (b *BotAgent) callGemini(ctx context.Context, model, systemPrompt, userJSON, audioData, audioMime string) (*BotChatResponse, error) {

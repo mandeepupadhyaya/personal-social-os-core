@@ -3898,7 +3898,7 @@
       let alexMediaRecorder = null;
       let alexMediaStream = null;
       let alexAudioChunks = [];
-      let alexUseMediaRecorder = false;
+      let alexUseMediaRecorder = true; // Use AI-powered Whisper + Gemini Helium audio by default for maximum accuracy across all browsers
 
       async function sendAlexVoiceBlob(blob) {
         if (!blob || blob.size < 400) {
@@ -3960,7 +3960,9 @@
           return;
         }
         try {
-          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          const stream = await navigator.mediaDevices.getUserMedia({
+            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+          });
           alexMediaStream = stream;
           alexAudioChunks = [];
           const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
