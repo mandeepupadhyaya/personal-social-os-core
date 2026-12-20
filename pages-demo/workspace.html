@@ -4114,16 +4114,104 @@
         }
       }
 
+      const ALEX_SILENCE_FLUSH_MS = 12000; // Flush transcribed speech into conversation after ~12s pause while keeping mic continuously on
       let alexMediaRecorder = null;
       let alexMediaStream = null;
       let alexAudioChunks = [];
-      let alexUseMediaRecorder = true; // Use AI-powered Whisper + Gemini Helium audio by default for maximum accuracy across all browsers
+      let alexMicContinuous = false;
+      let alexUseMediaRecorder = false; // Prefer live Web Speech API for real-time editable transcription; auto-fallback to continuous MediaRecorder + VAD on Dia/Firefox
+      let alexSilenceTimer = null;
+      let alexVadInterval = null;
+      let alexAudioCtx = null;
+      let alexSpeechDetectedInSegment = false;
+      let alexLastSpeechTs = 0;
+      let alexLiveFinalBuffer = '';
+      let alexUserEditingInput = false;
+
+      function getAlexSpeakerName() {
+        try {
+          const st = A.getState();
+          const raw = (st && st.profile && (st.profile.name || st.profile.username)) || '';
+          const first = String(raw).trim().split(/\s+/)[0];
+          if (first && !/@/.test(first)) return first;
+        } catch (e) {}
+        return 'You';
+      }
+
+      function updateAlexLiveTranscriptUI(text, isSpeakingNow) {
+        alexState.liveTranscript = text || '';
+        if (!alexUserEditingInput) {
+          alexState.input = alexState.liveTranscript;
+          const inp = document.getElementById('alex-chat-input');
+          if (inp && document.activeElement !== inp) inp.value = alexState.input;
+        }
+        const liveTextEl = document.getElementById('alex-live-bubble-text');
+        const liveStatusEl = document.getElementById('alex-live-status');
+        if (liveTextEl) {
+          liveTextEl.textContent = alexState.liveTranscript || (alexUseMediaRecorder ? 'Listening continuously… pauses of 12s auto-update the chat.' : 'Listening live… start speaking to see words appear here.');
+        }
+        if (liveStatusEl) {
+          liveStatusEl.textContent = getAlexSpeakerName() + (isSpeakingNow ? ' · Speaking live…' : ' · Mic ON (continuous)');
+        }
+        const msgsEl = document.getElementById('alex-msgs');
+        if (msgsEl) msgsEl.scrollTop = msgsEl.scrollHeight;
+      }
+
+      function clearAlexSilenceTimer() {
+        if (alexSilenceTimer) { clearTimeout(alexSilenceTimer); alexSilenceTimer = null; }
+      }
+
+      function scheduleAlexTranscriptFlush() {
+        clearAlexSilenceTimer();
+        if (!alexMicContinuous || alexUserEditingInput) return;
+        alexSilenceTimer = setTimeout(() => {
+          if (!alexMicContinuous || alexUserEditingInput) return;
+          const spoken = (alexState.input || alexState.liveTranscript || '').trim();
+          if (spoken && !alexState.busy) {
+            alexLiveFinalBuffer = '';
+            alexState.liveTranscript = '';
+            alexState.input = '';
+            const inp = document.getElementById('alex-chat-input');
+            if (inp) inp.value = '';
+            sendAlexMessage(spoken);
+          }
+        }, ALEX_SILENCE_FLUSH_MS);
+      }
+
+      function stopAlexVoice(flushPending) {
+        alexMicContinuous = false;
+        alexUserEditingInput = false;
+        clearAlexSilenceTimer();
+        if (alexVadInterval) { clearInterval(alexVadInterval); alexVadInterval = null; }
+        if (alexAudioCtx) { try { alexAudioCtx.close(); } catch (e) {} alexAudioCtx = null; }
+        if (alexRecognition) {
+          const rec = alexRecognition;
+          alexRecognition = null;
+          try { rec.stop(); } catch (e) {}
+        }
+        if (alexMediaRecorder && alexMediaRecorder.state !== 'inactive') {
+          alexMediaRecorder.__flushOnStop = !!flushPending;
+          try { alexMediaRecorder.stop(); } catch (e) {}
+        } else {
+          if (alexMediaStream) {
+            alexMediaStream.getTracks().forEach(t => t.stop());
+            alexMediaStream = null;
+          }
+          alexMediaRecorder = null;
+        }
+        const pending = flushPending ? (alexState.input || alexState.liveTranscript || '').trim() : '';
+        alexLiveFinalBuffer = '';
+        alexState.liveTranscript = '';
+        alexState.recording = false;
+        renderAlex();
+        if (pending && !alexUseMediaRecorder) {
+          alexState.input = '';
+          sendAlexMessage(pending);
+        }
+      }
 
       async function sendAlexVoiceBlob(blob) {
-        if (!blob || blob.size < 400) {
-          A.toast('No voice detected — click the mic, speak clearly, then click again to send.', true);
-          return;
-        }
+        if (!blob || blob.size < 400) return;
         const st = A.getState();
         const isSignedIn = Boolean((st.auth && st.auth.signedIn) || (st.backend && st.backend.token));
         if (!isSignedIn) {
@@ -4131,7 +4219,8 @@
           renderAlex();
           return;
         }
-        const userPlaceholder = { role: 'user', text: '🎙 Voice message…', actions: [] };
+        const speaker = getAlexSpeakerName();
+        const userPlaceholder = { role: 'user', text: '🎙 ' + speaker + ': Transcribing…', actions: [] };
         alexState.messages.push(userPlaceholder);
         alexState.busy = true;
         renderAlex();
@@ -4152,7 +4241,9 @@
             context: buildAlexContext()
           });
           if (resp && resp.transcript && resp.transcript.trim()) {
-            userPlaceholder.text = '🎙 ' + resp.transcript.trim();
+            userPlaceholder.text = '🎙 ' + speaker + ': ' + resp.transcript.trim();
+          } else {
+            userPlaceholder.text = '🎙 ' + speaker + ' (voice)';
           }
           const actions = Array.isArray(resp && resp.actions)
             ? resp.actions.filter(a => a && ALEX_ALLOWED_ACTIONS.has(a.type)).map(a => Object.assign({}, a, { done: false }))
@@ -4173,8 +4264,44 @@
         }
       }
 
+      function startAlexMediaSegment() {
+        if (!alexMicContinuous || !alexMediaStream) return;
+        alexAudioChunks = [];
+        alexSpeechDetectedInSegment = false;
+        alexLastSpeechTs = Date.now();
+        const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+          ? 'audio/webm;codecs=opus'
+          : (MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : (MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4' : ''));
+        const mr = mime ? new MediaRecorder(alexMediaStream, { mimeType: mime }) : new MediaRecorder(alexMediaStream);
+        mr.__flushOnStop = true;
+        alexMediaRecorder = mr;
+        mr.ondataavailable = (e) => { if (e.data && e.data.size > 0) alexAudioChunks.push(e.data); };
+        mr.onstop = () => {
+          const chunks = alexAudioChunks.slice();
+          alexAudioChunks = [];
+          const shouldFlush = mr.__flushOnStop && alexSpeechDetectedInSegment && chunks.length > 0;
+          alexMediaRecorder = null;
+          if (shouldFlush) {
+            const blob = new Blob(chunks, { type: mr.mimeType || 'audio/webm' });
+            sendAlexVoiceBlob(blob);
+          }
+          if (alexMicContinuous && alexMediaStream && alexState.open) {
+            startAlexMediaSegment();
+          } else {
+            if (alexMediaStream) {
+              alexMediaStream.getTracks().forEach(t => t.stop());
+              alexMediaStream = null;
+            }
+            alexState.recording = false;
+            renderAlex();
+          }
+        };
+        mr.start(500);
+      }
+
       async function startAlexMediaRecording() {
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+          alexMicContinuous = false;
           A.toast('Microphone recording is unavailable in this browser.', true);
           return;
         }
@@ -4183,128 +4310,136 @@
             audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
           });
           alexMediaStream = stream;
-          alexAudioChunks = [];
-          const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
-            ? 'audio/webm;codecs=opus'
-            : (MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : (MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4' : ''));
-          const mr = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
-          alexMediaRecorder = mr;
-          mr.ondataavailable = (e) => { if (e.data && e.data.size > 0) alexAudioChunks.push(e.data); };
-          mr.onstop = () => {
-            const chunks = alexAudioChunks.slice();
-            alexAudioChunks = [];
-            if (alexMediaStream) {
-              alexMediaStream.getTracks().forEach(t => t.stop());
-              alexMediaStream = null;
-            }
-            alexMediaRecorder = null;
-            alexState.recording = false;
-            renderAlex();
-            if (chunks.length) {
-              const blob = new Blob(chunks, { type: mr.mimeType || 'audio/webm' });
-              sendAlexVoiceBlob(blob);
-            }
-          };
-          mr.start();
+          alexMicContinuous = true;
           alexState.recording = true;
-          A.toast('Listening… click the mic button again when done speaking');
+          alexState.liveTranscript = '';
+
+          try {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) {
+              alexAudioCtx = new AudioCtx();
+              const src = alexAudioCtx.createMediaStreamSource(stream);
+              const analyser = alexAudioCtx.createAnalyser();
+              analyser.fftSize = 512;
+              src.connect(analyser);
+              const data = new Uint8Array(analyser.fftSize);
+              alexVadInterval = setInterval(() => {
+                if (!alexMicContinuous || !alexMediaRecorder || alexMediaRecorder.state !== 'recording') return;
+                analyser.getByteTimeDomainData(data);
+                let sum = 0;
+                for (let i = 0; i < data.length; i++) {
+                  const v = (data[i] - 128) / 128;
+                  sum += v * v;
+                }
+                const rms = Math.sqrt(sum / data.length);
+                const now = Date.now();
+                if (rms > 0.022) {
+                  alexSpeechDetectedInSegment = true;
+                  alexLastSpeechTs = now;
+                  updateAlexLiveTranscriptUI(alexState.liveTranscript || 'Capturing speech…', true);
+                } else if (alexSpeechDetectedInSegment && (now - alexLastSpeechTs) >= ALEX_SILENCE_FLUSH_MS) {
+                  alexMediaRecorder.__flushOnStop = true;
+                  try { alexMediaRecorder.stop(); } catch (e) {}
+                }
+              }, 250);
+            }
+          } catch (vadErr) {}
+
+          startAlexMediaSegment();
+          A.toast('Mic is continuously ON — click the mic button again to turn off');
           renderAlex();
         } catch (err) {
+          alexMicContinuous = false;
           alexState.recording = false;
           renderAlex();
           A.toast('Microphone blocked — allow microphone access for liftx.me in your browser settings.', true);
         }
       }
 
-      function toggleAlexVoice() {
-        // Stop active MediaRecorder if currently recording
-        if (alexState.recording && alexMediaRecorder && alexMediaRecorder.state !== 'inactive') {
-          try { alexMediaRecorder.stop(); } catch (e) {}
-          return;
-        }
-        // Stop active SpeechRecognition if currently recording
-        if (alexState.recording && alexRecognition) {
-          try { alexRecognition.stop(); } catch (e) {}
-          alexState.recording = false;
-          renderAlex();
-          return;
-        }
-
+      function startAlexSpeechRecognition() {
         const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-        // Dia, Brave, Arc, and Firefox don't have Google's Web Speech backend; use native MediaRecorder -> Gemini Helium audio directly.
-        if (alexUseMediaRecorder || !SpeechRec) {
+        if (!SpeechRec) {
+          alexUseMediaRecorder = true;
           startAlexMediaRecording();
           return;
         }
-
         const rec = new SpeechRec();
         rec.lang = navigator.language || 'en-US';
         rec.interimResults = true;
         rec.continuous = true;
-        let finalTranscript = '';
         let fellBackToMedia = false;
-        let silenceTimer = null;
         alexRecognition = rec;
         alexState.recording = true;
         renderAlex();
-
-        const resetSilenceTimer = () => {
-          if (silenceTimer) clearTimeout(silenceTimer);
-          silenceTimer = setTimeout(() => {
-            try { rec.stop(); } catch (e) {}
-          }, 2200);
-        };
 
         rec.onresult = (evt) => {
           let interim = '';
           for (let i = evt.resultIndex; i < evt.results.length; i++) {
             const t = evt.results[i][0].transcript;
-            if (evt.results[i].isFinal) finalTranscript += t + ' ';
+            if (evt.results[i].isFinal) alexLiveFinalBuffer += t + ' ';
             else interim += t;
           }
-          alexState.input = (finalTranscript + interim).trim();
-          const inp = document.getElementById('alex-chat-input');
-          if (inp) inp.value = alexState.input;
-          resetSilenceTimer();
+          const combined = (alexLiveFinalBuffer + interim).trim();
+          updateAlexLiveTranscriptUI(combined, true);
+          scheduleAlexTranscriptFlush();
         };
         rec.onerror = (evt) => {
-          if (silenceTimer) clearTimeout(silenceTimer);
           const code = evt && evt.error;
-          alexState.recording = false;
-          alexRecognition = null;
           if (code === 'not-allowed' || code === 'audio-capture') {
-            renderAlex();
+            stopAlexVoice(false);
             A.toast('Microphone blocked — allow microphone access for liftx.me in your browser.', true);
             return;
           }
           if (code === 'network' || code === 'service-not-allowed' || code === 'language-not-supported') {
+            alexRecognition = null;
             alexUseMediaRecorder = true;
             fellBackToMedia = true;
             startAlexMediaRecording();
             return;
           }
-          renderAlex();
-          if (code === 'no-speech') {
-            alexUseMediaRecorder = true;
-            fellBackToMedia = true;
-            startAlexMediaRecording();
-          }
         };
         rec.onend = () => {
-          if (silenceTimer) clearTimeout(silenceTimer);
           if (fellBackToMedia) return;
-          alexState.recording = false;
           alexRecognition = null;
-          const spoken = (finalTranscript || alexState.input || '').trim();
-          renderAlex();
-          if (spoken) sendAlexMessage(spoken);
+          if (alexMicContinuous && alexState.open) {
+            setTimeout(() => {
+              if (alexMicContinuous && alexState.open && !alexUseMediaRecorder) {
+                startAlexSpeechRecognition();
+              }
+            }, 250);
+          } else {
+            alexState.recording = false;
+            renderAlex();
+          }
         };
-        try { rec.start(); } catch (e) {
-          alexState.recording = false;
+        try {
+          rec.start();
+        } catch (e) {
+          alexRecognition = null;
           alexUseMediaRecorder = true;
           startAlexMediaRecording();
         }
       }
+
+      function toggleAlexVoice() {
+        if (alexState.recording || alexMicContinuous) {
+          stopAlexVoice(true);
+          return;
+        }
+        alexMicContinuous = true;
+        alexLiveFinalBuffer = '';
+        alexState.liveTranscript = '';
+        alexUserEditingInput = false;
+        const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (alexUseMediaRecorder || !SpeechRec) {
+          startAlexMediaRecording();
+        } else {
+          startAlexSpeechRecognition();
+        }
+      }
+
+      window.addEventListener('beforeunload', () => { if (alexMicContinuous || alexState.recording) stopAlexVoice(false); });
+      window.addEventListener('pagehide', () => { if (alexMicContinuous || alexState.recording) stopAlexVoice(false); });
 
       const ALEX_POS_KEY = 'liftx_alex_pos_v1';
       let alexPos = null;
@@ -4428,6 +4563,20 @@
             </div>
             <div class="alex-msgs" id="alex-msgs">
               ${msgsHtml}
+              ${alexState.recording ? `
+                <div class="alex-msg user" id="alex-live-bubble" style="background:var(--lx-accent-soft);color:var(--lx-ink);border:1px solid var(--lx-accent);">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">
+                    <span style="display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:700;color:#DC2626;">
+                      <span style="width:7px;height:7px;border-radius:50%;background:#DC2626;display:inline-block;"></span>
+                      <span id="alex-live-status">${esc(getAlexSpeakerName())} · Speaking live…</span>
+                    </span>
+                    <span style="display:inline-flex;gap:4px;">
+                      <button type="button" id="alex-live-edit-btn" style="border:1px solid var(--lx-border);background:var(--lx-surface);color:var(--lx-ink);border-radius:6px;padding:1px 6px;font-size:10.5px;cursor:pointer;">Edit</button>
+                      <button type="button" id="alex-live-send-btn" style="border:none;background:#2563EB;color:#fff;border-radius:6px;padding:1px 7px;font-size:10.5px;font-weight:600;cursor:pointer;">Send</button>
+                    </span>
+                  </div>
+                  <div id="alex-live-bubble-text" style="font-size:12.5px;line-height:1.4;">${esc(alexState.liveTranscript || (alexUseMediaRecorder ? 'Listening continuously… pauses of 12s auto-update the chat.' : 'Listening live… start speaking to see words appear here.'))}</div>
+                </div>` : ''}
               ${alexState.busy ? '<div class="alex-msg bot" style="opacity:0.7;">Thinking…</div>' : ''}
             </div>
             ${alexState.messages.length <= 1 ? `
@@ -4437,10 +4586,10 @@
                 <button type="button" class="alex-quick-chip" data-alex-quick="Suggest a post idea in my style and ask me before drafting.">Suggest a post</button>
               </div>` : ''}
             <form class="alex-input-bar" id="alex-form">
-              <button type="button" class="alex-mic-btn ${alexState.recording ? 'recording' : ''}" id="alex-mic-btn" title="${alexState.recording ? 'Stop voice input' : 'Speak to Alex'}" aria-label="Voice input">
+              <button type="button" class="alex-mic-btn ${alexState.recording ? 'recording' : ''}" id="alex-mic-btn" title="${alexState.recording ? 'Mic ON (continuous) — click to turn OFF' : 'Turn ON continuous live mic'}" aria-label="Voice input">
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
               </button>
-              <input type="text" class="alex-input" id="alex-chat-input" value="${esc(alexState.input)}" placeholder="${alexState.recording ? 'Listening…' : 'Ask Alex anything…'}" autocomplete="off">
+              <input type="text" class="alex-input" id="alex-chat-input" value="${esc(alexState.input)}" placeholder="${alexState.recording ? 'Speaking live… edit any word here' : 'Ask Alex anything…'}" autocomplete="off">
               <button type="submit" class="alex-send-btn" id="alex-send-btn" ${alexState.busy ? 'disabled' : ''} aria-label="Send">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
               </button>
@@ -4451,13 +4600,53 @@
         makeAlexDraggable(document.getElementById('alex-drag-head'), root, null);
 
         const closeBtn = document.getElementById('alex-close-btn');
-        if (closeBtn) closeBtn.onclick = () => { alexState.open = false; renderAlex(); };
+        if (closeBtn) closeBtn.onclick = () => { if (alexMicContinuous || alexState.recording) stopAlexVoice(false); alexState.open = false; renderAlex(); };
         const micBtn = document.getElementById('alex-mic-btn');
         if (micBtn) micBtn.onclick = toggleAlexVoice;
         const inp = document.getElementById('alex-chat-input');
-        if (inp) inp.oninput = () => { alexState.input = inp.value; };
+        if (inp) {
+          inp.onfocus = () => { if (alexState.recording) { alexUserEditingInput = true; clearAlexSilenceTimer(); } };
+          inp.onblur = () => { if (alexState.recording) { alexUserEditingInput = false; if ((inp.value || '').trim()) scheduleAlexTranscriptFlush(); } };
+          inp.oninput = () => {
+            alexState.input = inp.value;
+            alexLiveFinalBuffer = inp.value ? (inp.value + ' ') : '';
+            alexState.liveTranscript = inp.value;
+            const liveTextEl = document.getElementById('alex-live-bubble-text');
+            if (liveTextEl) liveTextEl.textContent = inp.value || 'Listening live…';
+          };
+        }
+        const liveEditBtn = document.getElementById('alex-live-edit-btn');
+        if (liveEditBtn && inp) {
+          liveEditBtn.onclick = () => { alexUserEditingInput = true; clearAlexSilenceTimer(); inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); };
+        }
+        const liveSendBtn = document.getElementById('alex-live-send-btn');
+        if (liveSendBtn) {
+          liveSendBtn.onclick = () => {
+            clearAlexSilenceTimer();
+            alexUserEditingInput = false;
+            const spoken = (inp ? inp.value : alexState.input || alexState.liveTranscript || '').trim();
+            if (spoken) {
+              alexLiveFinalBuffer = '';
+              alexState.liveTranscript = '';
+              alexState.input = '';
+              if (inp) inp.value = '';
+              sendAlexMessage(spoken);
+            } else if (alexUseMediaRecorder && alexMediaRecorder && alexMediaRecorder.state === 'recording') {
+              alexSpeechDetectedInSegment = true;
+              alexMediaRecorder.__flushOnStop = true;
+              try { alexMediaRecorder.stop(); } catch (e) {}
+            }
+          };
+        }
         const form = document.getElementById('alex-form');
-        if (form) form.onsubmit = (e) => { e.preventDefault(); sendAlexMessage(inp ? inp.value : alexState.input); };
+        if (form) form.onsubmit = (e) => {
+          e.preventDefault();
+          clearAlexSilenceTimer();
+          alexUserEditingInput = false;
+          alexLiveFinalBuffer = '';
+          alexState.liveTranscript = '';
+          sendAlexMessage(inp ? inp.value : alexState.input);
+        };
         root.querySelectorAll('[data-alex-quick]').forEach(btn => {
           btn.onclick = () => sendAlexMessage(btn.dataset.alexQuick);
         });
