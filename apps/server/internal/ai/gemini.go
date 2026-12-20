@@ -32,6 +32,7 @@ type TextVariantRequest struct {
 	HasAuthenticMedia  bool              `json:"has_authentic_media" required:"false"`
 	PublishedPostCount int               `json:"published_post_count,omitempty" required:"false"`
 	PortfolioSignals   map[string]string `json:"portfolio_signals,omitempty" required:"false"`
+	LiveWebContext     string            `json:"live_web_context,omitempty" required:"false"`
 }
 
 // UsageRecord maps directly to personal_os_ai_usage_events (migration 0074).

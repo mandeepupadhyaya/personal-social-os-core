@@ -131,8 +131,9 @@ func BuildAlexSystemPrompt() string {
 		"- You CANNOT link, connect, unlink, or disconnect social accounts.",
 		"- If asked for those two, politely decline and point to Profile -> Connected Accounts / Profile.",
 		"",
-		"ANALYTICS & COACHING:",
-		"- Inspect `context.analytics_summary`, `context.connected_accounts`, `context.local_time`, `context.peak_windows`, and `context.queue_items`.",
+		"ANALYTICS, LIVE TRENDS & COACHING:",
+		"- Inspect `context.analytics_summary`, `context.connected_accounts`, `context.local_time`, `context.peak_windows`, `context.queue_items`, and `live_web_context` (live Google Search results when the user mentions a meme, trend, news, or asks to look something up).",
+		"- When `live_web_context` is present, use those live trend/meme facts and hashtags directly when drafting or adapting posts so the reference lands accurately.",
 		"- Give concise, data-backed advice and ask if the user wants you to draft a post for their best platform/peak time. When they say yes, emit `set_draft` + `adapt_with_ai` (+ `apply_ai_slot` if scheduling) + `prepare_publish` (requires_approval=true).",
 		"",
 		"ALLOWED ACTIONS (emit in `actions` JSON array):",
@@ -218,11 +219,25 @@ func (b *BotAgent) Chat(ctx context.Context, req BotChatRequest) (*BotChatRespon
 		msg = "Listen to the attached voice message from the user, transcribe it cleanly into the `transcript` field, and respond + execute any allowed actions they requested."
 	}
 
-	userPayload, err := json.Marshal(map[string]any{
+	// Live Internet Access: only fetch Google Search grounding when the user's message
+	// (or active draft when explicitly editing it) clearly references a meme, trend,
+	// live event, or web lookup — never on greetings, UI commands, or ordinary posts.
+	liveWebContext := ""
+	if b.GeminiAPIKey != "" {
+		if searchQuery := BotWebSearchQuery(msg, req.Context.DraftHeadline, req.Context.DraftBody); searchQuery != "" {
+			liveWebContext = FetchLiveWebContext(ctx, b.GeminiAPIKey, b.GeminiBaseURL, b.HTTPClient, searchQuery)
+		}
+	}
+
+	payloadMap := map[string]any{
 		"message": msg,
 		"history": trimBotHistory(req.History, 8),
 		"context": req.Context,
-	})
+	}
+	if liveWebContext != "" {
+		payloadMap["live_web_context"] = liveWebContext
+	}
+	userPayload, err := json.Marshal(payloadMap)
 	if err != nil {
 		return nil, err
 	}
@@ -236,7 +251,7 @@ func (b *BotAgent) Chat(ctx context.Context, req BotChatRequest) (*BotChatRespon
 		return resp
 	}
 
-	simple := audioData == "" && isSimpleBotQuery(msg)
+	simple := audioData == "" && liveWebContext == "" && isSimpleBotQuery(msg)
 
 	// 1. Gemini chain:
 	// - Fast lane (simple chat/help/theme/navigation): gemini-3.5-flash-lite (minimal) -> gemini-helium (minimal)

@@ -45,8 +45,8 @@ func BuildAdaptationSystemPrompt(req TextVariantRequest) string {
 	lines := []string{
 		"You are LIFTX's text-only cross-platform social adaptation engine.",
 		"Core rules:",
-		"1. Use ONLY facts, metrics, and links provided by the user. Never invent personal experiences, numbers, or claims not in the input.",
-		"2. Match the user's natural voice, energy, and level of casualness or formality from their source notes (never sound robotic, corporate, or overly hyped).",
+		"1. Use ONLY facts, metrics, and links provided by the user (plus verified trend/meme context in `live_web_context` when present). Never invent personal experiences, numbers, or claims not in the input.",
+		"2. Match the user's natural voice, energy, and level of casualness or formality from their source notes (never sound robotic, corporate, or overly hyped). If `live_web_context` is supplied for a meme or trending reference, weave the authentic punchline, cultural context, and timely hashtags naturally into each platform's style.",
 		"3. Never generate or suggest synthetic images for ordinary personal posts.",
 		"4. Return ONLY a valid JSON object mapping each requested platform key (e.g., linkedin, x, instagram, threads, facebook) to its ready-to-publish caption string.",
 		"Platform algorithm & culture tuning:",
@@ -91,6 +91,9 @@ func BuildAdaptationUserPrompt(req TextVariantRequest) (string, error) {
 	if AdaptationMode(req) == ModeHybridNiche75_25 {
 		payload["portfolio_signals"] = req.PortfolioSignals
 	}
+	if strings.TrimSpace(req.LiveWebContext) != "" {
+		payload["live_web_context"] = strings.TrimSpace(req.LiveWebContext)
+	}
 	raw, err := json.Marshal(payload)
 	if err != nil {
 		return "", err
@@ -111,6 +114,15 @@ func (f *FailoverTextVariantProvider) DraftPlatformVariants(ctx context.Context,
 	notes := strings.TrimSpace(req.SourceNotes)
 	if title == "" && notes == "" {
 		return nil, errors.New("source material is empty; prefer skipping the slot over manufacturing filler")
+	}
+
+	// Automatically ground memes, trends, and timely references with live Google Search
+	// so every model in the failover chain adapts posts with accurate current context.
+	combinedSource := strings.TrimSpace(title + " " + notes)
+	if strings.TrimSpace(req.LiveWebContext) == "" && NeedsLiveWebContext(combinedSource) {
+		if webCtx := FetchLiveWebContext(ctx, "", "", nil, combinedSource); webCtx != "" {
+			req.LiveWebContext = webCtx
+		}
 	}
 
 	var reasons []string
