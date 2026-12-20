@@ -779,7 +779,6 @@ func (s *Service) loadManagedContent(
 	query := s.db.NewSelect().Model(&renditions).
 		Join("JOIN publications AS publication ON publication.id = rendition.publication_id").
 		Where("publication.workspace_id = ?", workspaceID).
-		Where("publication.status = ?", models.PublicationStatusPublished).
 		Where("rendition.status = ?", models.RenditionStatusPublished).
 		Where("COALESCE(publication.actual_run_at, publication.updated_at) >= ?", start).
 		Where("COALESCE(publication.actual_run_at, publication.updated_at) < ?", end)

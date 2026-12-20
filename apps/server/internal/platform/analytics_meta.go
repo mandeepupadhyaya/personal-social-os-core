@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -235,24 +236,35 @@ func (i *InstagramAdapter) FetchContentAnalytics(ctx context.Context, accessToke
 
 		// Insights (views, reach, saved, shares) require instagram_manage_insights.
 		// Meta rejects the entire batched call if even one metric is unsupported for a
-		// specific media type (e.g., Carousel vs Reel vs Feed photo), so cascade cleanly
-		// down to ["views","reach"] and individual ["views"]/["plays"] to never drop views.
+		// specific media type (e.g., Carousel vs Reel vs Feed photo), so if the batch
+		// fails we query each metric individually so shares/saved/views are never dropped.
 		insightsURL := i.graphURL(externalID + "/insights")
 		perItem := AnalyticsValues{}
 		response, err := fetchMetaInsights(ctx, insightsURL, accessToken, []string{"views", "reach", "saved", "shares"})
 		if err == nil {
 			addMetaInsights(perItem, response)
 		} else {
-			if r2, e2 := fetchMetaInsights(ctx, insightsURL, accessToken, []string{"views", "reach"}); e2 == nil {
-				addMetaInsights(perItem, r2)
-			} else if r3, e3 := fetchMetaInsights(ctx, insightsURL, accessToken, []string{"views"}); e3 == nil {
-				addMetaInsights(perItem, r3)
-			} else if r4, e4 := fetchMetaInsights(ctx, insightsURL, accessToken, []string{"plays"}); e4 == nil {
-				addMetaInsights(perItem, r4)
-			} else if r5, e5 := fetchMetaInsights(ctx, insightsURL, accessToken, []string{"impressions"}); e5 == nil {
-				addMetaInsights(perItem, r5)
-			} else if base.LikeCount == nil && base.CommentsCount == nil {
-				return nil, fmt.Errorf("instagram content insights: %w", err)
+			anyOK := false
+			for _, metric := range []string{"views", "reach", "shares", "saved"} {
+				if r, e := fetchMetaInsights(ctx, insightsURL, accessToken, []string{metric}); e == nil {
+					addMetaInsights(perItem, r)
+					anyOK = true
+				}
+			}
+			if _, hasViews := perItem[MetricViews]; !hasViews {
+				if r, e := fetchMetaInsights(ctx, insightsURL, accessToken, []string{"plays"}); e == nil {
+					addMetaInsights(perItem, r)
+					anyOK = true
+				} else if r2, e2 := fetchMetaInsights(ctx, insightsURL, accessToken, []string{"impressions"}); e2 == nil {
+					addMetaInsights(perItem, r2)
+					anyOK = true
+				}
+			}
+			if !anyOK {
+				log.Printf("[Instagram Insights] media=%s failed: %v", externalID, err)
+				if base.LikeCount == nil && base.CommentsCount == nil {
+					return nil, fmt.Errorf("instagram content insights: %w", err)
+				}
 			}
 		}
 		for k, v := range perItem {

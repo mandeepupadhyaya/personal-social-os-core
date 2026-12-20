@@ -303,7 +303,6 @@ func (s *Service) listAnalyticsRenditions(ctx context.Context, workspaceID strin
 	query := s.db.NewSelect().Model(&renditions).
 		Join("JOIN publications AS publication ON publication.id = rendition.publication_id").
 		Where("publication.workspace_id = ?", workspaceID).
-		Where("publication.status = ?", models.PublicationStatusPublished).
 		Where("rendition.status = ?", models.RenditionStatusPublished)
 	// Background collection keeps its existing bounded cadence. An explicit
 	// Workspace refresh can collect older published content through the same
