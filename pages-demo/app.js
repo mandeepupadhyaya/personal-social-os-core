@@ -1899,6 +1899,14 @@
         body: JSON.stringify(payload || {})
       });
       return res.json();
+    },
+    draftCommentReplies: async function (payload) {
+      await ensureBackendSession();
+      const res = await apiFetch('/personal-os/ai/comment-replies', {
+        method: 'POST',
+        body: JSON.stringify(payload || {})
+      });
+      return res.json();
     }
   };
 

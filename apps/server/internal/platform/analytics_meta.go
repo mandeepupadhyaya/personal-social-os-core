@@ -236,26 +236,33 @@ func (i *InstagramAdapter) FetchContentAnalytics(ctx context.Context, accessToke
 
 		// Insights (views, reach, saved, shares) require instagram_manage_insights.
 		// Meta rejects the entire batched call if even one metric is unsupported for a
-		// specific media type (e.g., Carousel vs Reel vs Feed photo), so if the batch
-		// fails we query each metric individually so shares/saved/views are never dropped.
+		// specific media type (e.g., Carousel vs Reel vs Feed photo), and some media
+		// types expect period=lifetime. Query batched first, then individually with
+		// period=lifetime fallback so views/reach/shares/saved are never dropped.
 		insightsURL := i.graphURL(externalID + "/insights")
 		perItem := AnalyticsValues{}
-		response, err := fetchMetaInsights(ctx, insightsURL, accessToken, []string{"views", "reach", "saved", "shares"})
+		response, err := fetchMetaInsightsWithPeriod(ctx, insightsURL, accessToken, []string{"views", "reach", "saved", "shares"}, "lifetime")
+		if err != nil {
+			response, err = fetchMetaInsights(ctx, insightsURL, accessToken, []string{"views", "reach", "saved", "shares"})
+		}
 		if err == nil {
 			addMetaInsights(perItem, response)
 		} else {
 			anyOK := false
 			for _, metric := range []string{"views", "reach", "shares", "saved"} {
-				if r, e := fetchMetaInsights(ctx, insightsURL, accessToken, []string{metric}); e == nil {
+				if r, e := fetchMetaInsightsWithPeriod(ctx, insightsURL, accessToken, []string{metric}, "lifetime"); e == nil {
 					addMetaInsights(perItem, r)
+					anyOK = true
+				} else if r2, e2 := fetchMetaInsights(ctx, insightsURL, accessToken, []string{metric}); e2 == nil {
+					addMetaInsights(perItem, r2)
 					anyOK = true
 				}
 			}
 			if _, hasViews := perItem[MetricViews]; !hasViews {
-				if r, e := fetchMetaInsights(ctx, insightsURL, accessToken, []string{"plays"}); e == nil {
+				if r, e := fetchMetaInsightsWithPeriod(ctx, insightsURL, accessToken, []string{"plays"}, "lifetime"); e == nil {
 					addMetaInsights(perItem, r)
 					anyOK = true
-				} else if r2, e2 := fetchMetaInsights(ctx, insightsURL, accessToken, []string{"impressions"}); e2 == nil {
+				} else if r2, e2 := fetchMetaInsightsWithPeriod(ctx, insightsURL, accessToken, []string{"impressions"}, "lifetime"); e2 == nil {
 					addMetaInsights(perItem, r2)
 					anyOK = true
 				}

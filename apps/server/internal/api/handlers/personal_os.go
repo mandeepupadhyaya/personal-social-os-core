@@ -234,6 +234,16 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 	}, h.handleBotChat)
 
 	huma.Register(api, huma.Operation{
+		OperationID: "personal-os-ai-comment-replies",
+		Method:      http.MethodPost,
+		Path:        "/personal-os/ai/comment-replies",
+		Summary:     "Draft 3 natural 1-click reply suggestions for a live comment",
+		Description: "Uses LIFTX's fast AI failover chain with automatic deterministic fallback.",
+		Tags:        []string{"PersonalSocialOS"},
+		Middlewares: huma.Middlewares{authMiddleware},
+	}, h.handleAICommentReplies)
+
+	huma.Register(api, huma.Operation{
 		OperationID: "personal-os-policy-set",
 		Method:      http.MethodPost,
 		Path:        "/personal-os/policy",

@@ -39,3 +39,28 @@ func (h *PersonalOSHandler) handleBotChat(ctx context.Context, input *BotChatInp
 	}
 	return &BotChatOutput{Body: *resp}, nil
 }
+
+type AICommentRepliesInput struct {
+	Body ai.CommentReplyRequest
+}
+
+type AICommentRepliesOutput struct {
+	Body ai.CommentReplyResponse
+}
+
+func (h *PersonalOSHandler) handleAICommentReplies(ctx context.Context, input *AICommentRepliesInput) (*AICommentRepliesOutput, error) {
+	userID := strings.TrimSpace(middleware.GetUserID(ctx))
+	if userID == "" {
+		return nil, huma.Error401Unauthorized("sign in to draft AI comment replies")
+	}
+	if strings.TrimSpace(input.Body.CommentText) == "" {
+		return nil, huma.Error400BadRequest("comment_text is required")
+	}
+	req := input.Body
+	req.WorkspaceID = userID
+	resp, err := ai.DraftCommentReplies(ctx, req)
+	if err != nil {
+		return nil, huma.Error422UnprocessableEntity(err.Error())
+	}
+	return &AICommentRepliesOutput{Body: *resp}, nil
+}

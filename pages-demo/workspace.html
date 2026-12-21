@@ -336,7 +336,7 @@
 <body>
   <div id="workspace-app"></div>
   <div id="alex-root" class="alex-dock"></div>
-  <script src="app.js?v=20261219d"></script>
+  <script src="app.js?v=20261221a"></script>
   <script>
     (function () {
       const A = window.App;
@@ -429,7 +429,9 @@
             storyFont: draft.storyFont,
             storyTheme: draft.storyTheme,
             storyLinkLabel: draft.storyLinkLabel,
-            storyLinkUrl: draft.storyLinkUrl
+            storyLinkUrl: draft.storyLinkUrl,
+            autoComment: draft.autoComment,
+            showAutoComment: draft.showAutoComment
           }));
         } catch (e) {}
       }
@@ -439,7 +441,7 @@
       try {
         const savedDraft = JSON.parse(localStorage.getItem(ACTIVE_DRAFT_KEY) || 'null');
         if (savedDraft && typeof savedDraft === 'object') {
-          ['category','composerMode','aiAdapt','headline','body','threadPosts','targetPlatforms','previewPlatform','captions','skipped','scheduledFor','storyText','storyFont','storyTheme','storyLinkLabel','storyLinkUrl'].forEach(k => {
+          ['category','composerMode','aiAdapt','headline','body','threadPosts','targetPlatforms','previewPlatform','captions','skipped','scheduledFor','storyText','storyFont','storyTheme','storyLinkLabel','storyLinkUrl','autoComment','showAutoComment'].forEach(k => {
             if (savedDraft[k] !== undefined && savedDraft[k] !== null) draft[k] = savedDraft[k];
           });
         }
@@ -1136,6 +1138,12 @@
                       <span class="pill-track"></span>
                       <span>Also IG Story</span>
                     </label>` : ''}
+                    ${!isStoryMode && draft.targetPlatforms.some(p => ['li','ig','fb'].includes(p)) ? `
+                    <label class="pill-switch" title="Auto-post a first comment right after publishing on LinkedIn, Instagram, or Facebook">
+                      <input type="checkbox" id="first-comment-switch" ${draft.showAutoComment ? 'checked' : ''}>
+                      <span class="pill-track"></span>
+                      <span>First Comment</span>
+                    </label>` : ''}
                     ${isStoryMode ? `<span class="lx-pill">Instagram Story Only · 24h</span>` : ''}
                   </div>
                   <div style="display:flex;gap:8px;align-items:center;">
@@ -1143,6 +1151,14 @@
                     <button type="button" class="btn btn-primary" id="post-now-btn">${isStoryMode ? 'Post Story →' : 'Post Now →'}</button>
                   </div>
                 </div>
+                ${!isStoryMode && draft.showAutoComment && draft.targetPlatforms.some(p => ['li','ig','fb'].includes(p)) ? `
+                  <div style="margin-top:10px;padding:10px 12px;border:1px solid var(--lx-border);border-radius:12px;background:var(--lx-subtle);display:grid;gap:6px;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                      <span style="font-size:12px;font-weight:700;">Auto First Comment</span>
+                      <span class="lx-pill">LinkedIn · Instagram · Facebook</span>
+                    </div>
+                    <textarea class="input" id="first-comment-input" rows="2" placeholder="Drop a link, extra hashtags, or follow-up CTA — posted automatically right after your post goes live…" style="min-height:54px;padding:8px 10px;font-size:12.5px;resize:vertical;">${esc(draft.autoComment || '')}</textarea>
+                  </div>` : ''}
                 ${(isStoryMode || (draft.targetPlatforms.includes('ig') && draft.alsoIgStory)) ? (() => {
                   const stBgMap = {
                     cobalt: 'linear-gradient(155deg,#1D4ED8 0%,#2563EB 45%,#0F172A 100%)',
@@ -2776,9 +2792,11 @@
                         <div style="font-size:12.5px;line-height:1.45;white-space:pre-wrap;word-break:break-word;">${esc(cm.text || '')}</div>
                         <div style="display:flex;align-items:center;gap:6px;margin-top:6px;flex-wrap:wrap;">
                           ${cm.can_reply ? `<button type="button" class="btn btn-sm" data-cm-reply-toggle="${cIdx}">Reply</button>` : ''}
+                          ${cm.can_reply ? `<button type="button" class="btn btn-sm" data-cm-ai-reply="${cIdx}" style="border-color:var(--lx-accent);color:var(--lx-accent);">✨ AI Reply</button>` : ''}
                           ${cm.can_hide && !cm.hidden ? `<button type="button" class="btn btn-sm" data-cm-hide="${esc(cm.id)}">Hide</button>` : ''}
                           ${cm.can_delete ? `<button type="button" class="btn btn-sm btn-danger" data-cm-delete="${esc(cm.id)}">Delete</button>` : ''}
                         </div>
+                        ${cm.can_reply ? `<div id="lx-ai-replies-${cIdx}" style="display:none;flex-direction:column;gap:5px;margin-top:6px;"></div>` : ''}
                         ${cm.can_reply ? `<div id="lx-reply-row-${cIdx}" style="display:none;gap:6px;margin-top:6px;"><input class="input" id="lx-reply-input-${cIdx}" placeholder="Write a reply…" style="flex:1;height:30px;font-size:12px;"><button type="button" class="btn btn-primary btn-sm" data-cm-reply-send="${esc(cm.id)}" data-cm-idx="${cIdx}">Send</button></div>` : ''}
                       </div>
                     `;
@@ -2787,6 +2805,45 @@
                     rb.onclick = () => {
                       const row = document.getElementById('lx-reply-row-' + rb.dataset.cmReplyToggle);
                       if (row) { row.style.display = row.style.display === 'flex' ? 'none' : 'flex'; }
+                    };
+                  });
+                  box.querySelectorAll('[data-cm-ai-reply]').forEach(ab => {
+                    ab.onclick = async () => {
+                      const idx = Number(ab.dataset.cmAiReply);
+                      const cmObj = comments[idx];
+                      const tray = document.getElementById('lx-ai-replies-' + idx);
+                      if (!cmObj || !tray) return;
+                      ab.disabled = true; ab.textContent = '✨ Drafting…';
+                      tray.style.display = 'flex';
+                      tray.innerHTML = '<div class="small muted">Drafting 3 reply options…</div>';
+                      try {
+                        const res = await A.draftCommentReplies({
+                          platform: item.platformName || item.platformId || 'social',
+                          post_text: item.text || '',
+                          comment_author: cmObj.author_name || '',
+                          comment_text: cmObj.text || ''
+                        });
+                        const drafts = (res && Array.isArray(res.replies)) ? res.replies : [];
+                        if (!drafts.length) {
+                          tray.innerHTML = '<div class="small muted">No suggestions returned — try again.</div>';
+                        } else {
+                          tray.innerHTML = drafts.map((d, dIdx) => `
+                            <button type="button" class="btn btn-sm" data-cm-pick-draft="${idx}" data-draft-text="${esc(d)}" style="text-align:left;white-space:normal;height:auto;padding:6px 9px;line-height:1.35;background:var(--lx-surface);border:1px solid var(--lx-border);font-weight:400;font-size:12px;">${esc(d)}</button>
+                          `).join('');
+                          tray.querySelectorAll('[data-cm-pick-draft]').forEach(pb => {
+                            pb.onclick = () => {
+                              const row = document.getElementById('lx-reply-row-' + idx);
+                              const inp = document.getElementById('lx-reply-input-' + idx);
+                              if (row) row.style.display = 'flex';
+                              if (inp) { inp.value = pb.dataset.draftText || ''; inp.focus(); }
+                            };
+                          });
+                        }
+                      } catch (err) {
+                        tray.innerHTML = `<div class="small muted">${esc((err && err.message) || 'Could not draft replies')}</div>`;
+                      } finally {
+                        ab.disabled = false; ab.textContent = '✨ AI Reply';
+                      }
                     };
                   });
                   box.querySelectorAll('[data-cm-reply-send]').forEach(sb => {
@@ -3344,6 +3401,10 @@
           if (appSw) appSw.onchange = () => { draft.approved = appSw.checked; render(); };
           const igStorySw = document.getElementById('also-ig-story-switch');
           if (igStorySw) igStorySw.onchange = () => { draft.alsoIgStory = igStorySw.checked; render(); };
+          const fcSw = document.getElementById('first-comment-switch');
+          if (fcSw) fcSw.onchange = () => { draft.showAutoComment = fcSw.checked; persistDraft(); render(); };
+          const fcInp = document.getElementById('first-comment-input');
+          if (fcInp) fcInp.oninput = () => { draft.autoComment = fcInp.value; markSaved(); };
           const stTextInp = document.getElementById('st-card-text');
           if (stTextInp) stTextInp.oninput = () => { draft.storyText = stTextInp.value; };
           const stFontSel = document.getElementById('st-card-font');
@@ -3503,7 +3564,12 @@
               }
               const hasVideo = draft.photos.some(p => p.isVideo);
               const pubProfile = hasVideo ? 'short_video' : 'post';
-              const renditions = connectedTargets.map(pid => ({ social_account_id: st.accounts[pid].backendAccountId, body: getCaption(pid), title: draft.headline || 'LIFTX post', media }));
+              const fcText = (draft.showAutoComment && draft.autoComment) ? draft.autoComment.trim() : '';
+              const renditions = connectedTargets.map(pid => {
+                const r = { social_account_id: st.accounts[pid].backendAccountId, body: getCaption(pid), title: draft.headline || 'LIFTX post', media };
+                if (fcText && ['li', 'ig', 'fb'].includes(pid)) r.settings = { first_comment: fcText };
+                return r;
+              });
               const pub = await A.createPublication({
                 workspace_id: st.backend && st.backend.workspaceId, title: draft.headline || 'LIFTX post',
                 content_profile: pubProfile, creation_preset: pubProfile,
