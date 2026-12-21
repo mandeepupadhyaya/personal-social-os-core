@@ -1,10 +1,18 @@
 package handlers
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"fmt"
+	"log"
+	"net/http"
+	"os"
 	"strings"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/ai"
 	"github.com/openpost/backend/internal/api/middleware"
 )
@@ -63,4 +71,78 @@ func (h *PersonalOSHandler) handleAICommentReplies(ctx context.Context, input *A
 		return nil, huma.Error422UnprocessableEntity(err.Error())
 	}
 	return &AICommentRepliesOutput{Body: *resp}, nil
+}
+
+type FeedbackSubmitInput struct {
+	Body struct {
+		Category  string `json:"category,omitempty" required:"false"`
+		Page      string `json:"page,omitempty" required:"false"`
+		Message   string `json:"message"`
+		UserAgent string `json:"user_agent,omitempty" required:"false"`
+	}
+}
+
+type FeedbackSubmitOutput struct {
+	Body struct {
+		OK        bool   `json:"ok"`
+		ID        string `json:"id"`
+		Delivered bool   `json:"delivered"`
+	}
+}
+
+func (h *PersonalOSHandler) handleSubmitFeedback(ctx context.Context, input *FeedbackSubmitInput) (*FeedbackSubmitOutput, error) {
+	userID := strings.TrimSpace(middleware.GetUserID(ctx))
+	if userID == "" {
+		return nil, huma.Error401Unauthorized("sign in to submit feedback")
+	}
+	msg := strings.TrimSpace(input.Body.Message)
+	if msg == "" {
+		return nil, huma.Error400BadRequest("message is required")
+	}
+	if len(msg) > 2000 {
+		msg = msg[:2000]
+	}
+	category := strings.TrimSpace(input.Body.Category)
+	if category == "" {
+		category = "bug"
+	}
+	page := strings.TrimSpace(input.Body.Page)
+	if page == "" {
+		page = "workspace"
+	}
+	feedbackID := uuid.NewString()
+
+	log.Printf("[LIFTX Feedback] id=%s user=%s category=%s page=%s message=%q", feedbackID, userID, category, page, msg)
+
+	delivered := false
+	if webhookURL := strings.TrimSpace(os.Getenv("LIFTX_FEEDBACK_WEBHOOK_URL")); webhookURL != "" {
+		delivered = true
+		go func(id, uid, cat, pg, text, ua, target string) {
+			summary := fmt.Sprintf("**[LIFTX %s]** (`%s`)\n%s\n_User:_ `%s` · _ID:_ `%s`", strings.ToUpper(cat), pg, text, uid, id)
+			if ua != "" {
+				summary += fmt.Sprintf("\n_Client:_ %s", ua)
+			}
+			body, _ := json.Marshal(map[string]string{
+				"content": summary,
+				"text":    summary,
+			})
+			reqCtx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+			defer cancel()
+			req, err := http.NewRequestWithContext(reqCtx, http.MethodPost, target, bytes.NewReader(body))
+			if err != nil {
+				return
+			}
+			req.Header.Set("Content-Type", "application/json")
+			resp, err := (&http.Client{Timeout: 4 * time.Second}).Do(req)
+			if err == nil && resp != nil {
+				_ = resp.Body.Close()
+			}
+		}(feedbackID, userID, category, page, msg, strings.TrimSpace(input.Body.UserAgent), webhookURL)
+	}
+
+	out := &FeedbackSubmitOutput{}
+	out.Body.OK = true
+	out.Body.ID = feedbackID
+	out.Body.Delivered = delivered
+	return out, nil
 }

@@ -1907,6 +1907,14 @@
         body: JSON.stringify(payload || {})
       });
       return res.json();
+    },
+    submitFeedback: async function (payload) {
+      await ensureBackendSession();
+      const res = await apiFetch('/personal-os/feedback', {
+        method: 'POST',
+        body: JSON.stringify(payload || {})
+      });
+      return res.json();
     }
   };
 

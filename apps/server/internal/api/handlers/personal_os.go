@@ -244,6 +244,16 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 	}, h.handleAICommentReplies)
 
 	huma.Register(api, huma.Operation{
+		OperationID: "personal-os-feedback-submit",
+		Method:      http.MethodPost,
+		Path:        "/personal-os/feedback",
+		Summary:     "Submit an in-app bug report or product feedback",
+		Description: "Captures user bug reports and feedback, logs them cleanly, and forwards to LIFTX_FEEDBACK_WEBHOOK_URL when configured.",
+		Tags:        []string{"PersonalSocialOS"},
+		Middlewares: huma.Middlewares{authMiddleware},
+	}, h.handleSubmitFeedback)
+
+	huma.Register(api, huma.Operation{
 		OperationID: "personal-os-policy-set",
 		Method:      http.MethodPost,
 		Path:        "/personal-os/policy",
