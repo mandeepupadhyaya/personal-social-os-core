@@ -319,13 +319,6 @@
           rem = rem.slice(cut).trim();
         }
         if (rem) parts.push(rem);
-        if (parts.length === 1 && s.length > 90) {
-          var half = Math.ceil(s.length / 2);
-          var mid = s.lastIndexOf(' ', half);
-          if (mid >= Math.floor(s.length * 0.25)) {
-            parts = [s.slice(0, mid).trim(), s.slice(mid).trim()];
-          }
-        }
         return parts;
       }
 
@@ -343,16 +336,16 @@
             '</div>';
         } else if (activeTab === 'x') {
           var cards = splitXThread(text, 275);
-          if (cards.length === 1) cards.push('Scheduled cleanly across X & Threads with per-post character limits.');
           var maxCardLen = cards.reduce(function (m, c) { return Math.max(m, c.length); }, 0);
           var withinLimit = maxCardLen <= 280;
+          var xHeaderLabel = cards.length === 1 ? 'X Single Post (1 post)' : ('X Connected Thread (' + cards.length + ' posts)');
           var itemsHtml = cards.map(function (c, i) {
             var isLast = i === cards.length - 1;
             return '<div class="thread-preview-item"><div class="thread-preview-rail"><span class="avatar-chip" style="width:30px;height:30px;font-size:11px;">LX</span>' + (isLast ? '' : '<div class="thread-preview-line"></div>') + '</div><div style="flex:1;min-width:0;' + (isLast ? '' : 'padding-bottom:12px;') + '"><div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:3px;gap:8px;"><strong>LIFTX Creator</strong><span class="thread-badge">' + (i + 1) + '/' + cards.length + ' · ' + c.length + '/280</span></div><div style="font-size:13px;line-height:1.45;word-break:break-word;">' + esc(c) + '</div></div></div>';
           }).join('');
           output.innerHTML =
             '<div class="native-preview-frame">' +
-              '<div class="native-preview-chrome"><span><span class="plat-dot x" style="margin-right:6px;"></span>X Connected Thread (' + cards.length + ' posts)</span><span class="kpi-delta ' + (withinLimit ? 'up' : 'warn') + '">' + (withinLimit ? 'Within 280' : 'Over 280') + '</span></div>' +
+              '<div class="native-preview-chrome"><span><span class="plat-dot x" style="margin-right:6px;"></span>' + xHeaderLabel + '</span><span class="kpi-delta ' + (withinLimit ? 'up' : 'warn') + '">' + (withinLimit ? 'Within 280' : 'Over 280') + '</span></div>' +
               '<div class="native-preview-body">' + itemsHtml + '</div>' +
             '</div>';
         } else if (activeTab === 'ig') {
