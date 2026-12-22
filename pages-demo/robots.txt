@@ -1,5 +1,7 @@
 User-agent: *
 Allow: /
-Disallow: /admin.html
+Disallow: /workspace.html
+Disallow: /setup.html
+Disallow: /personal-os.html
 
 Sitemap: https://liftx.me/sitemap.xml

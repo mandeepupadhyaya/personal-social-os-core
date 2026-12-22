@@ -77,30 +77,7 @@
   }
 
   function defaultAchievements() {
-    return [
-      {
-        id: 'ach-1',
-        headline: 'Zero-downtime database cutover to multi-region cluster',
-        body: 'Completed our primary PostgreSQL migration across 3 regions with 0ms user-facing downtime and 42% lower p99 read latency.',
-        category: 'Achievement',
-        photos: [{ id: 'p-1', name: 'latency-graph.png', url: makeSampleImageDataUrl('Latency -42%', '#18181B') }],
-        targetPlatforms: ['li', 'x', 'th'],
-        allowAutoUpload: true,
-        status: 'Ready for AI Auto-Upload',
-        createdAt: new Date(Date.now() - 86400000).toISOString()
-      },
-      {
-        id: 'ach-2',
-        headline: 'Reached 10,000 weekly active builders on Personal Social OS',
-        body: 'Thank you to everyone testing autonomous scheduling workflows and sharing candid feedback every week.',
-        category: 'Milestone',
-        photos: [],
-        targetPlatforms: ['li', 'x', 'ig', 'th', 'fb'],
-        allowAutoUpload: false,
-        status: 'Awaiting Verification',
-        createdAt: new Date(Date.now() - 172800000).toISOString()
-      }
-    ];
+    return [];
   }
 
   function defaultTemplates() {

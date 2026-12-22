@@ -340,7 +340,7 @@
 <body>
   <div id="workspace-app"></div>
   <div id="alex-root" class="alex-dock"></div>
-  <script src="app.js?v=20261223b"></script>
+  <script src="app.js?v=20261223c"></script>
   <script>
     (function () {
       const A = window.App;
@@ -1465,32 +1465,55 @@
           { id: 'failed', label: 'Failed' }
         ].map(f => `<button type="button" class="chip-pill ${queueFilter === f.id ? 'active' : ''}" data-q-filter="${f.id}">${f.label} (${counts[f.id]})</button>`).join('');
 
+        const sanitizeDeliveryText = (txt) => String(txt || '').replace(/\bOpenPost\b/gi, 'LIFTX');
+        const isUncertainDelivery = (d) => {
+          if (!d || d.reconciledState) return false;
+          const st = String(d.status || '').toLowerCase();
+          if (st === 'uncertain_timeout' || st === 'ambiguous') return true;
+          if (st === 'failed' && (/may have accepted|reconcil|before retrying/i.test(String(d.error || '')) || d.retryable === false)) return true;
+          return false;
+        };
+        const displayDestStatus = (d) => {
+          if (d && d.reconciledState === 'published') return 'published (reconciled)';
+          if (d && d.reconciledState === 'not_published') return 'confirmed not published';
+          if (isUncertainDelivery(d)) return 'needs reconciliation';
+          return String((d && d.status) || 'queued');
+        };
         const queueHtml = filteredQueue.map(item => {
           const isExp = expandedQueueId === item.id;
           const isBackend = !!(item.backend || !String(item.id).startsWith('q-'));
-          const hasFailed = (item.destinations || []).some(d => d.status === 'failed');
+          const dests = item.destinations || [];
+          const hasUnreconciledUncertain = dests.some(d => isUncertainDelivery(d));
+          const hasRetryableFailed = dests.some(d => (d.status === 'failed' && !isUncertainDelivery(d) && d.reconciledState !== 'published') || d.reconciledState === 'not_published');
           const isScheduled = String(item.status || '').toLowerCase() === 'scheduled';
-          const destBadges = (item.destinations || []).map(d => {
+          const destBadges = dests.map(d => {
             const p = A.PLATFORMS.find(x => x.id === d.platformId);
-            return `<span class="dest-badge ${d.status}">${platformIconSvg(d.platformId, 12)}<span>${p ? p.name : d.platformId} · ${d.status}</span></span>`;
+            const badgeCls = d.reconciledState === 'published' ? 'published' : (isUncertainDelivery(d) ? 'warn' : d.status);
+            return `<span class="dest-badge ${badgeCls}">${platformIconSvg(d.platformId, 12)}<span>${p ? p.name : d.platformId} · ${displayDestStatus(d)}</span></span>`;
           }).join('');
           const expHtml = isExp ? `
             <div class="queue-expanded">
-              ${(item.destinations || []).map(d => {
+              ${dests.map((d, dIdx) => {
                 const p = A.PLATFORMS.find(x => x.id === d.platformId);
+                const uncertain = isUncertainDelivery(d);
+                const cleanMsg = sanitizeDeliveryText(d.error || d.caption || '');
                 return `
                   <div class="check-row" style="flex-wrap:wrap;">
                     <div style="min-width:180px;flex:1;">
-                      <div style="font-weight:600;font-size:12.5px;">${p ? p.name : d.platformId} — ${d.status}</div>
-                      <div class="small muted">${esc(d.error || d.caption || '')}</div>
+                      <div style="font-weight:600;font-size:12.5px;">${p ? p.name : d.platformId} — ${displayDestStatus(d)}</div>
+                      <div class="small muted">${esc(cleanMsg)}</div>
                     </div>
-                    ${d.externalUrl ? `<a class="btn btn-sm" href="${esc(d.externalUrl)}" target="_blank" rel="noopener noreferrer">Live ↗</a>` : ''}
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                      ${uncertain ? `<button type="button" class="btn btn-sm" data-reconcile-pub="${item.id}" data-dest-idx="${dIdx}" data-reconcile-mode="published">Mark Published</button><button type="button" class="btn btn-sm" data-reconcile-pub="${item.id}" data-dest-idx="${dIdx}" data-reconcile-mode="not_published">Confirm Not Published</button>` : ''}
+                      ${d.externalUrl ? `<a class="btn btn-sm" href="${esc(d.externalUrl)}" target="_blank" rel="noopener noreferrer">Live ↗</a>` : ''}
+                    </div>
                   </div>
                 `;
               }).join('')}
-              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
                 ${isBackend ? `<button type="button" class="btn btn-sm" data-refresh-pub="${item.id}">Refresh</button>` : ''}
-                ${(isBackend && hasFailed) ? `<button type="button" class="btn btn-sm btn-primary" data-retry-failed="${item.id}">Retry Failed</button>` : ''}
+                ${(isBackend && hasRetryableFailed && !hasUnreconciledUncertain) ? `<button type="button" class="btn btn-sm btn-primary" data-retry-failed="${item.id}">Retry Failed</button>` : ''}
+                ${(isBackend && hasUnreconciledUncertain) ? `<span class="small muted" style="font-weight:500;">Confirm remote status above before retrying to prevent duplicate posts.</span>` : ''}
                 ${(isBackend && isScheduled) ? `<button type="button" class="btn btn-sm" data-cancel-pub="${item.id}" data-rev="${item.revision || 1}">Cancel</button>` : ''}
                 ${isBackend ? `<button type="button" class="btn btn-sm btn-danger" data-delete-pub="${item.id}" data-rev="${item.revision || 1}">Delete</button>` : ''}
               </div>
@@ -1821,7 +1844,18 @@
           const fullText = String(c.title || c.excerpt || 'Published Post');
           const titleText = fullText.slice(0, 64);
           const avail = String(c.metric_availability || '');
-          const errTag = c.error_code === 'feature_disabled' ? 'Enable analytics' : (c.error_code || 'Pending');
+          const humanizeErr = (code) => {
+            const raw = String(code || '').trim().toLowerCase();
+            if (!raw) return 'Pending';
+            if (raw === 'feature_disabled') return 'Enable analytics';
+            if (raw.includes('nonexistent') || raw.includes(':100:33')) return 'Post unavailable';
+            if (raw.includes('missing_scope') || raw.includes('permission')) return 'Reconnect for insights';
+            if (raw.includes('rate_limit')) return 'Rate limited';
+            if (raw.includes('checkpoint') || raw.includes('expired') || raw.includes('auth')) return 'Reconnect account';
+            if (raw.includes(':')) return 'Insights unavailable';
+            return code;
+          };
+          const errTag = humanizeErr(c.error_code);
           const postUrl = c.external_url || '';
           const eyeSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
           const heartSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>';
@@ -3855,8 +3889,30 @@
               try { const pub = await A.getPublication(btn.dataset.refreshPub); const mapped = A.mapBackendPublication(pub); const st = A.getState(); const idx = st.queue.findIndex(q => q.id === btn.dataset.refreshPub); if (idx >= 0 && mapped) { st.queue[idx] = mapped; A.saveState(st); render(); } } catch (e) {}
             };
           });
+          document.querySelectorAll('[data-reconcile-pub]').forEach(btn => {
+            btn.onclick = () => {
+              const st = A.getState();
+              const pubItem = (st.queue || []).find(q => q.id === btn.dataset.reconcilePub);
+              const dIdx = Number(btn.dataset.destIdx);
+              const mode = btn.dataset.reconcileMode;
+              if (!pubItem || !pubItem.destinations || !pubItem.destinations[dIdx]) return;
+              pubItem.destinations[dIdx].reconciledState = mode;
+              if (mode === 'published') {
+                pubItem.destinations[dIdx].status = 'published';
+                pubItem.destinations[dIdx].error = '';
+                A.toast('Marked as published — retry disabled to prevent duplicates.');
+              } else {
+                A.toast('Confirmed not published — Retry Failed is now unlocked.');
+              }
+              A.saveState(st);
+              render();
+            };
+          });
           document.querySelectorAll('[data-retry-failed]').forEach(btn => {
-            btn.onclick = async () => { try { await A.retryFailedPublication(btn.dataset.retryFailed); await A.syncBackendPublications(); render(); } catch (e) {} };
+            btn.onclick = async () => {
+              if (!window.confirm('Retry only the failed destination(s) for this post?')) return;
+              try { await A.retryFailedPublication(btn.dataset.retryFailed); await A.syncBackendPublications(); render(); } catch (e) {}
+            };
           });
           document.querySelectorAll('[data-cancel-pub]').forEach(btn => {
             btn.onclick = async () => { try { await A.cancelPublication(btn.dataset.cancelPub, Number(btn.dataset.rev) || 1); await A.syncBackendPublications(); render(); } catch (e) {} };
