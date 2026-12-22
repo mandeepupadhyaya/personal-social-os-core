@@ -17,7 +17,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=20261216n">
+  <link rel="stylesheet" href="styles.css?v=20261223a">
   <style>
     /* LIFTX v2 — Collapsible Slim-Rail Shell + Graph-First Portfolio Dashboard */
     :root {
@@ -293,9 +293,11 @@
       .main-area, .app-shell.rail-pinned .main-area { margin-left: 0 !important; }
       .lx-topbar { padding: 0 14px; }
       .lx-profile-name { display: none; }
-      .workspace-content { padding: 14px 14px 80px !important; }
+      .workspace-content { padding: 14px 14px calc(94px + env(safe-area-inset-bottom)) !important; }
       .lx-plat-dock { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .lx-tall-chart, .lx-tall-chart svg { min-height: 260px; }
+      .alex-dock { right: 14px; bottom: calc(74px + env(safe-area-inset-bottom)); }
+      .alex-panel { position: fixed; left: 8px; right: 8px; bottom: calc(68px + env(safe-area-inset-bottom)); width: auto; max-width: none; height: min(72dvh, 520px); border-radius: 18px; }
     }
 
     /* Alex — Floating LIFTX AI Bot */
@@ -3828,23 +3830,33 @@
         `;
       }
 
+      let lastRenderedSpace = null;
       function renderApp() {
         const s = A.getState();
         A.applyTheme(s.theme);
+        const spaceChanged = lastRenderedSpace !== null && lastRenderedSpace !== space;
+        const prevScrollY = window.scrollY || 0;
+        lastRenderedSpace = space;
         const bodyHtml = space === 'dashboard'
           ? renderDashboardSpace(s)
           : (space === 'write' ? renderWriteSpace(s) : (space === 'schedule' ? renderScheduleSpace(s) : renderLibrarySpace(s)));
         document.getElementById('workspace-app').innerHTML = `
+          ${syncingQueue ? '<div class="lx-sync-bar" aria-hidden="true"></div>' : ''}
           <div class="app-shell ${sidebarPinned ? 'rail-pinned' : ''}">
             ${renderSidebar(s)}
             <div class="main-area">
               ${renderTopbar(s)}
-              <main class="workspace-content">${bodyHtml}</main>
+              <main class="workspace-content ${spaceChanged ? 'lx-space-enter' : ''}">${bodyHtml}</main>
             </div>
             ${renderMobileBottomNav(s)}
           </div>
         `;
         bindEvents();
+        if (spaceChanged) {
+          window.scrollTo({ top: 0, behavior: 'auto' });
+        } else if (prevScrollY > 0) {
+          window.scrollTo(0, prevScrollY);
+        }
       }
 
       function render() {
