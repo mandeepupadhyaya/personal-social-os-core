@@ -984,13 +984,14 @@
       photosCount: mediaCount,
       destinations: renditions.map(function (r) {
         const platKey = String(r.platform || '').toLowerCase();
+        const extUrl = r.external_url || (platKey === 'linkedin' && r.external_id && String(r.external_id).startsWith('urn:li:') ? ('https://www.linkedin.com/feed/update/' + encodeURIComponent(r.external_id)) : '');
         return {
           id: r.id || '',
           socialAccountId: r.social_account_id || '',
           platformId: FRONTEND_PLATFORM_MAP[platKey] || platKey,
           status: r.status || pub.status || 'queued',
           caption: r.body || '',
-          externalUrl: r.external_url || '',
+          externalUrl: extUrl,
           error: r.error_message || '',
           retryable: r.error_retryable !== false,
           checkedStatus: false

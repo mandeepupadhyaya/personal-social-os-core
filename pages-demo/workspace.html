@@ -1348,7 +1348,9 @@
           const dayItems = (byDate[key] || []).slice().sort((a, b) => new Date(a.scheduledFor) - new Date(b.scheduledFor));
           const pills = dayItems.slice(0, 3).map(it => {
             const b = queueItemBucket(it);
-            const firstPlat = (it.destinations && it.destinations[0]) ? it.destinations[0].platformId : 'li';
+            const dests = it.destinations || [];
+            const repDest = b === 'failed' ? (dests.find(x => x.status === 'failed' || x.status === 'uncertain_timeout') || dests[0]) : dests[0];
+            const firstPlat = repDest ? repDest.platformId : 'li';
             return `
               <div class="cal-event-pill ${b}" draggable="true" data-cal-event="${it.id}" title="${esc(it.headline)}">
                 ${platformIconSvg(firstPlat, 11)}
@@ -1362,7 +1364,7 @@
             <div class="cal-cell ${inMonth ? '' : 'other-month'} ${isToday ? 'today' : ''} ${isSel ? 'selected' : ''}" data-cal-day="${key}" data-drop-date="${key}">
               <div class="cal-cell-head">
                 <span class="cal-day-num">${d.getDate()}</span>
-                <button type="button" class="cal-add-btn" data-quick-sched="${key}:10" title="Quick schedule">+</button>
+                <button type="button" class="cal-add-btn" data-quick-sched="${key}:10" title="Quick schedule" aria-label="Quick schedule on ${key}">+</button>
               </div>
               ${pills}${more}
             </div>
@@ -1541,17 +1543,24 @@
             const badgeCls = d.reconciledState === 'published' ? 'published' : (isUncertainDelivery(d) ? 'warn' : d.status);
             return `<span class="dest-badge ${badgeCls}">${platformIconSvg(d.platformId, 12)}<span>${p ? p.name : d.platformId} · ${displayDestStatus(d)}</span></span>`;
           }).join('');
+          const fmtSchedDt = (iso) => {
+            const dt = new Date(iso);
+            if (isNaN(dt.getTime())) return String(iso || '');
+            return dt.toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
+          };
           const expHtml = isExp ? `
             <div class="queue-expanded">
               ${dests.map((d, dIdx) => {
                 const p = A.PLATFORMS.find(x => x.id === d.platformId);
                 const uncertain = isUncertainDelivery(d);
-                const cleanMsg = sanitizeDeliveryText(d.error || d.caption || '');
+                const cleanErr = d.error ? sanitizeDeliveryText(d.error) : '';
+                const cleanCap = d.caption ? sanitizeDeliveryText(d.caption) : '';
                 return `
-                  <div class="check-row" style="flex-wrap:wrap;">
+                  <div class="check-row" style="flex-wrap:wrap;align-items:flex-start;">
                     <div style="min-width:180px;flex:1;">
                       <div style="font-weight:600;font-size:12.5px;">${p ? p.name : d.platformId} — ${displayDestStatus(d)}</div>
-                      <div class="small muted">${esc(cleanMsg)}</div>
+                      ${cleanErr ? `<div class="small" style="color:${uncertain ? 'var(--lx-amber)' : '#DC2626'};margin-top:3px;line-height:1.45;">${esc(cleanErr)}</div>` : ''}
+                      ${cleanCap ? `<div class="small muted" style="white-space:pre-wrap;word-break:break-word;margin-top:4px;line-height:1.48;">${esc(cleanCap)}</div>` : ''}
                     </div>
                     <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
                       ${uncertain ? `<button type="button" class="btn btn-sm" data-reconcile-pub="${item.id}" data-dest-idx="${dIdx}" data-reconcile-mode="published">Mark Published</button><button type="button" class="btn btn-sm" data-reconcile-pub="${item.id}" data-dest-idx="${dIdx}" data-reconcile-mode="not_published">Confirm Not Published</button>` : ''}
@@ -1561,11 +1570,11 @@
                 `;
               }).join('')}
               <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-                ${isBackend ? `<button type="button" class="btn btn-sm" data-refresh-pub="${item.id}">Refresh</button>` : ''}
+                ${isBackend ? `<button type="button" class="btn btn-sm" data-refresh-pub="${item.id}">Refresh Status</button>` : ''}
                 ${(isBackend && hasRetryableFailed && !hasUnreconciledUncertain) ? `<button type="button" class="btn btn-sm btn-primary" data-retry-failed="${item.id}">Retry Failed</button>` : ''}
                 ${(isBackend && hasUnreconciledUncertain) ? `<span class="small muted" style="font-weight:500;">Confirm remote status above before retrying to prevent duplicate posts.</span>` : ''}
                 ${(isBackend && isScheduled) ? `<button type="button" class="btn btn-sm" data-cancel-pub="${item.id}" data-rev="${item.revision || 1}">Cancel</button>` : ''}
-                ${isBackend ? `<button type="button" class="btn btn-sm btn-danger" data-delete-pub="${item.id}" data-rev="${item.revision || 1}">Delete</button>` : ''}
+                ${isBackend ? `<button type="button" class="btn btn-sm btn-danger" data-delete-pub="${item.id}" data-rev="${item.revision || 1}" title="Removes this record from LIFTX only; already-published posts on social networks stay live">Remove Record</button>` : ''}
               </div>
             </div>
           ` : '';
@@ -1574,7 +1583,7 @@
               <div class="queue-card-top">
                 <div>
                   <div style="font-weight:600;font-size:14px;">${esc(item.headline)}</div>
-                  <div class="small muted">${new Date(item.scheduledFor).toLocaleString()}</div>
+                  <div class="small muted">${esc(fmtSchedDt(item.scheduledFor))}</div>
                 </div>
                 <button type="button" class="btn btn-sm" data-toggle-q="${item.id}">${isExp ? 'Hide' : 'Inspect'}</button>
               </div>
@@ -4003,7 +4012,10 @@
             btn.onclick = async () => { try { await A.cancelPublication(btn.dataset.cancelPub, Number(btn.dataset.rev) || 1); await A.syncBackendPublications(); render(); } catch (e) {} };
           });
           document.querySelectorAll('[data-delete-pub]').forEach(btn => {
-            btn.onclick = async () => { try { await A.deletePublication(btn.dataset.deletePub, Number(btn.dataset.rev) || 1); await A.syncBackendPublications(); render(); } catch (e) {} };
+            btn.onclick = async () => {
+              if (!window.confirm('Remove this record from LIFTX? Already-published posts on LinkedIn, Instagram, Facebook, or Threads will remain live.')) return;
+              try { await A.deletePublication(btn.dataset.deletePub, Number(btn.dataset.rev) || 1); await A.syncBackendPublications(); render(); } catch (e) {}
+            };
           });
         }
 
