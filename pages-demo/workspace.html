@@ -1093,6 +1093,13 @@
             <div>
               <label class="field-label" for="w-body">Body</label>
               <textarea class="textarea" id="w-body" rows="6" placeholder="Write once...">${esc(draft.body)}</textarea>
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px;" aria-label="Hashtag groups">
+                <span class="small muted" style="font-size:11px;font-weight:600;">Hashtag Groups:</span>
+                <button type="button" class="chip-pill" style="font-size:11px;padding:3px 9px;" data-ht-group="#buildinpublic #indiehackers #founders">+ Build in Public</button>
+                <button type="button" class="chip-pill" style="font-size:11px;padding:3px 9px;" data-ht-group="#softwareengineering #architecture #devops">+ Engineering</button>
+                <button type="button" class="chip-pill" style="font-size:11px;padding:3px 9px;" data-ht-group="#productlaunch #saas #shipping">+ Product Launch</button>
+                <button type="button" class="chip-pill" style="font-size:11px;padding:3px 9px;" data-ht-group="#ai #builders #productivity">+ AI &amp; Builders</button>
+              </div>
             </div>
           </div>
         `;
@@ -3605,6 +3612,17 @@
         }
 
         if (space === 'write') {
+          document.querySelectorAll('[data-ht-group]').forEach(btn => {
+            btn.onclick = () => {
+              const tags = String(btn.dataset.htGroup || '').trim();
+              if (!tags) return;
+              const cur = String(draft.body || '').trim();
+              const missing = tags.split(/\s+/).filter(t => !cur.toLowerCase().includes(t.toLowerCase()));
+              if (!missing.length) { A.toast('Hashtag group already in draft'); return; }
+              draft.body = cur ? (cur + '\n\n' + missing.join(' ')) : missing.join(' ');
+              markSaved(); A.toast('Inserted ' + missing.length + ' hashtags'); render();
+            };
+          });
           document.querySelectorAll('[data-comp-mode]').forEach(btn => {
             btn.onclick = () => {
               const prevMode = draft.composerMode;

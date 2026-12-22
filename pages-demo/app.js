@@ -1761,6 +1761,25 @@
           <span class="small"><strong>Global Pause</strong> (halt all scheduled publishing)</span>
           <input type="checkbox" id="sa-rule-global-pause" ${s.globalPause ? 'checked' : ''}>
         </label>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px;">
+          <div>
+            <label class="field-label" for="sa-rule-cadence-days" style="font-size:11px;">Posting Cadence</label>
+            <select id="sa-rule-cadence-days" class="input" style="font-size:12px;padding:6px 8px;">
+              <option value="weekdays" ${(s.cadenceDays || 'weekdays') === 'weekdays' ? 'selected' : ''}>Mon–Fri (Weekdays)</option>
+              <option value="tue_thu" ${s.cadenceDays === 'tue_thu' ? 'selected' : ''}>Tue &amp; Thu (Light)</option>
+              <option value="daily" ${s.cadenceDays === 'daily' ? 'selected' : ''}>Daily (7 days)</option>
+              <option value="manual" ${s.cadenceDays === 'manual' ? 'selected' : ''}>Manual / Ad-hoc</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-label" for="sa-rule-cadence-win" style="font-size:11px;">Preferred Window</label>
+            <select id="sa-rule-cadence-win" class="input" style="font-size:12px;padding:6px 8px;">
+              <option value="morning" ${(s.cadenceWindow || 'morning') === 'morning' ? 'selected' : ''}>Morning (09:00–11:30)</option>
+              <option value="midday" ${s.cadenceWindow === 'midday' ? 'selected' : ''}>Midday (12:00–15:00)</option>
+              <option value="evening" ${s.cadenceWindow === 'evening' ? 'selected' : ''}>Evening (18:00–21:00)</option>
+            </select>
+          </div>
+        </div>
         <div class="small muted" style="line-height:1.45;">• <strong>Approval Gate:</strong> Human approval required by default before any post publishes.<br>• <strong>Retry Policy:</strong> Uncertain timeouts pause for human reconciliation to prevent duplicates.<br>• <strong>Timezone:</strong> ${escapeHtml(tz)}</div>
       </div>`;
     const rows = PLATFORMS.map(p => {
@@ -1790,6 +1809,10 @@
       const st = loadState();
       const gp = document.getElementById('sa-rule-global-pause');
       if (gp) st.globalPause = gp.checked;
+      const cd = document.getElementById('sa-rule-cadence-days');
+      if (cd) st.cadenceDays = cd.value;
+      const cw = document.getElementById('sa-rule-cadence-win');
+      if (cw) st.cadenceWindow = cw.value;
       document.querySelectorAll('[data-rule-pause]').forEach(cb => {
         st.accounts[cb.dataset.rulePause].rules.paused = cb.checked;
       });
