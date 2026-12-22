@@ -34,21 +34,10 @@
           window.location.replace(destination + (query ? '?' + query : ''));
           return;
         }
-        var searchParams = new URLSearchParams(window.location.search);
-        if (searchParams.get('preview') === '1') return;
-        var raw = localStorage.getItem('social_media_agent_v2');
-        if (raw) {
-          var s = JSON.parse(raw);
-          if (s && s.auth && s.auth.signedIn && s.backend && s.backend.token) {
-            s.sessionActive = true;
-            localStorage.setItem('social_media_agent_v2', JSON.stringify(s));
-            window.location.replace('workspace.html');
-          }
-        }
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=20261223c">
+  <link rel="stylesheet" href="styles.css?v=20261223d">
 </head>
 <body class="landing-page">
   <a href="#main-content" class="skip-link">Skip to content</a>
@@ -62,9 +51,10 @@
           <a href="#studio-demo">Live Studio</a>
           <a href="#shift">Why LIFTX</a>
           <a href="#features">Features</a>
+          <a href="#pricing">Pricing</a>
         </nav>
         <div class="lp-nav-actions">
-          <a href="signin.html" class="lp-btn-white" style="height:36px;padding:0 15px;font-size:13px;">Sign In</a>
+          <a href="signin.html" id="lp-nav-signin" class="lp-btn-white" style="height:36px;padding:0 15px;font-size:13px;">Sign In</a>
           <a href="workspace.html" class="lp-btn-blue" style="height:36px;padding:0 16px;font-size:13px;">Open Workspace →</a>
           <button type="button" class="lp-mobile-toggle" id="lp-mobile-menu-btn" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="lp-mobile-drawer">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
@@ -75,12 +65,13 @@
         <a href="#studio-demo">Live Studio</a>
         <a href="#shift">Why LIFTX</a>
         <a href="#features">Features</a>
+        <a href="#pricing">Pricing</a>
         <a href="security.html">Data Security</a>
       </nav>
     </header>
 
     <main id="main-content" class="lp-container">
-      <section class="lp-hero anim-block anim-d1">
+      <section class="lp-hero">
         <h1 class="lp-h1">Publish once, everywhere.</h1>
         <p class="lp-lead">
           LIFTX writes, previews, verifies Instagram crops, schedules across your calendar, and tracks per-platform growth in one calm studio.
@@ -92,7 +83,7 @@
         <div class="lp-hero-note">Works seamlessly on laptops &amp; mobile phones · 5 social networks connected</div>
       </section>
 
-      <section id="studio-demo" class="lp-showcase anim-block anim-d2" aria-label="Interactive Workspace Preview">
+      <section id="studio-demo" class="lp-showcase" aria-label="Interactive Workspace Preview">
         <div class="lp-showcase-bar">
           <div style="display:flex;align-items:center;gap:12px;">
             <div class="lp-window-dots"><span></span><span></span><span></span></div>
@@ -101,7 +92,9 @@
           <div class="segmented-control" id="lp-mode-tabs" role="tablist" aria-label="Platform preview tabs">
             <button type="button" role="tab" aria-selected="true" class="seg-btn active" data-lp-tab="li">LinkedIn</button>
             <button type="button" role="tab" aria-selected="false" class="seg-btn" data-lp-tab="x">X Thread</button>
-            <button type="button" role="tab" aria-selected="false" class="seg-btn" data-lp-tab="ig">Instagram Crop</button>
+            <button type="button" role="tab" aria-selected="false" class="seg-btn" data-lp-tab="ig">Instagram</button>
+            <button type="button" role="tab" aria-selected="false" class="seg-btn" data-lp-tab="th">Threads</button>
+            <button type="button" role="tab" aria-selected="false" class="seg-btn" data-lp-tab="fb">Facebook</button>
             <button type="button" role="tab" aria-selected="false" class="seg-btn" data-lp-tab="cal">Calendar</button>
           </div>
         </div>
@@ -113,7 +106,7 @@
               <span class="kpi-delta up">Preflight Ready · 5/5</span>
             </div>
             <label class="field-label" for="lp-live-input">Edit below to see live platform adaptation</label>
-            <textarea id="lp-live-input" class="textarea" rows="4" style="margin-bottom:12px;">We just unified our publishing studio: write once, check Instagram aspect ratios automatically, drag-reorder carousel slides, and track growth per network.</textarea>
+            <textarea id="lp-live-input" class="textarea" rows="5" style="margin-bottom:12px;min-height:112px;">We just unified our publishing studio: write once, check Instagram aspect ratios automatically, drag-reorder carousel slides, and track growth per network.</textarea>
             <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-top:10px;border-top:1px solid #E2E8F0;">
               <span class="small muted">Instant preview across all 5 channels</span>
               <a href="workspace.html" class="lp-btn-blue" style="height:34px;padding:0 15px;font-size:12.5px;">Launch Studio →</a>
@@ -124,7 +117,7 @@
         </div>
       </section>
 
-      <div class="lp-dock-wrap anim-block anim-d3" aria-label="Supported networks dock">
+      <div class="lp-dock-wrap" aria-label="Supported networks dock">
         <div class="lp-dock">
           <span class="lp-dock-icon li" title="LinkedIn" aria-label="LinkedIn">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 1 1 0-4.125 2.062 2.062 0 0 1 0 4.125zM7.119 20.452H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/></svg>
@@ -227,6 +220,22 @@
     </div>
   </section>
 
+  <section id="pricing" class="lp-section" style="padding-top:0;">
+    <div class="lp-container">
+      <div class="lp-bento-card" style="max-width:760px;margin:0 auto;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:20px;">
+        <div style="max-width:460px;">
+          <span class="lp-bento-tag">Public Beta · ₹0 / month</span>
+          <h2 class="lp-h2" style="font-size:clamp(1.45rem,3vw,1.95rem);margin:8px 0 6px;">Free while in Public Beta.</h2>
+          <p class="lp-bento-desc" style="margin:0;">Connect LinkedIn, X, Instagram, Threads, and Facebook with official OAuth, human approval by default, crop preflight, and live analytics—no credit card required.</p>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;align-items:flex-start;">
+          <a href="signin.html" class="lp-btn-blue">Get Started Free →</a>
+          <span class="small muted">Questions? <a href="mailto:support@liftx.me" style="color:#1D4ED8;text-decoration:underline;">support@liftx.me</a></span>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <footer class="lp-footer-wrap">
     <div class="lp-container">
       <div class="lp-footer-cols">
@@ -240,6 +249,7 @@
             <li><a href="#studio-demo">Live Studio</a></li>
             <li><a href="workspace.html">Workspace</a></li>
             <li><a href="#features">Features</a></li>
+            <li><a href="#pricing">Pricing</a></li>
           </ul>
         </div>
         <div>
@@ -252,10 +262,12 @@
           </ul>
         </div>
         <div>
-          <h4>Account</h4>
+          <h4>Account &amp; Support</h4>
           <ul>
             <li><a href="signin.html">Sign In</a></li>
             <li><a href="setup.html">Connect Accounts</a></li>
+            <li><a href="mailto:support@liftx.me">support@liftx.me</a></li>
+            <li><a href="mailto:privacy@liftx.me">privacy@liftx.me</a></li>
           </ul>
         </div>
       </div>
@@ -269,41 +281,78 @@
       var igRatio = '4-5';
       var input = document.getElementById('lp-live-input');
       var output = document.getElementById('lp-preview-output');
+      try {
+        var savedRaw = localStorage.getItem('social_media_agent_v2');
+        var savedObj = savedRaw ? JSON.parse(savedRaw) : null;
+        if (savedObj && savedObj.auth && savedObj.auth.signedIn && savedObj.backend && savedObj.backend.token) {
+          var navSignIn = document.getElementById('lp-nav-signin');
+          if (navSignIn) navSignIn.style.display = 'none';
+        }
+      } catch (e) {}
 
       function esc(s) {
         return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
       }
 
+      function splitXThread(rawText, limit) {
+        var maxLen = limit || 275;
+        var s = String(rawText || '').trim();
+        if (!s) return [''];
+        var parts = [];
+        var rem = s;
+        while (rem.length > maxLen) {
+          var chunk = rem.slice(0, maxLen);
+          var cut = Math.max(chunk.lastIndexOf('. '), chunk.lastIndexOf('! '), chunk.lastIndexOf('? '));
+          if (cut >= Math.floor(maxLen * 0.45)) {
+            cut += 1;
+          } else {
+            var sp = chunk.lastIndexOf(' ');
+            cut = sp >= Math.floor(maxLen * 0.35) ? sp : maxLen;
+          }
+          parts.push(rem.slice(0, cut).trim());
+          rem = rem.slice(cut).trim();
+        }
+        if (rem) parts.push(rem);
+        if (parts.length === 1 && s.length > 90) {
+          var half = Math.ceil(s.length / 2);
+          var mid = s.lastIndexOf(' ', half);
+          if (mid >= Math.floor(s.length * 0.25)) {
+            parts = [s.slice(0, mid).trim(), s.slice(mid).trim()];
+          }
+        }
+        return parts;
+      }
+
       function renderPreview() {
-        var text = (input && input.value.trim()) || 'Write once, publish everywhere with LiftX.';
+        var text = (input && input.value.trim()) || 'Write once, publish everywhere with LIFTX.';
         if (activeTab === 'li') {
           output.innerHTML =
             '<div class="native-preview-frame">' +
               '<div class="native-preview-chrome"><span><span class="plat-dot li" style="margin-right:6px;"></span>LinkedIn Native Card</span><span class="small muted">' + text.length + ' / 3000</span></div>' +
               '<div class="native-preview-body">' +
-                '<div class="preview-author"><span class="avatar-chip" style="width:32px;height:32px;font-size:12px;">LX</span><div><div style="font-weight:600;font-size:13px;">LiftX Creator</div><div class="small muted">Founder · Just now · 🌐</div></div></div>' +
-                '<div style="font-size:13.5px;line-height:1.5;white-space:pre-wrap;">' + esc(text) + '</div>' +
+                '<div class="preview-author"><span class="avatar-chip" style="width:32px;height:32px;font-size:12px;">LX</span><div><div style="font-weight:600;font-size:13px;">LIFTX Creator</div><div class="small muted">Founder · Just now · 🌐</div></div></div>' +
+                '<div style="font-size:13.5px;line-height:1.5;white-space:pre-wrap;word-break:break-word;">' + esc(text) + '</div>' +
               '</div>' +
               '<div class="native-action-bar"><span>👍 Like</span><span>💬 Comment</span><span>↻ Repost</span><span>✈ Send</span></div>' +
             '</div>';
         } else if (activeTab === 'x') {
-          var half = Math.ceil(text.length / 2);
-          var splitAt = text.lastIndexOf(' ', half);
-          if (splitAt < Math.floor(text.length * 0.25)) splitAt = text.indexOf(' ', half);
-          var p1 = splitAt > 0 ? text.slice(0, splitAt).trim() : text;
-          var p2 = (splitAt > 0 ? text.slice(splitAt).trim() : '') || 'Scheduled cleanly across X & Threads with per-post character limits.';
+          var cards = splitXThread(text, 275);
+          if (cards.length === 1) cards.push('Scheduled cleanly across X & Threads with per-post character limits.');
+          var maxCardLen = cards.reduce(function (m, c) { return Math.max(m, c.length); }, 0);
+          var withinLimit = maxCardLen <= 280;
+          var itemsHtml = cards.map(function (c, i) {
+            var isLast = i === cards.length - 1;
+            return '<div class="thread-preview-item"><div class="thread-preview-rail"><span class="avatar-chip" style="width:30px;height:30px;font-size:11px;">LX</span>' + (isLast ? '' : '<div class="thread-preview-line"></div>') + '</div><div style="flex:1;min-width:0;' + (isLast ? '' : 'padding-bottom:12px;') + '"><div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:3px;gap:8px;"><strong>LIFTX Creator</strong><span class="thread-badge">' + (i + 1) + '/' + cards.length + ' · ' + c.length + '/280</span></div><div style="font-size:13px;line-height:1.45;word-break:break-word;">' + esc(c) + '</div></div></div>';
+          }).join('');
           output.innerHTML =
             '<div class="native-preview-frame">' +
-              '<div class="native-preview-chrome"><span><span class="plat-dot x" style="margin-right:6px;"></span>X Connected Thread (2 posts)</span><span class="kpi-delta up">Within 280</span></div>' +
-              '<div class="native-preview-body">' +
-                '<div class="thread-preview-item"><div class="thread-preview-rail"><span class="avatar-chip" style="width:30px;height:30px;font-size:11px;">LX</span><div class="thread-preview-line"></div></div><div style="flex:1;padding-bottom:12px;"><div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:3px;"><strong>LIFTX Creator</strong><span class="thread-badge">1/2</span></div><div style="font-size:13px;line-height:1.45;">' + esc(p1) + '</div></div></div>' +
-                '<div class="thread-preview-item"><div class="thread-preview-rail"><span class="avatar-chip" style="width:30px;height:30px;font-size:11px;">LX</span></div><div style="flex:1;"><div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:3px;"><strong>LIFTX Creator</strong><span class="thread-badge">2/2</span></div><div style="font-size:13px;line-height:1.45;">' + esc(p2) + '</div></div></div>' +
-              '</div>' +
+              '<div class="native-preview-chrome"><span><span class="plat-dot x" style="margin-right:6px;"></span>X Connected Thread (' + cards.length + ' posts)</span><span class="kpi-delta ' + (withinLimit ? 'up' : 'warn') + '">' + (withinLimit ? 'Within 280' : 'Over 280') + '</span></div>' +
+              '<div class="native-preview-body">' + itemsHtml + '</div>' +
             '</div>';
         } else if (activeTab === 'ig') {
           var ratioCss = igRatio === '1-1' ? '1 / 1' : (igRatio === '191-1' ? '1.91 / 1' : '4 / 5');
-          var ratioDim = igRatio === '1-1' ? '1080 × 1080 (1:1)' : (igRatio === '191-1' ? '1080 × 566 (1.91:1)' : '1080 × 1350 (4:5)');
-          var boxW = igRatio === '191-1' ? '220px' : (igRatio === '1-1' ? '164px' : '142px');
+          var ratioDim = igRatio === '1-1' ? '1080×1080 · 1:1' : (igRatio === '191-1' ? '1080×566 · 1.91:1' : '1080×1350 · 4:5');
+          var boxW = igRatio === '191-1' ? '240px' : (igRatio === '1-1' ? '200px' : '196px');
           output.innerHTML =
             '<div class="native-preview-frame">' +
               '<div class="native-preview-chrome">' +
@@ -315,10 +364,10 @@
                 '</div>' +
               '</div>' +
               '<div style="background:#0F172A;padding:18px;display:flex;justify-content:center;align-items:center;">' +
-                '<div style="position:relative;width:' + boxW + ';aspect-ratio:' + ratioCss + ';border:2px solid #60A5FA;border-radius:10px;background:linear-gradient(145deg,#1D4ED8 0%,#2563EB 55%,#0F172A 100%);display:flex;flex-direction:column;justify-content:space-between;padding:12px;color:#FFFFFF;box-shadow:0 8px 24px rgba(0,0,0,0.35);transition:all 0.2s ease;">' +
-                  '<div style="display:flex;justify-content:space-between;font-size:9.5px;font-weight:700;letter-spacing:0.06em;color:#BAE6FD;"><span>SLIDE 1/3</span><span>' + ratioDim + '</span></div>' +
-                  '<div style="font-size:12px;font-weight:600;line-height:1.35;">' + esc(text.slice(0, 72)) + (text.length > 72 ? '…' : '') + '</div>' +
-                  '<div style="font-size:9.5px;color:rgba(255,255,255,0.75);">@liftx · Safe crop zone</div>' +
+                '<div style="position:relative;width:' + boxW + ';max-width:100%;aspect-ratio:' + ratioCss + ';border:2px solid #60A5FA;border-radius:10px;background:linear-gradient(145deg,#1D4ED8 0%,#2563EB 55%,#0F172A 100%);display:flex;flex-direction:column;justify-content:space-between;padding:12px;color:#FFFFFF;box-shadow:0 8px 24px rgba(0,0,0,0.35);transition:all 0.2s ease;">' +
+                  '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:9.5px;font-weight:700;letter-spacing:0.04em;color:#BAE6FD;white-space:nowrap;"><span>SLIDE 1/3</span><span>' + ratioDim + '</span></div>' +
+                  '<div style="font-size:12px;font-weight:600;line-height:1.35;word-break:break-word;">' + esc(text.slice(0, 72)) + (text.length > 72 ? '…' : '') + '</div>' +
+                  '<div style="font-size:9.5px;color:rgba(255,255,255,0.75);white-space:nowrap;">@liftx · Safe crop zone</div>' +
                 '</div>' +
               '</div>' +
               '<div class="ig-crop-alert ok"><span>✓ Aspect ratio verified within Instagram 4:5–1.91:1 feed bounds.</span></div>' +
@@ -326,6 +375,27 @@
           output.querySelectorAll('[data-lp-ratio]').forEach(function (b) {
             b.onclick = function () { igRatio = b.dataset.lpRatio; renderPreview(); };
           });
+        } else if (activeTab === 'th') {
+          var thOver = text.length > 500;
+          output.innerHTML =
+            '<div class="native-preview-frame">' +
+              '<div class="native-preview-chrome"><span><span class="plat-dot th" style="margin-right:6px;"></span>Threads Native Post</span><span class="kpi-delta ' + (thOver ? 'warn' : 'up') + '">' + text.length + ' / 500</span></div>' +
+              '<div class="native-preview-body">' +
+                '<div class="preview-author"><span class="avatar-chip" style="width:32px;height:32px;font-size:12px;">LX</span><div><div style="font-weight:600;font-size:13px;">@liftx</div><div class="small muted">Just now</div></div></div>' +
+                '<div style="font-size:13.5px;line-height:1.5;white-space:pre-wrap;word-break:break-word;">' + esc(text.slice(0, 500)) + (thOver ? '…' : '') + '</div>' +
+              '</div>' +
+              '<div class="native-action-bar"><span>♡ Like</span><span>💬 Reply</span><span>↻ Repost</span><span>✈ Share</span></div>' +
+            '</div>';
+        } else if (activeTab === 'fb') {
+          output.innerHTML =
+            '<div class="native-preview-frame">' +
+              '<div class="native-preview-chrome"><span><span class="plat-dot fb" style="margin-right:6px;"></span>Facebook Page Post</span><span class="small muted">' + text.length + ' chars</span></div>' +
+              '<div class="native-preview-body">' +
+                '<div class="preview-author"><span class="avatar-chip" style="width:32px;height:32px;font-size:12px;">LX</span><div><div style="font-weight:600;font-size:13px;">LIFTX Page</div><div class="small muted">Just now · Public 🌐</div></div></div>' +
+                '<div style="font-size:13.5px;line-height:1.5;white-space:pre-wrap;word-break:break-word;">' + esc(text) + '</div>' +
+              '</div>' +
+              '<div class="native-action-bar"><span>👍 Like</span><span>💬 Comment</span><span>↗ Share</span></div>' +
+            '</div>';
         } else {
           output.innerHTML =
             '<div class="native-preview-frame">' +

@@ -2500,3 +2500,18 @@ button, a, input, select, textarea, [role="button"] {
   .lx-space-enter, .lp-preview-swap, .lx-sync-bar, .modal { animation: none !important; }
   .lp-reveal { opacity: 1 !important; transform: none !important; transition: none !important; }
 }
+
+/* Landing demo mobile tab scroll — zero clipping on 390px viewports */
+#lp-mode-tabs {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  max-width: 100%;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+#lp-mode-tabs::-webkit-scrollbar { display: none; }
+#lp-mode-tabs .seg-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
