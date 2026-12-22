@@ -17,7 +17,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=20261223a">
+  <link rel="stylesheet" href="styles.css?v=20261223b">
   <style>
     /* LIFTX v2 — Collapsible Slim-Rail Shell + Graph-First Portfolio Dashboard */
     :root {
@@ -338,7 +338,7 @@
 <body>
   <div id="workspace-app"></div>
   <div id="alex-root" class="alex-dock"></div>
-  <script src="app.js?v=20261221b"></script>
+  <script src="app.js?v=20261223a"></script>
   <script>
     (function () {
       const A = window.App;
@@ -1061,11 +1061,11 @@
 
         return `
           <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;flex-wrap:wrap;">
-            <div class="pill-row">${cats}</div>
-            <div class="segmented-control" role="tablist">
-              <button type="button" class="seg-btn ${!isThreadMode && !isStoryMode ? 'active' : ''}" data-comp-mode="single">Single</button>
-              <button type="button" class="seg-btn ${isThreadMode ? 'active' : ''}" data-comp-mode="thread">Thread (${draft.threadPosts.length})</button>
-              <button type="button" class="seg-btn ${isStoryMode ? 'active' : ''}" data-comp-mode="story">Story</button>
+            <div class="pill-row" role="group" aria-label="Post category">${cats}</div>
+            <div class="segmented-control" role="tablist" aria-label="Composer mode">
+              <button type="button" role="tab" aria-selected="${!isThreadMode && !isStoryMode}" class="seg-btn ${!isThreadMode && !isStoryMode ? 'active' : ''}" data-comp-mode="single">Single</button>
+              <button type="button" role="tab" aria-selected="${isThreadMode}" class="seg-btn ${isThreadMode ? 'active' : ''}" data-comp-mode="thread">Thread (${draft.threadPosts.length})</button>
+              <button type="button" role="tab" aria-selected="${isStoryMode}" class="seg-btn ${isStoryMode ? 'active' : ''}" data-comp-mode="story">Story</button>
             </div>
           </div>
 
@@ -1077,12 +1077,12 @@
                   <span class="small" style="font-weight:600;">Channels &amp; Media</span>
                   <span class="photo-counter-badge ${overPhotos ? 'over-limit' : ''}">${limitText}</span>
                 </div>
-                <div class="pill-row" style="margin-bottom:10px;">${targetPills}</div>
-                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <div class="pill-row" style="margin-bottom:10px;" role="group" aria-label="Target channels">${targetPills}</div>
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                   <input type="file" id="photo-file-input" accept="image/*,video/mp4,video/quicktime,video/webm,video/*" multiple style="display:none;">
-                  <button type="button" class="btn btn-sm" id="add-photos-btn">+ Photo / Video</button>
-                  <button type="button" class="btn btn-sm" id="add-sample-45-btn">+ 4:5</button>
-                  <button type="button" class="btn btn-sm" id="add-sample-wide-btn">+ 9:16</button>
+                  <button type="button" class="btn btn-accent btn-sm" id="add-photos-btn">+ Photo / Video</button>
+                  <button type="button" class="btn btn-ghost btn-sm" id="add-sample-45-btn" title="Add 4:5 sample image">Sample 4:5</button>
+                  <button type="button" class="btn btn-ghost btn-sm" id="add-sample-wide-btn" title="Add 9:16 sample image">Sample 9:16</button>
                 </div>
                 ${draft.photos.length ? `<div class="photo-thumb-grid">${thumbsHtml}</div>` : ''}
               </div>
@@ -1123,9 +1123,19 @@
               </div>
 
               <div class="publish-controls">
+                ${(() => {
+                  const liveReady = activeTargets.filter(id => s.accounts[id] && s.accounts[id].connected);
+                  const tone = draft.dryRun ? '' : (liveReady.length > 0 ? 'ready' : 'warn');
+                  const msg = draft.dryRun
+                    ? 'Dry-Run enabled — simulates publishing without posting live.'
+                    : (liveReady.length > 0
+                        ? `Ready for ${liveReady.length} connected channel${liveReady.length === 1 ? '' : 's'} (${liveReady.map(id => (A.PLATFORMS.find(p => p.id === id) || {}).name || id).join(', ')})`
+                        : 'No selected channels are connected yet — connect an account or enable Dry-Run.');
+                  return `<div class="lx-readiness-bar ${tone}"><span>${esc(msg)}</span>${(!draft.dryRun && liveReady.length === 0) ? '<button type="button" class="btn btn-sm" id="composer-connect-acc-btn">Connect Accounts</button>' : ''}</div>`;
+                })()}
                 <div class="schedule-row">
-                  <input type="datetime-local" class="input" id="schedule-dt-input" style="flex:1;min-width:180px;" value="${esc(draft.scheduledFor)}">
-                  <button type="button" class="btn btn-sm" id="use-ai-slot-btn">AI Slot</button>
+                  <input type="datetime-local" class="input" id="schedule-dt-input" aria-label="Schedule date and time" style="flex:1;min-width:180px;" value="${esc(draft.scheduledFor)}">
+                  <button type="button" class="btn btn-sm" id="use-ai-slot-btn" title="Pick your best engagement window">AI Slot</button>
                 </div>
                 <div class="publish-toggles">
                   <div style="display:flex;gap:14px;flex-wrap:wrap;">
@@ -1153,7 +1163,7 @@
                     </label>` : ''}
                     ${isStoryMode ? `<span class="lx-pill">Instagram Story Only · 24h</span>` : ''}
                   </div>
-                  <div style="display:flex;gap:8px;align-items:center;">
+                  <div class="publish-actions-row" style="display:flex;gap:8px;align-items:center;">
                     <button type="button" class="btn" id="approve-schedule-btn">${isStoryMode ? 'Schedule Story →' : 'Schedule →'}</button>
                     <button type="button" class="btn btn-primary" id="post-now-btn">${isStoryMode ? 'Post Story →' : 'Post Now →'}</button>
                   </div>
@@ -1496,7 +1506,13 @@
               ${expHtml}
             </article>
           `;
-        }).join('') || '<div class="card"><div class="small muted">No scheduled posts.</div></div>';
+        }).join('') || `
+          <div class="lx-empty-state">
+            <div class="lx-empty-state-title">No ${queueFilter === 'all' ? 'posts in your queue' : queueFilter + ' posts'} yet</div>
+            <div class="lx-empty-state-desc">Draft once in Write and schedule across all your connected channels at peak engagement times.</div>
+            <button type="button" class="btn btn-primary btn-sm" id="sched-empty-new-btn" style="margin-top:4px;">+ Create Post</button>
+          </div>
+        `;
 
         const viewContent = scheduleView === 'month'
           ? renderCalendarMonth(filteredQueue)
@@ -1504,12 +1520,12 @@
 
         return `
           <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
-            <div class="pill-row">${filterPills}</div>
-            <div style="display:flex;align-items:center;gap:8px;">
-              <div class="segmented-control" role="tablist">
-                <button type="button" class="seg-btn ${scheduleView === 'month' ? 'active' : ''}" data-sched-view="month">Month</button>
-                <button type="button" class="seg-btn ${scheduleView === 'week' ? 'active' : ''}" data-sched-view="week">Week</button>
-                <button type="button" class="seg-btn ${scheduleView === 'list' ? 'active' : ''}" data-sched-view="list">List</button>
+            <div class="pill-row" role="group" aria-label="Filter queue">${filterPills}</div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <div class="segmented-control" role="tablist" aria-label="Calendar view">
+                <button type="button" role="tab" aria-selected="${scheduleView === 'month'}" class="seg-btn ${scheduleView === 'month' ? 'active' : ''}" data-sched-view="month">Month</button>
+                <button type="button" role="tab" aria-selected="${scheduleView === 'week'}" class="seg-btn ${scheduleView === 'week' ? 'active' : ''}" data-sched-view="week">Week</button>
+                <button type="button" role="tab" aria-selected="${scheduleView === 'list'}" class="seg-btn ${scheduleView === 'list' ? 'active' : ''}" data-sched-view="list">List</button>
               </div>
               <button type="button" class="btn btn-sm" id="refresh-queue-btn" ${syncingQueue ? 'disabled' : ''}>${syncingQueue ? 'Syncing…' : '↻ Sync'}</button>
             </div>
@@ -3484,6 +3500,8 @@
             draft.scheduledFor = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
             A.toast('AI slot applied'); render();
           };
+          const compConnBtn = document.getElementById('composer-connect-acc-btn');
+          if (compConnBtn) compConnBtn.onclick = () => A.openAccountsModal(render);
           const drySw = document.getElementById('dry-run-switch');
           if (drySw) drySw.onchange = () => { draft.dryRun = drySw.checked; render(); };
           const appSw = document.getElementById('approve-switch');
@@ -3755,6 +3773,8 @@
           const nextW = document.getElementById('cal-next-week'); if (nextW) nextW.onclick = () => { weekStartDate = new Date(weekStartDate.getFullYear(), weekStartDate.getMonth(), weekStartDate.getDate() + 7); render(); };
           const thisW = document.getElementById('cal-this-week'); if (thisW) thisW.onclick = () => { weekStartDate = startOfWeek(new Date()); render(); };
           document.querySelectorAll('[data-q-filter]').forEach(btn => { btn.onclick = () => { queueFilter = btn.dataset.qFilter; render(); }; });
+          const schedEmptyBtn = document.getElementById('sched-empty-new-btn');
+          if (schedEmptyBtn) schedEmptyBtn.onclick = () => { space = 'write'; render(); };
           const refreshQueueBtn = document.getElementById('refresh-queue-btn');
           if (refreshQueueBtn) refreshQueueBtn.onclick = async () => {
             syncingQueue = true; render();

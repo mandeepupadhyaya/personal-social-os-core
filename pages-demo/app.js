@@ -525,21 +525,28 @@
     return root;
   }
 
+  let _modalEscHandler = null;
+
   function closeModal() {
+    if (_modalEscHandler) {
+      document.removeEventListener('keydown', _modalEscHandler);
+      _modalEscHandler = null;
+    }
     const root = document.getElementById('sa-modal-root');
     if (root) root.innerHTML = '';
   }
 
   function openModal({ title, bodyHtml, footerHtml, isDrawer }) {
+    closeModal();
     const root = ensureModalRoot();
     const backdropCls = isDrawer ? 'drawer-backdrop open' : 'modal-backdrop open';
     const boxCls = isDrawer ? 'drawer' : 'modal';
     root.innerHTML = `
       <div class="${backdropCls}" id="sa-modal-backdrop">
-        <div class="${boxCls}" role="dialog" aria-modal="true">
+        <div class="${boxCls}" role="dialog" aria-modal="true" aria-labelledby="sa-modal-title" tabindex="-1">
           <div class="modal-header">
-            <h3>${title}</h3>
-            <button type="button" class="btn btn-ghost btn-icon" id="sa-modal-close" aria-label="Close">✕</button>
+            <h3 id="sa-modal-title">${title}</h3>
+            <button type="button" class="btn btn-ghost btn-icon" id="sa-modal-close" aria-label="Close dialog">✕</button>
           </div>
           <div class="modal-body">${bodyHtml}</div>
           ${footerHtml ? `<div class="modal-footer">${footerHtml}</div>` : ''}
@@ -550,6 +557,10 @@
     document.getElementById('sa-modal-backdrop').onclick = (e) => {
       if (e.target.id === 'sa-modal-backdrop') closeModal();
     };
+    _modalEscHandler = (e) => { if (e.key === 'Escape') closeModal(); };
+    document.addEventListener('keydown', _modalEscHandler);
+    const dlg = root.querySelector('[role="dialog"]');
+    if (dlg) dlg.focus();
   }
 
   function expireFrontendSession() {
@@ -1685,24 +1696,32 @@
 
   function openAccountsModal(onDone) {
     const s = loadState();
+    const connTotal = PLATFORMS.filter(p => s.accounts[p.id] && s.accounts[p.id].connected).length;
     const rows = PLATFORMS.map(p => {
-      const acc = s.accounts[p.id];
+      const acc = s.accounts[p.id] || {};
+      const isConn = !!acc.connected;
       return `
-        <div class="check-row">
-          <div>
-            <div style="font-weight:600;">${p.name}</div>
-            <div class="small muted">${acc.connected ? acc.handle : 'Not connected'}</div>
+        <div class="check-row" style="padding:10px 12px;">
+          <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+            <span class="status-dot ${isConn ? 'connected' : ''}" aria-hidden="true"></span>
+            <div style="min-width:0;">
+              <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
+                <span style="font-weight:600;font-size:13.5px;">${escapeHtml(p.name)}</span>
+                <span class="status-pill ${isConn ? 'ok' : ''}">${isConn ? 'Connected' : 'Not connected'}</span>
+              </div>
+              <div class="small muted" style="margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${isConn ? escapeHtml(acc.handle || acc.displayName || 'Verified') : 'Connect via official OAuth 2.0'}</div>
+            </div>
           </div>
-          <button type="button" class="btn btn-sm" data-acc-btn="${p.id}">${acc.connected ? 'Manage' : 'Connect'}</button>
+          <button type="button" class="btn ${isConn ? '' : 'btn-primary'} btn-sm" data-acc-btn="${p.id}">${isConn ? 'Manage' : 'Connect'}</button>
         </div>
       `;
     }).join('');
     const trustHtml = `
-      <div style="padding:10px 12px;border-radius:10px;background:rgba(37,99,235,0.08);border:1px solid rgba(37,99,235,0.22);font-size:12px;line-height:1.45;margin-bottom:4px;">
-        <strong>Official OAuth 2.0:</strong> Clicking Connect redirects your own browser to LinkedIn, Meta, or X's official site. LIFTX never sees your password—any 2FA prompt is from your own browser signing in there.
+      <div style="padding:10px 12px;border-radius:10px;background:var(--accent-bg);border:1px solid rgba(37,99,235,0.22);font-size:12px;line-height:1.45;margin-bottom:4px;">
+        <strong>Official OAuth 2.0 (${connTotal}/${PLATFORMS.length} connected):</strong> Clicking Connect opens LinkedIn, Meta, or X directly in your browser. LIFTX never sees your password.
       </div>`;
     openModal({
-      title: 'My Accounts',
+      title: 'Connected Accounts',
       bodyHtml: `<div style="display:grid;gap:8px;">${trustHtml}${rows}</div>`,
       footerHtml: `<button type="button" class="btn btn-primary" id="sa-acc-done">Done</button>`
     });

@@ -822,18 +822,19 @@ html, body {
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: translateY(0); }
 }
-.workspace-content > * { animation: fadeSlideUp 0.22s cubic-bezier(0.16, 1, 0.3, 1); }
 
-/* Tactile Polish & Glassmorphic Context Strip */
+/* Tactile Polish & Clean Design-System Buttons */
 .context-strip {
-  background: color-mix(in srgb, var(--surface) 84%, transparent);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 .btn { transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease; }
 .btn:active:not(:disabled) { transform: scale(0.975); }
-.btn-primary { background: linear-gradient(180deg, #428BFF 0%, #2F7CF6 100%); border-color: #2563EB; box-shadow: 0 4px 12px rgba(47, 124, 246, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.22); }
-.btn-primary:hover:not(:disabled) { filter: brightness(1.03); box-shadow: 0 6px 18px rgba(47, 124, 246, 0.34); }
+.btn-primary { background: #2563EB; border-color: #2563EB; color: #FFFFFF; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08), 0 3px 10px rgba(37, 99, 235, 0.22); }
+.btn-primary:hover:not(:disabled) { background: #1D4ED8; border-color: #1D4ED8; opacity: 1; box-shadow: 0 4px 14px rgba(37, 99, 235, 0.3); }
+.btn-accent { background: var(--accent-bg); border-color: rgba(37, 99, 235, 0.28); color: var(--accent-text); font-weight: 600; }
+.btn-accent:hover:not(:disabled) { background: var(--selected); border-color: #2563EB; }
 .nav-pill.active { background: linear-gradient(180deg, #428BFF 0%, #2F7CF6 100%); box-shadow: 0 4px 12px rgba(47, 124, 246, 0.24); }
 .card, .queue-card, .achievement-card, .ai-scheduler-bar {
   border-radius: 12px;
@@ -2374,6 +2375,69 @@ button, a, input, select, textarea, [role="button"] {
     padding-bottom: max(14px, env(safe-area-inset-bottom)) !important;
     animation: lxFadeSlideUp 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
+}
+
+/* Accessible Keyboard Focus Rings & Empty-State System */
+.btn:focus-visible, .chip-pill:focus-visible, .seg-btn:focus-visible,
+.lx-nav-item:focus-visible, .lx-icon-btn:focus-visible, .lx-profile-chip:focus-visible,
+.lx-plat-card:focus-visible, .lx-focus-tile:focus-visible, .mobile-tab-btn:focus-visible,
+.cal-cell:focus-visible, .lp-btn-blue:focus-visible, .lp-btn-white:focus-visible {
+  outline: 2px solid #2563EB;
+  outline-offset: 2px;
+}
+[data-theme="dark"] .btn:focus-visible, [data-theme="dark"] .chip-pill:focus-visible,
+[data-theme="dark"] .seg-btn:focus-visible, [data-theme="dark"] .lx-nav-item:focus-visible,
+[data-theme="dark"] .lx-icon-btn:focus-visible, [data-theme="dark"] .lx-profile-chip:focus-visible,
+[data-theme="dark"] .lx-plat-card:focus-visible, [data-theme="dark"] .lx-focus-tile:focus-visible,
+[data-theme="dark"] .mobile-tab-btn:focus-visible {
+  outline-color: #60A5FA;
+}
+
+.lx-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 8px;
+  padding: 36px 20px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.lx-empty-state-title {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+.lx-empty-state-desc {
+  font-size: 13px;
+  color: var(--text-muted);
+  max-width: 340px;
+  line-height: 1.5;
+}
+.lx-readiness-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 11px;
+  border-radius: 9px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.lx-readiness-bar.ready {
+  background: var(--accent-bg);
+  border-color: rgba(37, 99, 235, 0.24);
+  color: var(--accent-text);
+}
+.lx-readiness-bar.warn {
+  background: var(--warn-bg);
+  border-color: rgba(217, 119, 6, 0.28);
+  color: var(--warn);
 }
 
 @media (prefers-reduced-motion: reduce) {

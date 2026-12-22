@@ -16,16 +16,16 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=20261216g">
+  <link rel="stylesheet" href="styles.css?v=20261223b">
 </head>
 <body>
   <div id="topbar-root"></div>
 
   <main class="setup-container">
-    <div class="eyebrow">Step 1 of 1 · Account Onboarding</div>
-    <h1 class="display-title" style="font-size:clamp(1.75rem, 6vw, 2.4rem);margin-top:8px;">Set up your account.</h1>
+    <div class="eyebrow">Account Onboarding</div>
+    <h1 class="display-title" style="font-size:clamp(1.75rem, 5.5vw, 2.35rem);margin-top:8px;">Connect your channels.</h1>
     <p class="muted" style="max-width:560px;margin-top:10px;">
-      Connect and verify at least one social destination. Each platform requires handle confirmation, 6-digit verification, and explicit permission scope.
+      Link one or more social accounts to start drafting, scheduling, and tracking performance from one workspace.
     </p>
 
     <div style="padding:11px 14px;border-radius:11px;background:rgba(37,99,235,0.08);border:1px solid rgba(37,99,235,0.22);font-size:13px;line-height:1.5;margin-bottom:18px;">
@@ -42,7 +42,7 @@
     </div>
   </main>
 
-  <script src="app.js?v=20261218f"></script>
+  <script src="app.js?v=20261223a"></script>
   <script>
     (function () {
       var SA = window.SocialAgent;
@@ -60,15 +60,15 @@
             '<div class="platform-card ' + (isConn ? 'connected' : '') + '">' +
               '<div>' +
                 '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
-                  '<strong>' + SA.escapeHtml(p.name) + '</strong>' +
-                  '<span class="status-pill ' + (isConn ? 'ok' : '') + '">' + (isConn ? 'Verified' : 'Not Connected') + '</span>' +
+                  '<span style="display:inline-flex;align-items:center;gap:8px;"><span class="status-dot ' + (isConn ? 'connected' : '') + '" aria-hidden="true"></span><strong>' + SA.escapeHtml(p.name) + '</strong></span>' +
+                  '<span class="status-pill ' + (isConn ? 'ok' : '') + '">' + (isConn ? 'Connected' : 'Not connected') + '</span>' +
                 '</div>' +
                 '<div class="muted" style="font-size:13px;margin-top:8px;">' +
-                  (isConn ? SA.escapeHtml(acc.displayName + ' (' + acc.handle + ')') : 'Requires 3-step verification & full-access grant.') +
+                  (isConn ? SA.escapeHtml((acc.displayName || p.name) + (acc.handle ? ' (' + acc.handle + ')' : '')) : 'Connect securely via official OAuth 2.0.') +
                 '</div>' +
               '</div>' +
               '<button class="btn ' + (isConn ? 'btn-accent' : 'btn-primary') + ' btn-sm setup-card-btn" data-pid="' + p.id + '" type="button">' +
-                (isConn ? 'Manage' : 'Connect & Verify') +
+                (isConn ? 'Manage' : 'Connect') +
               '</button>' +
             '</div>'
           );
