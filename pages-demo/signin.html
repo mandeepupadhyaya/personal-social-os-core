@@ -15,6 +15,8 @@
           if (s && s.auth && s.auth.signedIn === true && s.backend && s.backend.token) {
             s.sessionActive = true;
             localStorage.setItem('social_media_agent_v2', JSON.stringify(s));
+            window.__LIFTX_REDIRECTING__ = true;
+            document.documentElement.style.display = 'none';
             window.location.replace('workspace.html');
           }
         }
@@ -333,9 +335,16 @@
     </div>
   </main>
 
-  <script src="app.js?v=20261223e"></script>
   <script>
     (function () {
+      if (window.__LIFTX_REDIRECTING__) return;
+      var s = document.createElement('script');
+      s.src = 'app.js?v=20261223e';
+      s.onload = initSignin;
+      s.onerror = initSignin;
+      document.body.appendChild(s);
+    })();
+    function initSignin() {
       var STORAGE_KEY = 'social_media_agent_v2';
       var authMethod = 'email_otp';
       var verifiedEmail = '';
@@ -758,7 +767,7 @@ sub: verifiedSub || (state.profile && state.profile.sub) || ''
         var hasConn = Object.keys(state.accounts || {}).some(function (k) { return state.accounts[k] && state.accounts[k].connected; });
         activateBackendSession(state, (state.onboardingDone || hasConn) ? 'workspace.html' : 'setup.html');
       });
-    })();
+    }
   </script>
 </body>
 </html>

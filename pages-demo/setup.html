@@ -12,6 +12,17 @@
         if (raw) {
           var s = JSON.parse(raw);
           if (s && s.theme === 'dark') document.documentElement.dataset.theme = 'dark';
+          var params = new URLSearchParams(window.location.search || '');
+          var hasCallback = params.get('connected') === '1' || params.has('oauth_error') || params.has('error') || params.has('oauth_status') || params.has('oauth_reason');
+          var hasConn = s && s.accounts && Object.keys(s.accounts).some(function (k) { return s.accounts[k] && s.accounts[k].connected; });
+          if (!hasCallback && s && (s.onboardingDone || hasConn)) {
+            s.sessionActive = true;
+            s.onboardingDone = true;
+            localStorage.setItem('social_media_agent_v2', JSON.stringify(s));
+            window.__LIFTX_REDIRECTING__ = true;
+            document.documentElement.style.display = 'none';
+            window.location.replace('workspace.html');
+          }
         }
       } catch (e) {}
     })();
@@ -42,9 +53,15 @@
     </div>
   </main>
 
-  <script src="app.js?v=20261223e"></script>
   <script>
     (function () {
+      if (window.__LIFTX_REDIRECTING__) return;
+      var s = document.createElement('script');
+      s.src = 'app.js?v=20261223e';
+      s.onload = initSetup;
+      document.body.appendChild(s);
+    })();
+    function initSetup() {
       var SA = window.SocialAgent;
 
       function render() {
@@ -164,7 +181,7 @@
         render();
         SA.toast('Could not refresh connected accounts: ' + (err && err.message ? err.message : 'request failed'), true);
       });
-    })();
+    }
   </script>
 </body>
 </html>
