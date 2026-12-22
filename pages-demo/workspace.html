@@ -72,6 +72,9 @@
       width: var(--lx-rail-exp);
       box-shadow: 0 8px 24px rgba(17, 18, 19, 0.08);
     }
+    [data-theme="dark"] .lx-sidebar:hover:not(.pinned) {
+      box-shadow: 12px 0 32px rgba(0, 0, 0, 0.48);
+    }
     .lx-brand-row {
       display: flex; align-items: center; gap: 12px;
       height: 40px; padding: 0 4px; margin-bottom: 18px;
@@ -366,7 +369,7 @@
       let syncingQueue = false;
       let targetsTouched = false;
       let sidebarOpen = false;
-      let sidebarPinned = false;
+      let sidebarPinned = typeof window !== 'undefined' && window.innerWidth > 1120;
       let popoverOpen = false;
       let savedLabel = 'Saved';
       let expandedQueueId = null;
