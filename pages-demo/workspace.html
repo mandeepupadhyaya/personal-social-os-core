@@ -562,7 +562,7 @@
       }
 
       function getCaption(pid) {
-        const linkSuffix = (draft.category === 'Link' && String(draft.linkUrl || '').trim()) ? String(draft.linkUrl).trim() : '';
+        const linkSuffix = (draft.category === 'Link' && String(draft.linkUrl || '').trim() && !(draft.linkInFirstComment && ['li', 'ig', 'fb'].includes(pid))) ? String(draft.linkUrl).trim() : '';
         const withLink = (txt) => (linkSuffix && !String(txt || '').includes(linkSuffix)) ? (String(txt || '').trim() ? String(txt).trim() + '\n\n' + linkSuffix : linkSuffix) : String(txt || '');
         if (draft.composerMode === 'thread' && (pid === 'x' || pid === 'th')) {
           const joined = draft.threadPosts.map((t, i) => `${i + 1}/${draft.threadPosts.length} ${t}`).join('\n\n');
@@ -1080,7 +1080,7 @@
             `).join('')}
           </div>
           <div style="margin-top:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="btn btn-sm" id="add-thread-post-btn">+ Add Post</button>
+            <button type="button" class="btn btn-sm" id="add-thread-post-btn">+ Add Post</button><button type="button" class="btn btn-sm" id="smart-split-thread-btn" title="Split at --- breaks or clean 280-char sentence boundaries">Split by --- / 280</button>
             <button type="button" class="chip-pill" style="min-height:36px;font-size:12px;padding:6px 12px;" data-ht-group="#buildinpublic #indiehackers #founders">+ Build in Public</button>
             <button type="button" class="chip-pill" style="min-height:36px;font-size:12px;padding:6px 12px;" data-ht-group="#softwareengineering #architecture #devops">+ Engineering</button>
             <button type="button" class="chip-pill" style="min-height:36px;font-size:12px;padding:6px 12px;" data-ht-group="#ai #builders #productivity">+ AI &amp; Builders</button>
@@ -1094,7 +1094,11 @@
             ${draft.category === 'Link' ? `
             <div>
               <label class="field-label" for="w-link-url">Link URL</label>
-              <input type="url" class="input" id="w-link-url" value="${esc(draft.linkUrl || '')}" placeholder="https://...">
+              <input type="url" class="input" id="w-link-url" value="${esc(draft.linkUrl || '')}" placeholder="Enter URL...">
+              <label style="display:inline-flex;align-items:center;gap:8px;margin-top:8px;font-size:12.5px;color:var(--lx-muted);cursor:pointer;">
+                <input type="checkbox" id="w-link-first-comment" ${draft.linkInFirstComment ? 'checked' : ''}>
+                <span>Put link in First Comment on LinkedIn, Instagram &amp; Facebook (better organic reach)</span>
+              </label>
             </div>` : ''}
             <div>
               <label class="field-label" for="w-body">Body</label>
@@ -3618,6 +3622,29 @@
         }
 
         if (space === 'write') {
+          const splitThreadBtn = document.getElementById('smart-split-thread-btn');
+          if (splitThreadBtn) splitThreadBtn.onclick = () => {
+            const combined = draft.threadPosts.map(t => String(t || '').trim()).filter(Boolean).join('\n---\n');
+            if (!combined) { A.toast('Write thread text first', true); return; }
+            const out = [];
+            combined.split(/\n\s*---\s*\n/).forEach(seg => {
+              let rem = seg.trim();
+              while (rem.length > 275) {
+                const chunk = rem.slice(0, 275);
+                let cut = Math.max(chunk.lastIndexOf('. '), chunk.lastIndexOf('! '), chunk.lastIndexOf('? '));
+                if (cut >= 120) cut += 1;
+                else {
+                  const sp = chunk.lastIndexOf(' ');
+                  cut = sp >= 90 ? sp : 275;
+                }
+                out.push(rem.slice(0, cut).trim());
+                rem = rem.slice(cut).trim();
+              }
+              if (rem) out.push(rem);
+            });
+            draft.threadPosts = out.length ? out : [''];
+            markSaved(); A.toast('Split into ' + draft.threadPosts.length + ' post' + (draft.threadPosts.length === 1 ? '' : 's')); render();
+          };
           document.querySelectorAll('[data-ht-group]').forEach(btn => {
             btn.onclick = () => {
               const tags = String(btn.dataset.htGroup || '').trim();
@@ -3672,7 +3699,24 @@
 
           document.querySelectorAll('[data-cat]').forEach(btn => { btn.onclick = () => { draft.category = btn.dataset.cat; render(); }; });
           const linkUrlEl = document.getElementById('w-link-url');
-          if (linkUrlEl) linkUrlEl.oninput = () => { draft.linkUrl = linkUrlEl.value; markSaved(); };
+          if (linkUrlEl) linkUrlEl.oninput = () => {
+            draft.linkUrl = linkUrlEl.value;
+            if (draft.linkInFirstComment && draft.linkUrl.trim()) {
+              draft.showAutoComment = true;
+              draft.autoComment = draft.linkUrl.trim();
+            }
+            markSaved();
+          };
+          const linkFcEl = document.getElementById('w-link-first-comment');
+          if (linkFcEl) linkFcEl.onchange = () => {
+            draft.linkInFirstComment = linkFcEl.checked;
+            if (draft.linkInFirstComment && String(draft.linkUrl || '').trim()) {
+              draft.showAutoComment = true;
+              draft.autoComment = String(draft.linkUrl).trim();
+              A.toast('Link moved to First Comment for LI / IG / FB');
+            }
+            markSaved(); render();
+          };
           const hl = document.getElementById('w-headline');
           if (hl) hl.oninput = () => { draft.headline = hl.value; if (!draft.captions[draft.previewPlatform]) { const c = document.getElementById('preview-caption-input'); if (c) c.value = getCaption(draft.previewPlatform); } markSaved(); };
           const bd = document.getElementById('w-body');
