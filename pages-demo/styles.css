@@ -43,6 +43,7 @@
 }
 
 [data-theme="dark"] {
+  --ink: #F8FAFC;
   color-scheme: dark;
   --bg: #1E293B;
   --surface: #263448;
