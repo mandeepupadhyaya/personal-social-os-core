@@ -735,21 +735,21 @@
             </a>
 
             <nav class="lx-nav" aria-label="Primary">
-              <button type="button" class="lx-nav-item ${space === 'dashboard' ? 'active' : ''}" data-nav="dashboard">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/></svg>
+              <button type="button" class="lx-nav-item ${space === 'dashboard' ? 'active' : ''}" data-nav="dashboard" aria-label="Dashboard" title="Dashboard">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/></svg>
                 <span class="lx-nav-label">Dashboard</span>
               </button>
-              <button type="button" class="lx-nav-item ${space === 'write' ? 'active' : ''}" data-nav="write">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+              <button type="button" class="lx-nav-item ${space === 'write' ? 'active' : ''}" data-nav="write" aria-label="Write" title="Write">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
                 <span class="lx-nav-label">Write</span>
               </button>
-              <button type="button" class="lx-nav-item ${space === 'schedule' ? 'active' : ''}" data-nav="schedule">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+              <button type="button" class="lx-nav-item ${space === 'schedule' ? 'active' : ''}" data-nav="schedule" aria-label="Schedule" title="Schedule">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
                 <span class="lx-nav-label">Schedule</span>
                 <span class="lx-nav-count">${s.queue.length}</span>
               </button>
-              <button type="button" class="lx-nav-item ${space === 'library' ? 'active' : ''}" data-nav="library">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+              <button type="button" class="lx-nav-item ${space === 'library' ? 'active' : ''}" data-nav="library" aria-label="Library" title="Library">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
                 <span class="lx-nav-label">Library</span>
                 <span class="lx-nav-count">${s.achievements.length}</span>
               </button>
@@ -807,7 +807,7 @@
         const displayName = profNames.firstName;
         const profileSlotHtml = isSignedIn ? `
               <div class="lx-profile-wrap">
-                <button type="button" class="lx-profile-chip" id="profile-menu-btn" aria-expanded="${popoverOpen}">
+                <button type="button" class="lx-profile-chip" id="profile-menu-btn" aria-label="Account menu for ${esc(profNames.fullName)}" aria-expanded="${popoverOpen}">
                   <span class="lx-avatar">${s.profile.avatarUrl ? `<img src="${esc(s.profile.avatarUrl)}" alt="" style="width:100%;height:100%;object-fit:cover;">` : esc(profNames.initials)}</span>
                   <span class="lx-profile-name">${esc(displayName)}</span>
                 </button>
@@ -831,9 +831,9 @@
           <header class="lx-topbar">
             <div class="lx-topbar-left">
               <button type="button" class="btn btn-ghost btn-icon mobile-menu-btn" id="open-sidebar-btn" aria-label="Open menu">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
               </button>
-              <span class="lx-topbar-title">${label}</span>
+              <h1 class="lx-topbar-title" style="margin:0;">${label}</h1>
             </div>
             <div class="lx-topbar-right">
               <button type="button" class="lx-icon-btn" id="open-cmdk-btn" title="Quick Jump (⌘K)" aria-label="Quick Jump">
@@ -924,7 +924,7 @@
               </div>
               <div class="native-preview-body" style="padding-top:4px;">
                 <div class="small" style="margin-bottom:4px;"><strong>${handle.replace(/^@/, '')}</strong></div>
-                <textarea class="preview-caption-input" id="preview-caption-input" rows="4">${esc(caption)}</textarea>
+                <textarea class="preview-caption-input" id="preview-caption-input" aria-label="Instagram caption preview" rows="4">${esc(caption)}</textarea>
               </div>
             </div>
           `;
@@ -999,7 +999,7 @@
                   <div class="small muted">${metaSub}</div>
                 </div>
               </div>
-              <textarea class="preview-caption-input" id="preview-caption-input" rows="5">${esc(caption)}</textarea>
+              <textarea class="preview-caption-input" id="preview-caption-input" aria-label="${esc(previewPlat.name)} caption preview" rows="5">${esc(caption)}</textarea>
               ${mediaMosaic}
             </div>
             <div class="native-action-bar">${actionBarHtml}</div>
@@ -1710,7 +1710,7 @@
         return `
           <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;flex-wrap:wrap;">
             <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
-              <h1 style="font-size:1.25rem;font-weight:700;margin:0;letter-spacing:-0.02em;">Library</h1>
+              <h2 style="font-size:1.1rem;font-weight:700;margin:0;letter-spacing:-0.02em;">Saved Drafts &amp; Templates</h2>
               <div class="pill-row">
                 <button type="button" class="chip-pill ${libraryTab === 'achievements' ? 'active' : ''}" data-lib-tab="achievements">Vault (${cleanVault.length})</button>
                 <button type="button" class="chip-pill ${libraryTab === 'templates' ? 'active' : ''}" data-lib-tab="templates">Templates (${s.templates.length})</button>
