@@ -348,6 +348,8 @@
       const A = window.App;
       let space = 'dashboard';
       let libraryTab = 'achievements';
+      let librarySearch = '';
+      let libraryFilter = 'all';
       let scheduleView = 'month';
       let queueFilter = 'all';
       let calPlatformFilter = 'all';
@@ -1093,8 +1095,10 @@
           return getCaption(pid).length > (A.PLATFORM_LIMITS[pid] || 3000);
         });
         const liveReady = activeTargets.filter(id => s.accounts[id] && s.accounts[id].connected);
+        const placeholderMatch = (sourceJoined + ' ' + activeTargets.map(pid => getCaption(pid)).join(' ')).match(/\[[^\]]{2,40}\]/);
         const preflightBlockers = [];
         if (!hasContent) preflightBlockers.push('Write a headline or body first');
+        if (placeholderMatch) preflightBlockers.push('Replace template placeholder ' + placeholderMatch[0] + ' before publishing');
         if (igBlockedNoMedia) preflightBlockers.push('Instagram requires at least 1 real photo or video (attach media or unselect Instagram)');
         if (overLimitPlats.length) preflightBlockers.push('Over character limit on ' + overLimitPlats.map(id => (A.PLATFORMS.find(p => p.id === id) || {}).name || id).join(', '));
         if (!draft.dryRun && liveReady.length === 0) preflightBlockers.push('No selected channels connected');
@@ -1636,38 +1640,72 @@
       }
 
       function renderLibrarySpace(s) {
-        const achHtml = s.achievements.map(a => `
+        const q = String(librarySearch || '').trim().toLowerCase();
+        const cleanVault = (s.achievements || []).filter(a => a && !/Personal Social OS/i.test(String(a.headline || '')));
+        const filteredVault = cleanVault.filter(a => {
+          if (libraryFilter === 'fav' && !a.favorite) return false;
+          if (libraryFilter !== 'all' && libraryFilter !== 'fav' && String(a.category || '').toLowerCase() !== libraryFilter.toLowerCase()) return false;
+          if (q && !((a.headline || '') + ' ' + (a.body || '') + ' ' + (a.category || '')).toLowerCase().includes(q)) return false;
+          return true;
+        });
+        const filteredTpls = (s.templates || []).filter(t => {
+          if (libraryFilter !== 'all' && libraryFilter !== 'fav' && String(t.category || '').toLowerCase() !== libraryFilter.toLowerCase()) return false;
+          if (q && !((t.title || '') + ' ' + (t.headline || '') + ' ' + (t.body || '') + ' ' + (t.hashtags || '')).toLowerCase().includes(q)) return false;
+          return true;
+        });
+        const achHtml = filteredVault.map(a => `
           <article class="achievement-card" style="gap:8px;">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-              <span class="status-pill ${a.status === 'Ready for AI Auto-Upload' ? 'ready' : ''}">${esc(a.status)}</span>
-              <span class="small muted">${a.photos ? a.photos.length : 0} media</span>
+              <span class="status-pill ${a.status === 'Ready for AI Auto-Upload' ? 'ready' : ''}">${esc(a.status || 'Draft')}</span>
+              <div style="display:flex;align-items:center;gap:6px;">
+                <span class="small muted">${a.photos ? a.photos.length : 0} media</span>
+                <button type="button" class="btn btn-ghost btn-sm" data-fav-ach="${a.id}" title="Toggle favorite" aria-label="Toggle favorite" style="padding:2px 6px;min-height:24px;color:${a.favorite ? '#D97706' : 'var(--lx-muted)'};">${a.favorite ? '★' : '☆'}</button>
+              </div>
             </div>
-            <div style="font-weight:600;font-size:13.5px;">${esc(a.headline)}</div>
-            <div style="display:flex;gap:6px;padding-top:6px;border-top:1px solid var(--border);">
+            <h3 style="font-weight:600;font-size:14px;margin:0;cursor:pointer;" data-preview-ach="${a.id}">${esc(a.headline)}</h3>
+            ${a.body ? `<p class="small muted" style="margin:0;line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer;" data-preview-ach="${a.id}">${esc(a.body)}</p>` : ''}
+            <div style="display:flex;gap:6px;padding-top:8px;border-top:1px solid var(--border);flex-wrap:wrap;">
+              <button type="button" class="btn btn-sm" data-preview-ach="${a.id}">Preview</button>
               <button type="button" class="btn btn-sm btn-primary" data-queue-ach="${a.id}">Queue</button>
               <button type="button" class="btn btn-sm" data-open-ach="${a.id}">Edit</button>
               <button type="button" class="btn btn-sm btn-danger" data-del-ach="${a.id}">Delete</button>
             </div>
           </article>
-        `).join('') || '<div class="card"><div class="small muted">No drafts saved.</div></div>';
+        `).join('') || '<div class="lx-empty-state"><div class="lx-empty-state-title">No matching drafts</div><div class="lx-empty-state-desc">Save ideas or drafts here to reuse and promote into the composer anytime.</div></div>';
 
-        const tplHtml = s.templates.map(t => `
+        const tplHtml = filteredTpls.map(t => `
           <article class="achievement-card" style="gap:8px;">
-            <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
               <span class="status-pill">${esc(t.category)}</span>
+              ${t.hashtags ? `<span class="small muted" style="font-size:11px;">${esc(t.hashtags)}</span>` : ''}
             </div>
-            <div style="font-weight:600;font-size:13.5px;">${esc(t.title)}</div>
-            <button type="button" class="btn btn-sm btn-primary" data-use-tpl="${t.id}">Use</button>
+            <h3 style="font-weight:600;font-size:14px;margin:0;">${esc(t.title)}</h3>
+            <div class="small" style="font-weight:500;color:var(--lx-ink);">${esc(t.headline || '')}</div>
+            <p class="small muted" style="margin:0;white-space:pre-wrap;line-height:1.45;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;">${esc(t.body || '')}</p>
+            <button type="button" class="btn btn-sm btn-primary" data-use-tpl="${t.id}" style="margin-top:4px;">Use Template</button>
           </article>
-        `).join('');
+        `).join('') || '<div class="lx-empty-state"><div class="lx-empty-state-title">No matching templates</div></div>';
+
+        const catFilters = [
+          { id: 'all', label: 'All' },
+          ...(libraryTab === 'achievements' ? [{ id: 'fav', label: '★ Favorites' }] : []),
+          ...A.AUTONOMY_CATEGORIES.map(c => ({ id: c, label: c }))
+        ].map(f => `<button type="button" class="chip-pill ${libraryFilter === f.id ? 'active' : ''}" data-lib-filter="${f.id}">${f.label}</button>`).join('');
 
         return `
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px;flex-wrap:wrap;">
-            <div class="pill-row">
-              <button type="button" class="chip-pill ${libraryTab === 'achievements' ? 'active' : ''}" data-lib-tab="achievements">Vault (${s.achievements.length})</button>
-              <button type="button" class="chip-pill ${libraryTab === 'templates' ? 'active' : ''}" data-lib-tab="templates">Templates (${s.templates.length})</button>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;flex-wrap:wrap;">
+            <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+              <h1 style="font-size:1.25rem;font-weight:700;margin:0;letter-spacing:-0.02em;">Library</h1>
+              <div class="pill-row">
+                <button type="button" class="chip-pill ${libraryTab === 'achievements' ? 'active' : ''}" data-lib-tab="achievements">Vault (${cleanVault.length})</button>
+                <button type="button" class="chip-pill ${libraryTab === 'templates' ? 'active' : ''}" data-lib-tab="templates">Templates (${s.templates.length})</button>
+              </div>
             </div>
-            <button type="button" class="btn btn-primary btn-sm" id="record-ach-btn">+ New Draft</button>
+            <button type="button" class="btn btn-sm" id="record-ach-btn">+ New Draft</button>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px;flex-wrap:wrap;">
+            <div class="pill-row">${catFilters}</div>
+            <input type="search" class="input" id="lib-search-input" value="${esc(librarySearch)}" placeholder="Search drafts & templates…" aria-label="Search library" style="max-width:260px;height:34px;font-size:12.5px;">
           </div>
           <div class="achievement-grid">${libraryTab === 'achievements' ? achHtml : tplHtml}</div>
         `;
@@ -4021,7 +4059,44 @@
 
         if (space === 'library') {
           const recBtn = document.getElementById('record-ach-btn'); if (recBtn) recBtn.onclick = openRecordAchievementModal;
-          document.querySelectorAll('[data-lib-tab]').forEach(btn => { btn.onclick = () => { libraryTab = btn.dataset.libTab; render(); }; });
+          document.querySelectorAll('[data-lib-tab]').forEach(btn => { btn.onclick = () => { libraryTab = btn.dataset.libTab; libraryFilter = 'all'; render(); }; });
+          document.querySelectorAll('[data-lib-filter]').forEach(btn => { btn.onclick = () => { libraryFilter = btn.dataset.libFilter; render(); }; });
+          const libSearchEl = document.getElementById('lib-search-input');
+          if (libSearchEl) {
+            libSearchEl.oninput = () => {
+              librarySearch = libSearchEl.value;
+              const pos = libSearchEl.selectionStart;
+              render();
+              const again = document.getElementById('lib-search-input');
+              if (again) { again.focus(); if (typeof pos === 'number') again.setSelectionRange(pos, pos); }
+            };
+          }
+          document.querySelectorAll('[data-fav-ach]').forEach(btn => {
+            btn.onclick = (e) => {
+              e.stopPropagation();
+              const st = A.getState();
+              const ach = st.achievements.find(a => a.id === btn.dataset.favAch);
+              if (!ach) return;
+              ach.favorite = !ach.favorite;
+              A.saveState(st); render();
+            };
+          });
+          document.querySelectorAll('[data-preview-ach]').forEach(el => {
+            el.onclick = () => {
+              const ach = A.getState().achievements.find(a => a.id === el.dataset.previewAch);
+              if (!ach) return;
+              const mediaHtml = (ach.photos && ach.photos.length)
+                ? `<div class="photo-thumb-grid" style="margin-top:8px;">${ach.photos.map(ph => `<div class="photo-thumb"><img src="${esc(ph.url)}" alt="${esc(ph.name || '')}"></div>`).join('')}</div>`
+                : '';
+              A.openModal({
+                title: esc(ach.headline || 'Draft Preview'),
+                bodyHtml: `<div style="display:grid;gap:10px;"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;"><span class="status-pill">${esc(ach.category || 'Draft')}</span><span class="small muted">${esc(ach.status || 'Saved')}</span></div><div style="white-space:pre-wrap;word-break:break-word;font-size:13.5px;line-height:1.55;">${esc(ach.body || 'No body copy yet.')}</div>${mediaHtml}</div>`,
+                footerHtml: `<button type="button" class="btn" id="lib-prev-close">Close</button><button type="button" class="btn btn-primary" id="lib-prev-edit">Open in Write</button>`
+              });
+              const cl = document.getElementById('lib-prev-close'); if (cl) cl.onclick = A.closeModal;
+              const ed = document.getElementById('lib-prev-edit'); if (ed) ed.onclick = () => { A.closeModal(); draft.headline = ach.headline; draft.body = ach.body; draft.captions = {}; space = 'write'; render(); };
+            };
+          });
           document.querySelectorAll('[data-queue-ach]').forEach(btn => {
             btn.onclick = () => {
               const st = A.getState(); const ach = st.achievements.find(a => a.id === btn.dataset.queueAch); if (!ach) return;
@@ -4042,7 +4117,7 @@
           document.querySelectorAll('[data-use-tpl]').forEach(btn => {
             btn.onclick = () => {
               const tpl = A.getState().templates.find(t => t.id === btn.dataset.useTpl); if (!tpl) return;
-              draft.headline = tpl.headline; draft.body = tpl.body; draft.captions = {}; space = 'write'; render();
+              draft.headline = tpl.headline; draft.body = tpl.body; draft.captions = {}; draft.approved = false; space = 'write'; A.toast('Template loaded — replace bracketed [placeholders] before publishing.'); render();
             };
           });
         }
