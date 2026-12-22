@@ -192,18 +192,19 @@
     }
 
     /* Dashboard Grid & Cards */
-    .workspace-content { max-width: 1380px !important; width: 100%; margin: 0 auto; padding: 18px 24px 36px !important; }
+    .workspace-content { max-width: 1380px !important; width: 100%; margin: 0 auto; padding: 18px 24px 92px !important; }
     .lx-kpi-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
     .lx-card {
       background: var(--lx-surface); border: 1px solid var(--lx-border);
       border-radius: 16px; box-shadow: 0 1px 2px rgba(17, 18, 19, 0.04);
     }
     .lx-kpi { padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; }
-    .lx-kpi-head { display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 600; color: var(--lx-muted); }
+    .lx-kpi-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; font-weight: 600; color: var(--lx-muted); }
     .lx-kpi-val { font-size: 26px; font-weight: 700; letter-spacing: -0.03em; color: var(--lx-ink); }
     .lx-pill {
       font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
       background: var(--lx-accent-soft); color: var(--lx-accent);
+      white-space: nowrap; flex-shrink: 0;
     }
     .lx-pill.warn { background: var(--lx-amber-soft); color: var(--lx-amber); }
 
@@ -253,19 +254,20 @@
       font-family: inherit; transition: border-color 0.15s ease, transform 0.15s ease;
     }
     .lx-focus-tile:hover { border-color: var(--lx-accent); transform: translateY(-1px); }
-    .lx-ft-top { display: flex; justify-content: space-between; align-items: center; font-size: 11px; font-weight: 600; color: var(--lx-muted); }
+    .lx-ft-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; color: var(--lx-muted); }
     .lx-ft-val { font-size: 20px; font-weight: 700; letter-spacing: -0.03em; color: var(--lx-ink); }
-    .lx-ft-foot { display: flex; justify-content: space-between; font-size: 11px; font-weight: 600; color: var(--lx-accent); }
+    .lx-ft-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 11px; font-weight: 600; color: var(--lx-accent); }
+    .lx-ft-foot > span:last-child { white-space: nowrap; }
 
     /* Bottom 5-Platform Smooth Curve Dock */
     .lx-plat-dock { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
     .lx-plat-card {
       padding: 14px; cursor: pointer; display: flex; flex-direction: column; gap: 8px;
-      text-align: left; font-family: inherit; transition: all 0.18s ease;
+      text-align: left; font-family: inherit; transition: all 0.18s ease; min-width: 0;
     }
     .lx-plat-card:hover { border-color: var(--lx-accent); transform: translateY(-2px); box-shadow: 0 6px 18px rgba(17, 18, 19, 0.06); }
-    .lx-plat-head { display: flex; align-items: center; justify-content: space-between; }
-    .lx-plat-id { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: var(--lx-ink); }
+    .lx-plat-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
+    .lx-plat-id { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: var(--lx-ink); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .lx-plat-logo { width: 28px; height: 28px; border-radius: 8px; background: var(--lx-subtle); display: grid; place-items: center; }
     .lx-plat-val { font-size: 20px; font-weight: 700; letter-spacing: -0.025em; color: var(--lx-ink); }
     .lx-plat-spark { width: 100%; height: 42px; display: block; }
@@ -1671,11 +1673,16 @@
             };
           }
           if (featAn && featAn.availability === 'unsupported') {
+            const diagNote = pid === 'li'
+              ? 'Posting works normally. LinkedIn analytics requires Community Management API app review approval.'
+              : (pid === 'x'
+                  ? 'X follower and post analytics require an X API Basic tier or higher developer plan.'
+                  : (featAn.unavailable_reason || 'Platform analytics requires elevated API access.'));
             return {
               badge: 'API Tier',
               cls: 'warn',
-              foot: 'API access needed',
-              note: featAn.unavailable_reason || 'Platform analytics requires elevated API access.',
+              foot: pid === 'li' ? 'Pending LI review · Details →' : (pid === 'x' ? 'Needs X Basic tier · Details →' : 'API access needed · Details →'),
+              note: diagNote,
               canEnable: false,
               needsReconnect: false
             };
@@ -1718,11 +1725,16 @@
           };
         }
         if (st === 'unsupported') {
+          const diagNote = pid === 'li'
+            ? 'Posting works normally. LinkedIn analytics requires Community Management API app review approval.'
+            : (pid === 'x'
+                ? 'X follower and post analytics require an X API Basic tier or higher developer plan.'
+                : (errMsg || 'Platform analytics requires elevated API approval.'));
           return {
             badge: 'API Tier',
             cls: 'warn',
-            foot: 'API access needed',
-            note: errMsg || 'Platform analytics requires elevated API approval.'
+            foot: pid === 'li' ? 'Pending LI review · Details →' : (pid === 'x' ? 'Needs X Basic tier · Details →' : 'API access needed · Details →'),
+            note: diagNote
           };
         }
         if (st === 'pending') {
@@ -4088,7 +4100,7 @@
       /* ===== Alex — Autonomous LIFTX AI Bot (Voice + Chat + Guardrailed Actions) ===== */
       const alexState = {
         open: false,
-        greetDismissed: false,
+        greetDismissed: true,
         busy: false,
         recording: false,
         input: '',
