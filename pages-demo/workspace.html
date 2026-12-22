@@ -1304,6 +1304,8 @@
       function queueItemBucket(item) {
         const dests = Array.isArray(item.destinations) ? item.destinations : [];
         const st = String(item.status || '').toLowerCase();
+        if (st === 'pending_approval') return 'pending_approval';
+        if (st === 'skipped') return 'skipped';
         if (st === 'failed' || dests.some(d => d.status === 'failed')) return 'failed';
         if (st === 'published' || (dests.length && dests.every(d => d.status === 'published'))) return 'published';
         if (st === 'scheduled' || st === 'queued' || st === 'publishing' || dests.some(d => d.status === 'scheduled' || d.status === 'queued' || d.status === 'publishing' || d.status === 'awaiting_verification')) return 'scheduled';
@@ -1524,17 +1526,21 @@
         const allItems = Array.isArray(s.queue) ? s.queue : [];
         const counts = {
           all: allItems.length,
+          pending_approval: allItems.filter(it => queueItemBucket(it) === 'pending_approval').length,
           scheduled: allItems.filter(it => queueItemBucket(it) === 'scheduled').length,
           published: allItems.filter(it => queueItemBucket(it) === 'published').length,
           failed: allItems.filter(it => queueItemBucket(it) === 'failed').length,
+          skipped: allItems.filter(it => queueItemBucket(it) === 'skipped').length,
           draft: allItems.filter(it => queueItemBucket(it) === 'draft').length
         };
         const filteredQueue = queueFilter === 'all' ? allItems : allItems.filter(it => queueItemBucket(it) === queueFilter);
         const filterPills = [
           { id: 'all', label: 'All' },
+          { id: 'pending_approval', label: 'Needs Approval' },
           { id: 'scheduled', label: 'Scheduled' },
           { id: 'published', label: 'Published' },
           { id: 'failed', label: 'Failed' },
+          { id: 'skipped', label: 'Skipped' },
           { id: 'draft', label: 'Drafts' }
         ].map(f => `<button type="button" class="chip-pill ${queueFilter === f.id ? 'active' : ''}" data-q-filter="${f.id}">${f.label} (${counts[f.id]})</button>`).join('');
 
@@ -1594,6 +1600,8 @@
                 ${isBackend ? `<button type="button" class="btn btn-sm" data-refresh-pub="${item.id}">Refresh Status</button>` : ''}
                 ${(isBackend && hasRetryableFailed && !hasUnreconciledUncertain) ? `<button type="button" class="btn btn-sm btn-primary" data-retry-failed="${item.id}">Retry Failed</button>` : ''}
                 ${(isBackend && hasUnreconciledUncertain) ? `<span class="small muted" style="font-weight:500;">Confirm remote status above before retrying to prevent duplicate posts.</span>` : ''}
+                ${item.status === 'pending_approval' ? `<button type="button" class="btn btn-sm btn-primary" data-approve-q="${item.id}">Approve</button><button type="button" class="btn btn-sm" data-reject-q="${item.id}">Reject</button>` : ''}
+                ${(isScheduled || item.status === 'pending_approval') ? `<button type="button" class="btn btn-sm" data-skip-slot="${item.id}" title="Skip this slot cleanly with no penalty">Skip Slot</button>` : ''}
                 ${(isBackend && isScheduled) ? `<button type="button" class="btn btn-sm" data-cancel-pub="${item.id}" data-rev="${item.revision || 1}">Cancel</button>` : ''}
                 ${isBackend ? `<button type="button" class="btn btn-sm btn-danger" data-delete-pub="${item.id}" data-rev="${item.revision || 1}" title="Removes this record from LIFTX only; already-published posts on social networks stay live">Remove Record</button>` : ''}
               </div>
@@ -2857,6 +2865,13 @@
       }
 
       function bindEvents() {
+        const resumePauseBtn = document.getElementById('resume-global-pause-btn');
+        if (resumePauseBtn) resumePauseBtn.onclick = () => {
+          const st = A.getState();
+          st.globalPause = false;
+          A.addAudit('Resumed global publishing from status banner.');
+          A.saveState(st); A.toast('Global publishing resumed'); render();
+        };
         document.querySelectorAll('[data-nav]').forEach(btn => {
           btn.onclick = () => { space = btn.dataset.nav; selectedInsightPlatform = null; sidebarOpen = false; popoverOpen = false; render(); };
         });
@@ -3858,9 +3873,30 @@
             if (!isStoryNow && targets.includes('ig') && draft.photos.length === 0) { A.toast('Instagram requires at least 1 real photo or video.', true); return; }
             const overTarget = targets.find(pid => isThreadNow && (pid === 'x' || pid === 'th') ? draft.threadPosts.some(t => String(t || '').length > (pid === 'x' ? 280 : 500)) : getCaption(pid).length > (A.PLATFORM_LIMITS[pid] || 3000));
             if (overTarget) { A.toast('Character limit exceeded on ' + ((A.PLATFORMS.find(p => p.id === overTarget) || {}).name || overTarget) + '.', true); return; }
-            if (!draft.approved) { A.toast('Toggle Approve on first', true); return; }
             if (isSchedule && !draft.scheduledFor) { A.toast('Pick a date/time or AI Slot', true); return; }
             const st = A.getState();
+            const normText = (v) => String(v || '').trim().toLowerCase().replace(/\s+/g, ' ');
+            const curSig = normText((draft.headline || '') + ' ' + (isThreadNow ? draft.threadPosts.join(' ') : (draft.body || draft.storyText || '')));
+            const dupItem = curSig.length >= 12 && (st.queue || []).find(q => {
+              const qSt = String(q.status || '').toLowerCase();
+              if (qSt === 'failed' || qSt === 'skipped') return false;
+              const qCap = (q.destinations && q.destinations[0] && q.destinations[0].caption) || '';
+              return normText((q.headline || '') + ' ' + qCap) === curSig || (q.headline && normText(q.headline) === normText(draft.headline) && normText(draft.headline).length >= 12);
+            });
+            if (dupItem && !window.confirm('An identical post ("' + (dupItem.headline || 'Untitled') + '") is already in your Schedule. Continue anyway?')) return;
+            if (!draft.approved) {
+              if (isSchedule) {
+                st.queue.unshift({
+                  id: 'pa-' + Date.now(), sourcePostId: 'pa-' + Date.now(), headline: draft.headline || 'Untitled',
+                  category: draft.category, status: 'pending_approval', approved: false,
+                  scheduledFor: new Date(draft.scheduledFor).toISOString(), photosCount: draft.photos.length,
+                  destinations: targets.map(pid => ({ platformId: pid, status: 'pending_approval', caption: getCaption(pid), checkedStatus: false }))
+                });
+                A.addAudit('Queued post for human approval: ' + (draft.headline || 'Untitled'));
+                A.saveState(st); A.toast('Queued in Schedule → Needs Approval'); queueFilter = 'pending_approval'; space = 'schedule'; render(); return;
+              }
+              A.toast('Toggle Approve on before publishing live (or use Schedule to queue for approval).', true); return;
+            }
             if (draft.dryRun) {
               st.queue.unshift({
                 id: 'q-' + Date.now(), sourcePostId: 'dry-' + Date.now(), headline: draft.headline || 'Untitled',
@@ -4074,6 +4110,44 @@
           document.querySelectorAll('[data-cancel-pub]').forEach(btn => {
             btn.onclick = async () => { try { await A.cancelPublication(btn.dataset.cancelPub, Number(btn.dataset.rev) || 1); await A.syncBackendPublications(); render(); } catch (e) {} };
           });
+          document.querySelectorAll('[data-approve-q]').forEach(btn => {
+            btn.onclick = () => {
+              const st = A.getState();
+              const it = (st.queue || []).find(q => String(q.id) === String(btn.dataset.approveQ));
+              if (!it) return;
+              it.status = 'scheduled';
+              it.approved = true;
+              (it.destinations || []).forEach(d => { if (d.status === 'pending_approval') d.status = 'scheduled'; });
+              A.addAudit('Approved scheduled post: ' + (it.headline || 'Untitled'));
+              A.saveState(st); A.toast('Post approved and moved to Scheduled'); render();
+            };
+          });
+          document.querySelectorAll('[data-reject-q]').forEach(btn => {
+            btn.onclick = () => {
+              const reason = window.prompt('Optional rejection note (moves item back to Drafts):', '');
+              if (reason === null) return;
+              const st = A.getState();
+              const it = (st.queue || []).find(q => String(q.id) === String(btn.dataset.rejectQ));
+              if (!it) return;
+              it.status = 'draft';
+              it.approved = false;
+              if (reason.trim()) it.rejectionReason = reason.trim();
+              (it.destinations || []).forEach(d => { if (d.status === 'pending_approval') d.status = 'draft'; });
+              A.addAudit('Rejected post to Drafts' + (reason.trim() ? ' (' + reason.trim() + ')' : '') + ': ' + (it.headline || 'Untitled'));
+              A.saveState(st); A.toast('Moved back to Drafts'); render();
+            };
+          });
+          document.querySelectorAll('[data-skip-slot]').forEach(btn => {
+            btn.onclick = () => {
+              const st = A.getState();
+              const it = (st.queue || []).find(q => String(q.id) === String(btn.dataset.skipSlot));
+              if (!it) return;
+              it.status = 'skipped';
+              (it.destinations || []).forEach(d => { if (d.status === 'scheduled' || d.status === 'pending_approval') d.status = 'skipped'; });
+              A.addAudit('Skipped scheduled slot (no penalty): ' + (it.headline || 'Untitled'));
+              A.saveState(st); A.toast('Slot skipped cleanly'); render();
+            };
+          });
           document.querySelectorAll('[data-delete-pub]').forEach(btn => {
             btn.onclick = async () => {
               if (!window.confirm('Remove this record from LIFTX? Already-published posts on LinkedIn, Instagram, Facebook, or Threads will remain live.')) return;
@@ -4187,7 +4261,10 @@
             ${renderSidebar(s)}
             <div class="main-area">
               ${renderTopbar(s)}
-              <main class="workspace-content ${spaceChanged ? 'lx-space-enter' : ''}">${bodyHtml}</main>
+              <main class="workspace-content ${spaceChanged ? 'lx-space-enter' : ''}">
+                ${s.globalPause ? `<div role="status" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px;padding:12px 16px;border-radius:12px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.35);color:var(--lx-ink);font-size:13px;"><span><strong>Global Publishing Pause is active</strong> — scheduled posts will hold until you resume.</span><button type="button" class="btn btn-sm btn-primary" id="resume-global-pause-btn">Resume Publishing</button></div>` : ''}
+                ${bodyHtml}
+              </main>
             </div>
             ${renderMobileBottomNav(s)}
           </div>
