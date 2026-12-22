@@ -2538,19 +2538,19 @@
           <section class="lx-kpi-row">
             <div class="lx-card lx-kpi">
               <div class="lx-kpi-head"><span>Visibility</span><span class="lx-pill">${insightsRange.toUpperCase()}</span></div>
-              <div class="lx-kpi-val">${(syncingQueue && isSignedIn && !s.backendQueueSynced) ? '…' : formatCompactNum(totalVisNum)}</div>
+              <div class="lx-kpi-val">${(syncingQueue && isSignedInDash && !s.backendQueueSynced) ? '…' : formatCompactNum(totalVisNum)}</div>
             </div>
             <div class="lx-card lx-kpi">
-              <div class="lx-kpi-head"><span>Published</span><span class="lx-pill">${(syncingQueue && isSignedIn && !s.backendQueueSynced) ? 'Syncing' : (formatCompactNum(totalEngNum) + ' eng')}</span></div>
-              <div class="lx-kpi-val">${(syncingQueue && isSignedIn && !s.backendQueueSynced) ? '…' : pubTotal}</div>
+              <div class="lx-kpi-head"><span>Published</span><span class="lx-pill">${(syncingQueue && isSignedInDash && !s.backendQueueSynced) ? 'Syncing' : (formatCompactNum(totalEngNum) + ' eng')}</span></div>
+              <div class="lx-kpi-val">${(syncingQueue && isSignedInDash && !s.backendQueueSynced) ? '…' : pubTotal}</div>
             </div>
             <div class="lx-card lx-kpi">
-              <div class="lx-kpi-head"><span>Scheduled</span><span class="lx-pill">${(syncingQueue && isSignedIn && !s.backendQueueSynced) ? 'Syncing' : (scheduledCount + ' queued')}</span></div>
-              <div class="lx-kpi-val">${(syncingQueue && isSignedIn && !s.backendQueueSynced) ? '…' : scheduledCount}</div>
+              <div class="lx-kpi-head"><span>Scheduled</span><span class="lx-pill">${(syncingQueue && isSignedInDash && !s.backendQueueSynced) ? 'Syncing' : (scheduledCount + ' queued')}</span></div>
+              <div class="lx-kpi-val">${(syncingQueue && isSignedInDash && !s.backendQueueSynced) ? '…' : scheduledCount}</div>
             </div>
             <div class="lx-card lx-kpi">
-              <div class="lx-kpi-head"><span>Followers</span><span class="lx-pill ${connectedCount > 0 ? '' : 'warn'}">${(() => { if (syncingQueue && isSignedIn && !s.backendQueueSynced) return 'Syncing'; const folReporting = A.PLATFORMS.filter(pl => (Number((getPlatformAccountAnalytics(an, pl.id) || {}).metrics?.followers) || 0) > 0).length; return connectedCount ? (folReporting + '/' + connectedCount + ' reporting') : '0 connected'; })()}</span></div>
-              <div class="lx-kpi-val">${(syncingQueue && isSignedIn && !s.backendQueueSynced) ? '…' : formatCompactNum(totalFollowersNum)}</div>
+              <div class="lx-kpi-head"><span>Followers</span><span class="lx-pill ${connectedCount > 0 ? '' : 'warn'}">${(() => { if (syncingQueue && isSignedInDash && !s.backendQueueSynced) return 'Syncing'; const folReporting = A.PLATFORMS.filter(pl => (Number((getPlatformAccountAnalytics(an, pl.id) || {}).metrics?.followers) || 0) > 0).length; return connectedCount ? (folReporting + '/' + connectedCount + ' reporting') : '0 connected'; })()}</span></div>
+              <div class="lx-kpi-val">${(syncingQueue && isSignedInDash && !s.backendQueueSynced) ? '…' : formatCompactNum(totalFollowersNum)}</div>
             </div>
           </section>
 
@@ -2629,7 +2629,7 @@
                     ${totalPiePosts > 0 ? `<button type="button" class="btn btn-sm" id="pie-spin-btn" title="Revolve 3D pie (or drag to spin &amp; tilt)" style="padding:3px 7px;min-height:24px;font-size:12px;">↻</button>` : ''}
                   </div>
                 </div>
-                ${(syncingQueue && isSignedIn && !s.backendQueueSynced)
+                ${(syncingQueue && isSignedInDash && !s.backendQueueSynced)
                   ? `<div class="lx-empty-state" style="padding:26px 14px;border-style:dashed;"><div class="lx-empty-state-title" style="font-size:13.5px;">Syncing portfolio…</div><div class="lx-empty-state-desc" style="font-size:12px;">Loading your connected channels and published posts.</div></div>`
                   : (totalPiePosts > 0
                       ? `<div class="lx-pie-svg-wrap" id="portfolio-mix-wrap">${render3DPieChartSvg(pieSlices, pieYaw, piePitch)}</div>`
@@ -4322,6 +4322,7 @@
 
       function render() {
         try { renderApp(); } catch (err) {
+          console.error('[LIFTX render]', err);
           const root = document.getElementById('workspace-app');
           if (root) root.textContent = 'Workspace could not be rendered. Please refresh.';
         }
