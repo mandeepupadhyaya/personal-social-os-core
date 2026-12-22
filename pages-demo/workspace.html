@@ -562,12 +562,15 @@
       }
 
       function getCaption(pid) {
+        const linkSuffix = (draft.category === 'Link' && String(draft.linkUrl || '').trim()) ? String(draft.linkUrl).trim() : '';
+        const withLink = (txt) => (linkSuffix && !String(txt || '').includes(linkSuffix)) ? (String(txt || '').trim() ? String(txt).trim() + '\n\n' + linkSuffix : linkSuffix) : String(txt || '');
         if (draft.composerMode === 'thread' && (pid === 'x' || pid === 'th')) {
-          return draft.threadPosts.map((t, i) => `${i + 1}/${draft.threadPosts.length} ${t}`).join('\n\n');
+          const joined = draft.threadPosts.map((t, i) => `${i + 1}/${draft.threadPosts.length} ${t}`).join('\n\n');
+          return withLink(joined);
         }
-        if (draft.captions[pid] !== undefined) return draft.captions[pid];
-        if (!draft.aiAdapt) return [draft.headline, draft.body].filter(Boolean).join('\n\n');
-        return A.adaptWithAI(draft.headline, draft.body, draft.category, pid);
+        if (draft.captions[pid] !== undefined) return withLink(draft.captions[pid]);
+        if (!draft.aiAdapt) return withLink([draft.headline, draft.body].filter(Boolean).join('\n\n'));
+        return withLink(A.adaptWithAI(draft.headline, draft.body, draft.category, pid));
       }
 
       function buildSmoothPath(pts, minY, maxY) {
@@ -758,11 +761,11 @@
             </nav>
 
             <div class="lx-sidebar-footer">
-              <button type="button" class="lx-nav-item" id="sidebar-feedback-btn" title="Report a bug or share feedback">
+              <button type="button" class="lx-nav-item" id="sidebar-feedback-btn" title="Report a bug or share feedback" aria-label="Feedback">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>
                 <span class="lx-nav-label">Feedback</span>
               </button>
-              <button type="button" class="lx-nav-item" id="pin-sidebar-btn" title="Pin or unpin sidebar">
+              <button type="button" class="lx-nav-item" id="pin-sidebar-btn" title="Pin or unpin sidebar" aria-label="${sidebarPinned ? 'Unpin Sidebar' : 'Pin Sidebar'}">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1Z"/></svg>
                 <span class="lx-nav-label">${sidebarPinned ? 'Unpin Sidebar' : 'Pin Sidebar'}</span>
               </button>
@@ -1076,8 +1079,11 @@
               </div>
             `).join('')}
           </div>
-          <div style="margin-top:8px;">
+          <div style="margin-top:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             <button type="button" class="btn btn-sm" id="add-thread-post-btn">+ Add Post</button>
+            <button type="button" class="chip-pill" style="min-height:36px;font-size:12px;padding:6px 12px;" data-ht-group="#buildinpublic #indiehackers #founders">+ Build in Public</button>
+            <button type="button" class="chip-pill" style="min-height:36px;font-size:12px;padding:6px 12px;" data-ht-group="#softwareengineering #architecture #devops">+ Engineering</button>
+            <button type="button" class="chip-pill" style="min-height:36px;font-size:12px;padding:6px 12px;" data-ht-group="#ai #builders #productivity">+ AI &amp; Builders</button>
           </div>
         ` : `
           <div style="display:flex;flex-direction:column;gap:10px;">
@@ -1093,12 +1099,12 @@
             <div>
               <label class="field-label" for="w-body">Body</label>
               <textarea class="textarea" id="w-body" rows="6" placeholder="Write once...">${esc(draft.body)}</textarea>
-              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px;" aria-label="Hashtag groups">
-                <span class="small muted" style="font-size:11px;font-weight:600;">Hashtag Groups:</span>
-                <button type="button" class="chip-pill" style="font-size:11px;padding:3px 9px;" data-ht-group="#buildinpublic #indiehackers #founders">+ Build in Public</button>
-                <button type="button" class="chip-pill" style="font-size:11px;padding:3px 9px;" data-ht-group="#softwareengineering #architecture #devops">+ Engineering</button>
-                <button type="button" class="chip-pill" style="font-size:11px;padding:3px 9px;" data-ht-group="#productlaunch #saas #shipping">+ Product Launch</button>
-                <button type="button" class="chip-pill" style="font-size:11px;padding:3px 9px;" data-ht-group="#ai #builders #productivity">+ AI &amp; Builders</button>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;" aria-label="Hashtag groups">
+                <span class="small muted" style="font-size:12px;font-weight:600;">Hashtag Groups:</span>
+                <button type="button" class="chip-pill" style="min-height:36px;font-size:12px;padding:6px 12px;" data-ht-group="#buildinpublic #indiehackers #founders">+ Build in Public</button>
+                <button type="button" class="chip-pill" style="min-height:36px;font-size:12px;padding:6px 12px;" data-ht-group="#softwareengineering #architecture #devops">+ Engineering</button>
+                <button type="button" class="chip-pill" style="min-height:36px;font-size:12px;padding:6px 12px;" data-ht-group="#productlaunch #saas #shipping">+ Product Launch</button>
+                <button type="button" class="chip-pill" style="min-height:36px;font-size:12px;padding:6px 12px;" data-ht-group="#ai #builders #productivity">+ AI &amp; Builders</button>
               </div>
             </div>
           </div>
@@ -1119,7 +1125,7 @@
           return getCaption(pid).length > (A.PLATFORM_LIMITS[pid] || 3000);
         });
         const liveReady = activeTargets.filter(id => s.accounts[id] && s.accounts[id].connected);
-        const placeholderMatch = (sourceJoined + ' ' + activeTargets.map(pid => getCaption(pid)).join(' ')).match(/\[[^\]]{2,40}\]/);
+        const placeholderMatch = (sourceJoined + ' ' + activeTargets.map(pid => getCaption(pid)).join(' ')).match(/\[(?:[^\]\n]*[\s/][^\]\n]*|(?:insert|tbd|todo|placeholder|your)[^\]]*)\]/i);
         const preflightBlockers = [];
         if (!hasContent) preflightBlockers.push('Write a headline or body first');
         if (placeholderMatch) preflightBlockers.push('Replace template placeholder ' + placeholderMatch[0] + ' before publishing');
@@ -1623,7 +1629,7 @@
                 ${isBackend ? `<button type="button" class="btn btn-sm" data-refresh-pub="${item.id}">Refresh Status</button>` : ''}
                 ${(isBackend && hasRetryableFailed && !hasUnreconciledUncertain) ? `<button type="button" class="btn btn-sm btn-primary" data-retry-failed="${item.id}">Retry Failed</button>` : ''}
                 ${(isBackend && hasUnreconciledUncertain) ? `<span class="small muted" style="font-weight:500;">Confirm remote status above before retrying to prevent duplicate posts.</span>` : ''}
-                ${item.status === 'pending_approval' ? `<button type="button" class="btn btn-sm btn-primary" data-approve-q="${item.id}">Approve</button><button type="button" class="btn btn-sm" data-reject-q="${item.id}">Reject</button>` : ''}
+                ${item.status === 'pending_approval' ? `<span class="lx-pill" title="Stored in local approval queue until approved">Local queue</span><button type="button" class="btn btn-sm btn-primary" data-approve-q="${item.id}">Approve</button><button type="button" class="btn btn-sm" data-reject-q="${item.id}">Reject</button>` : ''}
                 ${(isScheduled || item.status === 'pending_approval') ? `<button type="button" class="btn btn-sm" data-skip-slot="${item.id}" title="Skip this slot cleanly with no penalty">Skip Slot</button>` : ''}
                 ${(isBackend && isScheduled) ? `<button type="button" class="btn btn-sm" data-cancel-pub="${item.id}" data-rev="${item.revision || 1}">Cancel</button>` : ''}
                 ${isBackend ? `<button type="button" class="btn btn-sm btn-danger" data-delete-pub="${item.id}" data-rev="${item.revision || 1}" title="Removes this record from LIFTX only; already-published posts on social networks stay live">Remove Record</button>` : ''}
@@ -1692,7 +1698,7 @@
         const vaultSeen = new Map();
         (s.achievements || []).forEach(a => {
           if (!a || /Personal Social OS/i.test(String(a.headline || ''))) return;
-          const key = String(a.headline || '').trim().toLowerCase().replace(/\s+/g, ' ');
+          const key = (String(a.headline || '') + '::' + String(a.body || '')).trim().toLowerCase().replace(/\s+/g, ' ');
           const prev = vaultSeen.get(key);
           const aMedia = (a.photos || []).length;
           const prevMedia = prev ? (prev.photos || []).length : -1;
@@ -3616,6 +3622,15 @@
             btn.onclick = () => {
               const tags = String(btn.dataset.htGroup || '').trim();
               if (!tags) return;
+              if (draft.composerMode === 'thread') {
+                const idx = Math.max(0, draft.threadPosts.length - 1);
+                const curT = String(draft.threadPosts[idx] || '').trim();
+                const missingT = tags.split(/\s+/).filter(t => !curT.toLowerCase().includes(t.toLowerCase()));
+                if (!missingT.length) { A.toast('Hashtag group already in last post'); return; }
+                draft.threadPosts[idx] = curT ? (curT + ' ' + missingT.join(' ')) : missingT.join(' ');
+                markSaved(); A.toast('Inserted ' + missingT.length + ' hashtags into post ' + (idx + 1)); render();
+                return;
+              }
               const cur = String(draft.body || '').trim();
               const missing = tags.split(/\s+/).filter(t => !cur.toLowerCase().includes(t.toLowerCase()));
               if (!missing.length) { A.toast('Hashtag group already in draft'); return; }
@@ -3798,9 +3813,23 @@
           if (dtInput) dtInput.onchange = () => { draft.scheduledFor = dtInput.value; };
           const aiSlotBtn = document.getElementById('use-ai-slot-btn');
           if (aiSlotBtn) aiSlotBtn.onclick = () => {
-            const d = new Date(A.getNextOptimalSlotISO(draft.previewPlatform));
+            const st = A.getState();
+            const cDays = st.cadenceDays || 'weekdays';
+            const cWin = st.cadenceWindow || 'morning';
+            const winHour = cWin === 'evening' ? 19 : (cWin === 'midday' ? 13 : 9);
+            const winMin = cWin === 'morning' ? 30 : 0;
+            const d = new Date();
+            d.setSeconds(0, 0);
+            d.setHours(winHour, winMin, 0, 0);
+            if (d.getTime() <= Date.now() + 15 * 60000) d.setDate(d.getDate() + 1);
+            for (let step = 0; step < 8; step++) {
+              const dow = d.getDay();
+              const ok = cDays === 'daily' || cDays === 'manual' || (cDays === 'weekdays' && dow >= 1 && dow <= 5) || (cDays === 'tue_thu' && (dow === 2 || dow === 4));
+              if (ok) break;
+              d.setDate(d.getDate() + 1);
+            }
             draft.scheduledFor = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-            A.toast('AI slot applied'); render();
+            A.toast('Slot applied (' + cDays.replace('_', '/') + ' · ' + cWin + ')'); render();
           };
           const compConnBtn = document.getElementById('composer-connect-acc-btn');
           if (compConnBtn) compConnBtn.onclick = () => A.openAccountsModal(render);
@@ -4167,24 +4196,37 @@
           });
           document.querySelectorAll('[data-reject-q]').forEach(btn => {
             btn.onclick = () => {
-              const reason = window.prompt('Optional rejection note (moves item back to Drafts):', '');
-              if (reason === null) return;
-              const st = A.getState();
-              const it = (st.queue || []).find(q => String(q.id) === String(btn.dataset.rejectQ));
-              if (!it) return;
-              it.status = 'draft';
-              it.approved = false;
-              if (reason.trim()) it.rejectionReason = reason.trim();
-              (it.destinations || []).forEach(d => { if (d.status === 'pending_approval') d.status = 'draft'; });
-              A.addAudit('Rejected post to Drafts' + (reason.trim() ? ' (' + reason.trim() + ')' : '') + ': ' + (it.headline || 'Untitled'));
-              A.saveState(st); A.toast('Moved back to Drafts'); render();
+              const targetId = String(btn.dataset.rejectQ);
+              A.openModal({
+                title: 'Move to Drafts',
+                bodyHtml: `<label class="field-label" for="reject-reason-input">Optional note (saved to Audit Log)</label><textarea id="reject-reason-input" class="textarea" rows="3" placeholder="e.g., Needs updated screenshot or softer hook..."></textarea>`,
+                footerHtml: `<button type="button" class="btn" id="reject-cancel-btn">Cancel</button><button type="button" class="btn btn-primary" id="reject-confirm-btn">Move to Drafts</button>`
+              });
+              const cBtn = document.getElementById('reject-cancel-btn');
+              if (cBtn) cBtn.onclick = () => A.closeModal();
+              const okBtn = document.getElementById('reject-confirm-btn');
+              if (okBtn) okBtn.onclick = () => {
+                const reason = String((document.getElementById('reject-reason-input') || {}).value || '').trim();
+                const st = A.getState();
+                const it = (st.queue || []).find(q => String(q.id) === targetId);
+                if (!it) { A.closeModal(); return; }
+                it.status = 'draft';
+                it.approved = false;
+                if (reason) it.rejectionReason = reason;
+                (it.destinations || []).forEach(d => { if (d.status === 'pending_approval') d.status = 'draft'; });
+                A.addAudit('Rejected post to Drafts' + (reason ? ' (' + reason + ')' : '') + ': ' + (it.headline || 'Untitled'));
+                A.saveState(st); A.closeModal(); A.toast('Moved back to Drafts'); render();
+              };
             };
           });
           document.querySelectorAll('[data-skip-slot]').forEach(btn => {
-            btn.onclick = () => {
+            btn.onclick = async () => {
               const st = A.getState();
               const it = (st.queue || []).find(q => String(q.id) === String(btn.dataset.skipSlot));
               if (!it) return;
+              if (it.backendPublicationId || (!String(it.id).startsWith('pa-') && !String(it.id).startsWith('q-'))) {
+                try { await A.cancelPublication(it.id, Number(it.revision) || 1); } catch (e) {}
+              }
               it.status = 'skipped';
               (it.destinations || []).forEach(d => { if (d.status === 'scheduled' || d.status === 'pending_approval') d.status = 'skipped'; });
               A.addAudit('Skipped scheduled slot (no penalty): ' + (it.headline || 'Untitled'));
@@ -4259,7 +4301,10 @@
           document.querySelectorAll('[data-use-tpl]').forEach(btn => {
             btn.onclick = () => {
               const tpl = A.getState().templates.find(t => t.id === btn.dataset.useTpl); if (!tpl) return;
-              draft.headline = tpl.headline; draft.body = tpl.body; draft.captions = {}; draft.approved = false; space = 'write'; A.toast('Template loaded — replace bracketed [placeholders] before publishing.'); render();
+              const tplTags = Array.isArray(tpl.hashtags) ? tpl.hashtags.map(h => String(h).startsWith('#') ? h : '#' + h).join(' ') : String(tpl.hashtags || '').trim();
+              draft.headline = tpl.headline;
+              draft.body = tplTags ? (String(tpl.body || '').trim() + '\n\n' + tplTags) : (tpl.body || '');
+              draft.captions = {}; draft.approved = false; space = 'write'; A.toast('Template loaded — replace bracketed [placeholders] before publishing.'); render();
             };
           });
         }

@@ -1848,9 +1848,11 @@
 
   function openNotificationsModal(onDone) {
     const s = loadState();
+    const dismissed = new Set(Array.isArray(s.dismissedNotifKeys) ? s.dismissedNotifKeys : []);
     const failureAlerts = (Array.isArray(s.queue) ? s.queue : []).filter(q => (q.destinations || []).some(d => d.status === 'failed' || d.status === 'uncertain_timeout')).slice(0, 6).map(q => {
       const bad = (q.destinations || []).filter(d => d.status === 'failed' || d.status === 'uncertain_timeout').map(d => (PLATFORMS.find(p => p.id === d.platformId) || {}).name || d.platformId);
       return {
+        key: 'fail:' + String(q.id || q.headline),
         title: 'Action needed: ' + bad.join(', ') + ' delivery',
         body: String(q.headline || 'Post').slice(0, 90) + ' — inspect in Schedule to reconcile or retry.',
         time: q.scheduledFor || q.createdAt || new Date().toISOString(),
@@ -1858,18 +1860,22 @@
       };
     });
     const approvalAlerts = (Array.isArray(s.queue) ? s.queue : []).filter(q => String(q.status || '').toLowerCase() === 'pending_approval').slice(0, 4).map(q => ({
+      key: 'appr:' + String(q.id || q.headline),
       title: 'Approval needed: ' + String(q.headline || 'Scheduled post').slice(0, 60),
       body: 'Review and approve or reject in Schedule → Needs Approval.',
       time: q.scheduledFor || new Date().toISOString(),
       isAlert: true
     }));
     const disconnectedAlerts = PLATFORMS.filter(p => !(s.accounts && s.accounts[p.id] && s.accounts[p.id].connected)).map(p => ({
+      key: 'disc:' + p.id,
       title: p.name + ' not connected',
       body: 'Connect ' + p.name + ' in Connected Accounts to enable multi-platform publishing.',
       time: new Date().toISOString(),
       isAlert: false
     }));
-    const allNotifs = failureAlerts.concat(approvalAlerts, disconnectedAlerts, Array.isArray(s.notifications) ? s.notifications : []);
+    const derivedAll = failureAlerts.concat(approvalAlerts, disconnectedAlerts);
+    const activeDerived = derivedAll.filter(n => !dismissed.has(n.key));
+    const allNotifs = activeDerived.concat((Array.isArray(s.notifications) ? s.notifications : []).filter(n => !n.read));
     const items = allNotifs.map(n => `
       <div class="check-row" style="flex-direction:column;align-items:flex-start;gap:3px;${n.isAlert ? 'border-color:rgba(217,119,6,0.45);background:rgba(254,243,199,0.22);' : ''}">
         <div style="display:flex;width:100%;justify-content:space-between;gap:8px;">
@@ -1878,7 +1884,7 @@
         </div>
         <div class="small secondary">${escapeHtml(n.body)}</div>
       </div>
-    `).join('') || '<div class="small muted">No notifications.</div>';
+    `).join('') || '<div class="small muted">All caught up — no unread notifications.</div>';
     openModal({
       title: 'Notifications',
       bodyHtml: `<div style="display:grid;gap:8px;">${items}</div>`,
@@ -1886,13 +1892,16 @@
     });
     document.getElementById('sa-notif-read').onclick = () => {
       const st = loadState();
-      st.notifications.forEach(n => { n.read = true; });
+      const prevKeys = new Set(Array.isArray(st.dismissedNotifKeys) ? st.dismissedNotifKeys : []);
+      derivedAll.forEach(n => { if (n.key) prevKeys.add(n.key); });
+      st.dismissedNotifKeys = Array.from(prevKeys);
+      st.notifications = (st.notifications || []).map(n => ({ ...n, read: true }));
       saveState(st);
+      toast('All notifications marked read');
       closeModal();
       if (onDone) onDone();
     };
   }
-
   function toggleTheme(onDone) {
     const s = loadState();
     s.theme = s.theme === 'dark' ? 'light' : 'dark';
