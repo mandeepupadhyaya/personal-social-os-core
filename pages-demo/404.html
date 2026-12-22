@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Page Not Found — LIFTX</title>
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" type="image/png" href="/liftx-logo.png">
+  <link rel="stylesheet" href="/styles.css?v=20261223e">
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg, #f8fafc);
+      color: var(--text, #0f172a);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    .err-shell {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 40px 20px;
+    }
+    .err-card {
+      max-width: 520px;
+      width: 100%;
+      background: var(--surface, #ffffff);
+      border: 1px solid var(--border, #e2e8f0);
+      border-radius: 16px;
+      padding: 40px 32px;
+      text-align: center;
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.06);
+    }
+    .err-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: inherit;
+      font-weight: 700;
+      font-size: 18px;
+      margin-bottom: 24px;
+    }
+    .err-brand img {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+    }
+    .err-code {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #2563eb;
+      background: rgba(37, 99, 235, 0.1);
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 14px;
+    }
+    .err-card h1 {
+      margin: 0 0 10px;
+      font-size: 28px;
+      line-height: 1.25;
+      font-weight: 700;
+    }
+    .err-card p {
+      margin: 0 0 28px;
+      color: var(--muted, #475569);
+      font-size: 15px;
+      line-height: 1.6;
+    }
+    .err-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      justify-content: center;
+    }
+    .err-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      padding: 10px 20px;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 14px;
+      text-decoration: none;
+      border: 1px solid var(--border, #cbd5e1);
+      color: var(--text, #0f172a);
+      background: var(--surface, #ffffff);
+    }
+    .err-btn-primary {
+      background: #2563eb;
+      border-color: #2563eb;
+      color: #ffffff;
+    }
+  </style>
+</head>
+<body>
+  <main class="err-shell" id="main-content">
+    <section class="err-card" aria-labelledby="err-heading">
+      <a href="/" class="err-brand">
+        <img src="/liftx-logo.png" alt="LIFTX">
+        <span>LIFTX</span>
+      </a>
+      <div><span class="err-code">Error 404</span></div>
+      <h1 id="err-heading">This page doesn&rsquo;t exist</h1>
+      <p>The link you followed may be outdated or moved. Head back to the LIFTX home page or open your publishing workspace.</p>
+      <div class="err-actions">
+        <a href="/" class="err-btn err-btn-primary">Back to LIFTX Home</a>
+        <a href="/workspace.html" class="err-btn">Open Workspace</a>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
