@@ -104,8 +104,8 @@ func (r *Repository) GetAdminOverview(ctx context.Context) (AdminOverview, error
 	if err := r.exec.QueryRowContext(ctx, `
 		SELECT
 			(SELECT COUNT(*) FROM users) AS total_users,
-			(SELECT COUNT(DISTINCT user_id) FROM user_sessions WHERE revoked_at IS NULL AND COALESCE(last_used_at, created_at) >= NOW() - INTERVAL '7 days') AS active_7d,
-			(SELECT COUNT(DISTINCT user_id) FROM user_sessions WHERE revoked_at IS NULL AND COALESCE(last_used_at, created_at) >= NOW() - INTERVAL '30 days') AS active_30d,
+			(SELECT COUNT(DISTINCT user_id) FROM user_sessions WHERE COALESCE(last_used_at, created_at) >= NOW() - INTERVAL '7 days') AS active_7d,
+			(SELECT COUNT(DISTINCT user_id) FROM user_sessions WHERE COALESCE(last_used_at, created_at) >= NOW() - INTERVAL '30 days') AS active_30d,
 			(SELECT COUNT(*) FROM users WHERE created_at >= NOW() - INTERVAL '7 days') AS new_7d,
 			(SELECT COUNT(*) FROM social_accounts WHERE is_active = true) AS active_accounts
 	`).Scan(
@@ -150,7 +150,7 @@ func (r *Repository) GetAdminOverview(ctx context.Context) (AdminOverview, error
 			CASE
 				WHEN BOOL_OR(ui.id IS NOT NULL) THEN 'Google / SSO'
 				WHEN COALESCE(u.password_hash, '') = '' THEN 'Google'
-				ELSE 'Email & Password'
+				ELSE 'Email / OTP'
 			END AS sign_in_method,
 			u.is_admin,
 			(u.email_verified_at IS NOT NULL) AS email_verified,

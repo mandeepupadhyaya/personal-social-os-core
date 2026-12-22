@@ -548,9 +548,15 @@
         return A.adaptWithAI(draft.headline, draft.body, draft.category, pid);
       }
 
-      function buildSmoothPath(pts) {
+      function buildSmoothPath(pts, minY, maxY) {
         if (!pts.length) return '';
         if (pts.length === 1) return `M ${pts[0].x.toFixed(1)},${pts[0].y.toFixed(1)}`;
+        const clampY = (y) => {
+          let v = y;
+          if (typeof minY === 'number') v = Math.max(minY, v);
+          if (typeof maxY === 'number') v = Math.min(maxY, v);
+          return v;
+        };
         let d = `M ${pts[0].x.toFixed(1)},${pts[0].y.toFixed(1)}`;
         for (let i = 0; i < pts.length - 1; i++) {
           const p0 = pts[i - 1] || pts[i];
@@ -558,9 +564,10 @@
           const p2 = pts[i + 1];
           const p3 = pts[i + 2] || p2;
           const cp1x = p1.x + (p2.x - p0.x) / 6;
-          const cp1y = p1.y + (p2.y - p0.y) / 6;
           const cp2x = p2.x - (p3.x - p1.x) / 6;
-          const cp2y = p2.y - (p3.y - p1.y) / 6;
+          const isFlat = Math.abs(p1.y - p2.y) < 0.01;
+          const cp1y = isFlat ? p1.y : clampY(p1.y + (p2.y - p0.y) / 6);
+          const cp2y = isFlat ? p2.y : clampY(p2.y - (p3.y - p1.y) / 6);
           d += ` C ${cp1x.toFixed(1)},${cp1y.toFixed(1)} ${cp2x.toFixed(1)},${cp2y.toFixed(1)} ${p2.x.toFixed(1)},${p2.y.toFixed(1)}`;
         }
         return d;
@@ -1455,14 +1462,16 @@
           all: allItems.length,
           scheduled: allItems.filter(it => queueItemBucket(it) === 'scheduled').length,
           published: allItems.filter(it => queueItemBucket(it) === 'published').length,
-          failed: allItems.filter(it => queueItemBucket(it) === 'failed').length
+          failed: allItems.filter(it => queueItemBucket(it) === 'failed').length,
+          draft: allItems.filter(it => queueItemBucket(it) === 'draft').length
         };
         const filteredQueue = queueFilter === 'all' ? allItems : allItems.filter(it => queueItemBucket(it) === queueFilter);
         const filterPills = [
           { id: 'all', label: 'All' },
           { id: 'scheduled', label: 'Scheduled' },
           { id: 'published', label: 'Published' },
-          { id: 'failed', label: 'Failed' }
+          { id: 'failed', label: 'Failed' },
+          { id: 'draft', label: 'Drafts' }
         ].map(f => `<button type="button" class="chip-pill ${queueFilter === f.id ? 'active' : ''}" data-q-filter="${f.id}">${f.label} (${counts[f.id]})</button>`).join('');
 
         const sanitizeDeliveryText = (txt) => String(txt || '').replace(/\bOpenPost\b/gi, 'LIFTX');
@@ -2182,8 +2191,8 @@
         const yAt = val => padT + plotH - (val / maxVal) * plotH;
         const primaryPts = points.map((p, i) => ({ x: xAt(i), y: yAt(p.primary), sy: yAt(p.secondary), label: p.label, val: p.primary, sec: p.secondary }));
         const secondaryPts = points.map((p, i) => ({ x: xAt(i), y: yAt(p.secondary) }));
-        const primaryCurve = buildSmoothPath(primaryPts);
-        const secondaryCurve = buildSmoothPath(secondaryPts);
+        const primaryCurve = buildSmoothPath(primaryPts, padT, padT + plotH);
+        const secondaryCurve = buildSmoothPath(secondaryPts, padT, padT + plotH);
         const areaPath = `${primaryCurve} L ${primaryPts[primaryPts.length - 1].x.toFixed(1)},${(padT + plotH).toFixed(1)} L ${primaryPts[0].x.toFixed(1)},${(padT + plotH).toFixed(1)} Z`;
         const secAreaPath = `${secondaryCurve} L ${secondaryPts[secondaryPts.length - 1].x.toFixed(1)},${(padT + plotH).toFixed(1)} L ${secondaryPts[0].x.toFixed(1)},${(padT + plotH).toFixed(1)} Z`;
         lastTallChartData = { W, H, padL, padR, padT, plotH, points: primaryPts, primaryLabel, hasLiveTrendValues, showPrimary, showSecondary };
@@ -2300,7 +2309,7 @@
             v: pt.v,
             label: pt.label
           }));
-          const curve = buildSmoothPath(sPts);
+          const curve = buildSmoothPath(sPts, 2, 40);
           const area = `${curve} L 160,40 L 0,40 Z`;
           const stroke = statusMeta.cls === 'warn' ? '#D97706' : '#2563EB';
           const gradId = `spk-${p.id}`;
@@ -2308,8 +2317,8 @@
             ? statusMeta.badge
             : (pEng > 0 ? ('+' + formatCompactNum(pEng) + ' eng') : statusMeta.badge);
           const mainMetricHtml = followers > 0
-            ? `${formatCompactNum(followers)} <span style="font-size:12px;font-weight:500;color:var(--lx-muted);">followers</span>`
-            : `${livePosts} <span style="font-size:12px;font-weight:500;color:var(--lx-muted);">posts</span>`;
+            ? `${formatCompactNum(followers)} <span style="font-size:12px;font-weight:500;color:var(--lx-muted);">${followers === 1 ? 'follower' : 'followers'}</span>`
+            : `${livePosts} <span style="font-size:12px;font-weight:500;color:var(--lx-muted);">${livePosts === 1 ? 'post' : 'posts'}</span>`;
 
           return `
             <button type="button" class="lx-card lx-plat-card" data-open-plat-detail="${p.id}" ${statusMeta.note ? `title="${esc(statusMeta.note)}"` : ''}>
@@ -2374,19 +2383,19 @@
           <section class="lx-kpi-row">
             <div class="lx-card lx-kpi">
               <div class="lx-kpi-head"><span>Visibility</span><span class="lx-pill">${insightsRange.toUpperCase()}</span></div>
-              <div class="lx-kpi-val">${formatCompactNum(totalVisNum)}</div>
+              <div class="lx-kpi-val">${(syncingQueue && isSignedIn && !s.backendQueueSynced) ? '…' : formatCompactNum(totalVisNum)}</div>
             </div>
             <div class="lx-card lx-kpi">
-              <div class="lx-kpi-head"><span>Published</span><span class="lx-pill">${formatCompactNum(totalEngNum)} eng</span></div>
-              <div class="lx-kpi-val">${pubTotal}</div>
+              <div class="lx-kpi-head"><span>Published</span><span class="lx-pill">${(syncingQueue && isSignedIn && !s.backendQueueSynced) ? 'Syncing' : (formatCompactNum(totalEngNum) + ' eng')}</span></div>
+              <div class="lx-kpi-val">${(syncingQueue && isSignedIn && !s.backendQueueSynced) ? '…' : pubTotal}</div>
             </div>
             <div class="lx-card lx-kpi">
-              <div class="lx-kpi-head"><span>Scheduled</span><span class="lx-pill">${scheduledCount} queued</span></div>
-              <div class="lx-kpi-val">${scheduledCount}</div>
+              <div class="lx-kpi-head"><span>Scheduled</span><span class="lx-pill">${(syncingQueue && isSignedIn && !s.backendQueueSynced) ? 'Syncing' : (scheduledCount + ' queued')}</span></div>
+              <div class="lx-kpi-val">${(syncingQueue && isSignedIn && !s.backendQueueSynced) ? '…' : scheduledCount}</div>
             </div>
             <div class="lx-card lx-kpi">
-              <div class="lx-kpi-head"><span>Followers</span><span class="lx-pill ${connectedCount === 5 ? '' : 'warn'}">${connectedCount}/5 live</span></div>
-              <div class="lx-kpi-val">${formatCompactNum(totalFollowersNum)}</div>
+              <div class="lx-kpi-head"><span>Followers</span><span class="lx-pill ${connectedCount > 0 ? '' : 'warn'}">${(() => { if (syncingQueue && isSignedIn && !s.backendQueueSynced) return 'Syncing'; const folReporting = A.PLATFORMS.filter(pl => (Number((getPlatformAccountAnalytics(an, pl.id) || {}).metrics?.followers) || 0) > 0).length; return connectedCount ? (folReporting + '/' + connectedCount + ' reporting') : '0 connected'; })()}</span></div>
+              <div class="lx-kpi-val">${(syncingQueue && isSignedIn && !s.backendQueueSynced) ? '…' : formatCompactNum(totalFollowersNum)}</div>
             </div>
           </section>
 
@@ -2420,15 +2429,15 @@
                 let pLikes = 0, pComments = 0, pShares = 0, pSaves = 0, pClicks = 0;
                 A.PLATFORMS.forEach(pl => {
                   const plC = getPlatformContentAnalytics(an, pl.id);
-                  const plM = (getPlatformAccountAnalytics(an, pl.id) || {}).metrics || {};
-                  pLikes += Math.max(plC.reduce((sum, c) => sum + getContentMetric(c, 'likes'), 0), Number(plM.likes) || 0);
-                  pComments += Math.max(plC.reduce((sum, c) => sum + getContentMetric(c, 'comments'), 0), Number(plM.comments) || 0);
-                  pShares += Math.max(plC.reduce((sum, c) => sum + getContentMetric(c, 'shares') + getContentMetric(c, 'reposts') + getContentMetric(c, 'quotes'), 0), (Number(plM.shares) || 0) + (Number(plM.reposts) || 0) + (Number(plM.quotes) || 0));
+                  pLikes += plC.reduce((sum, c) => sum + getContentMetric(c, 'likes'), 0);
+                  pComments += plC.reduce((sum, c) => sum + getContentMetric(c, 'comments'), 0);
+                  pShares += plC.reduce((sum, c) => sum + getContentMetric(c, 'shares') + getContentMetric(c, 'reposts') + getContentMetric(c, 'quotes'), 0);
                   pSaves += plC.reduce((sum, c) => sum + getContentMetric(c, 'saves'), 0);
                   pClicks += plC.reduce((sum, c) => sum + getContentMetric(c, 'clicks'), 0);
                 });
+                const pSum = pLikes + pComments + pShares + pSaves + pClicks;
                 return `<div style="display:grid;gap:12px;padding:6px 0;">
-                  <div style="font-size:12px;font-weight:700;color:var(--lx-muted);text-transform:uppercase;letter-spacing:0.04em;">Portfolio Interactions (${insightsRange.toUpperCase()})</div>
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><div style="font-size:12px;font-weight:700;color:var(--lx-muted);text-transform:uppercase;letter-spacing:0.04em;">Tracked Post Interactions (${insightsRange.toUpperCase()})</div><span class="lx-pill">${formatCompactNum(pSum)} total</span></div>
                   <div style="display:grid;gap:8px;">
                     ${[['Likes', pLikes], ['Comments', pComments], ['Shares / Reposts', pShares], ['Saves', pSaves], ['Profile Visits / Clicks', pClicks]].map(([lbl, val]) => `<div style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border:1px solid var(--lx-border);border-radius:10px;background:var(--lx-subtle);"><span style="font-size:13px;font-weight:500;">${lbl}</span><strong style="font-size:15px;">${formatCompactNum(val)}</strong></div>`).join('')}
                   </div>
@@ -2465,9 +2474,11 @@
                     ${totalPiePosts > 0 ? `<button type="button" class="btn btn-sm" id="pie-spin-btn" title="Revolve 3D pie (or drag to spin &amp; tilt)" style="padding:3px 7px;min-height:24px;font-size:12px;">↻</button>` : ''}
                   </div>
                 </div>
-                ${totalPiePosts > 0
-                  ? `<div class="lx-pie-svg-wrap" id="portfolio-mix-wrap">${render3DPieChartSvg(pieSlices, pieYaw, piePitch)}</div>`
-                  : `<div class="lx-empty-state" style="padding:26px 14px;border-style:dashed;"><div class="lx-empty-state-title" style="font-size:13.5px;">No published posts yet</div><div class="lx-empty-state-desc" style="font-size:12px;">Connect a channel and publish your first post to see real platform share here.</div></div>`}
+                ${(syncingQueue && isSignedIn && !s.backendQueueSynced)
+                  ? `<div class="lx-empty-state" style="padding:26px 14px;border-style:dashed;"><div class="lx-empty-state-title" style="font-size:13.5px;">Syncing portfolio…</div><div class="lx-empty-state-desc" style="font-size:12px;">Loading your connected channels and published posts.</div></div>`
+                  : (totalPiePosts > 0
+                      ? `<div class="lx-pie-svg-wrap" id="portfolio-mix-wrap">${render3DPieChartSvg(pieSlices, pieYaw, piePitch)}</div>`
+                      : `<div class="lx-empty-state" style="padding:26px 14px;border-style:dashed;"><div class="lx-empty-state-title" style="font-size:13.5px;">No published posts yet</div><div class="lx-empty-state-desc" style="font-size:12px;">Connect a channel and publish your first post to see real platform share here.</div></div>`)}
               </div>
 
               <div class="lx-card lx-focus-card">
@@ -4041,29 +4052,19 @@
         }, 120);
       }
       A.subscribe(scheduleSubRender);
+      const hasInitToken = Boolean(initState.backend && initState.backend.token);
+      if (hasInitToken) syncingQueue = true;
       render();
       window.addEventListener('pageshow', (evt) => { if (evt && evt.persisted) render(); });
-      if (initState.backend && initState.backend.token) {
-        syncingQueue = true;
+      if (hasInitToken) {
         suppressSubRender = true;
         Promise.allSettled([A.syncWorkspaceState ? A.syncWorkspaceState() : Promise.resolve(), A.syncBackendAccounts(), A.syncBackendProfile(), A.syncBackendPublications()]).then(async () => {
           try {
-            const [anRes, impRes] = await Promise.all([
-              A.ensureAnalyticsEnabledForConnected().catch(() => ({ enabledCount: 0 })),
-              A.enableAllSupportedPostImports(3650).catch(() => ({ enabledCount: 0 }))
-            ]);
             await Promise.allSettled([
+              A.syncAccountFeatures ? A.syncAccountFeatures() : Promise.resolve(),
               A.syncBackendAnalytics(analyticsDaysFromRange(insightsRange)),
               A.syncAllPostImports()
             ]);
-            if ((anRes && anRes.enabledCount > 0) || (impRes && impRes.enabledCount > 0)) {
-              setTimeout(() => {
-                Promise.allSettled([
-                  A.syncBackendAnalytics(analyticsDaysFromRange(insightsRange)),
-                  A.syncAllPostImports()
-                ]).then(render);
-              }, 4000);
-            }
           } finally {
             suppressSubRender = false;
             syncingQueue = false;

@@ -1632,8 +1632,8 @@
         </div>
         ${s.profile.email ? `<div><label class="field-label">Email</label><input class="input" value="${escapeHtml(s.profile.email)}" disabled></div>` : ''}
         <div>
-          <label class="field-label">Role</label>
-          <input class="input" id="sa-prof-role" value="${escapeHtml(s.profile.role || '')}">
+          <label class="field-label">Bio / Title (shown in post previews)</label>
+          <input class="input" id="sa-prof-role" value="${escapeHtml(s.profile.role || '')}" placeholder="e.g. Creator & Builder">
         </div>
       `,
       footerHtml: `
