@@ -535,9 +535,18 @@
     document.getElementById('sa-modal-backdrop').onclick = (e) => {
       if (e.target.id === 'sa-modal-backdrop') closeModal();
     };
-    _modalEscHandler = (e) => { if (e.key === 'Escape') closeModal(); };
-    document.addEventListener('keydown', _modalEscHandler);
     const dlg = root.querySelector('[role="dialog"]');
+    _modalEscHandler = (e) => {
+      if (e.key === 'Escape') { closeModal(); return; }
+      if (e.key === 'Tab' && dlg) {
+        const focusables = Array.from(dlg.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])')).filter(el => el.offsetParent !== null);
+        if (!focusables.length) { e.preventDefault(); dlg.focus(); return; }
+        const first = focusables[0], last = focusables[focusables.length - 1];
+        if (e.shiftKey && (document.activeElement === first || document.activeElement === dlg)) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      }
+    };
+    document.addEventListener('keydown', _modalEscHandler);
     if (dlg) dlg.focus();
   }
 
@@ -1621,6 +1630,7 @@
 
   function openProfileModal(onDone) {
     const s = loadState();
+    const tz = (Intl.DateTimeFormat && Intl.DateTimeFormat().resolvedOptions().timeZone) || s.profile.timezone || 'UTC';
     openModal({
       title: 'Profile Settings',
       bodyHtml: `
@@ -1637,12 +1647,31 @@
           <label class="field-label">Bio / Title (shown in post previews)</label>
           <input class="input" id="sa-prof-role" value="${escapeHtml(s.profile.role || '')}" placeholder="e.g. Creator & Builder">
         </div>
+        <div>
+          <label class="field-label">Local Timezone</label>
+          <input class="input" value="${escapeHtml(tz)}" disabled>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding-top:10px;border-top:1px solid var(--border);margin-top:4px;">
+          <button type="button" class="btn btn-sm" id="sa-prof-export">Export Data (JSON)</button>
+          <a href="data-deletion.html" class="btn btn-sm btn-danger" style="text-decoration:none;">Delete Account…</a>
+        </div>
       `,
       footerHtml: `
         <button type="button" class="btn" id="sa-prof-cancel">Cancel</button>
         <button type="button" class="btn btn-primary" id="sa-prof-save">Save Profile</button>
       `
     });
+    const expBtn = document.getElementById('sa-prof-export');
+    if (expBtn) expBtn.onclick = () => {
+      const st = loadState();
+      const blob = new Blob([JSON.stringify({ exported_at: new Date().toISOString(), profile: st.profile, achievements: st.achievements, templates: st.templates, auditLog: st.auditLog }, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'liftx-workspace-export.json';
+      a.click();
+      URL.revokeObjectURL(a.href);
+      toast('Workspace data exported');
+    };
     document.getElementById('sa-prof-cancel').onclick = closeModal;
     document.getElementById('sa-prof-save').onclick = async () => {
       const saveBtn = document.getElementById('sa-prof-save');
@@ -1679,6 +1708,14 @@
     const rows = PLATFORMS.map(p => {
       const acc = s.accounts[p.id] || {};
       const isConn = !!acc.connected;
+      const feat = (s.accountFeatures && s.accountFeatures[p.id] && s.accountFeatures[p.id].analytics) || null;
+      const apiNote = !isConn
+        ? 'Connect via official OAuth 2.0'
+        : (feat && feat.availability === 'unsupported'
+            ? (p.id === 'li' ? 'Posting live · Analytics pending LI review' : (p.id === 'x' ? 'Connected · Analytics needs X Basic tier' : 'Connected · Elevated API tier needed'))
+            : (feat && feat.availability === 'missing_scope'
+                ? 'Connected · Reconnect to grant insights scope'
+                : 'OAuth 2.0 encrypted · Live sync active'));
       return `
         <div class="check-row" style="padding:10px 12px;">
           <div style="display:flex;align-items:center;gap:10px;min-width:0;">
@@ -1688,7 +1725,7 @@
                 <span style="font-weight:600;font-size:13.5px;">${escapeHtml(p.name)}</span>
                 <span class="status-pill ${isConn ? 'ok' : ''}">${isConn ? 'Connected' : 'Not connected'}</span>
               </div>
-              <div class="small muted" style="margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${isConn ? escapeHtml(acc.handle || acc.displayName || 'Verified') : 'Connect via official OAuth 2.0'}</div>
+              <div class="small muted" style="margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${isConn ? (escapeHtml(acc.handle || acc.displayName || 'Verified') + ' · ' + apiNote) : apiNote}</div>
             </div>
           </div>
           <button type="button" class="btn ${isConn ? '' : 'btn-primary'} btn-sm" data-acc-btn="${p.id}">${isConn ? 'Manage' : 'Connect'}</button>
@@ -1697,7 +1734,7 @@
     }).join('');
     const trustHtml = `
       <div style="padding:10px 12px;border-radius:10px;background:var(--accent-bg);border:1px solid rgba(37,99,235,0.22);font-size:12px;line-height:1.45;margin-bottom:4px;">
-        <strong>Official OAuth 2.0 (${connTotal}/${PLATFORMS.length} connected):</strong> Clicking Connect opens LinkedIn, Meta, or X directly in your browser. LIFTX never sees your password.
+        <strong>Official OAuth 2.0 (${connTotal}/${PLATFORMS.length} connected):</strong> Tokens are encrypted with AES-256-GCM + Azure Key Vault. LIFTX never sees your password.
       </div>`;
     openModal({
       title: 'Connected Accounts',
@@ -1716,6 +1753,16 @@
 
   function openRulesDrawer(onDone) {
     const s = loadState();
+    const tz = (Intl.DateTimeFormat && Intl.DateTimeFormat().resolvedOptions().timeZone) || 'UTC';
+    const globalCard = `
+      <div class="card" style="padding:12px;display:grid;gap:8px;">
+        <div style="font-weight:700;font-size:13px;">Global Guardrails</div>
+        <label class="check-row">
+          <span class="small"><strong>Global Pause</strong> (halt all scheduled publishing)</span>
+          <input type="checkbox" id="sa-rule-global-pause" ${s.globalPause ? 'checked' : ''}>
+        </label>
+        <div class="small muted" style="line-height:1.45;">• <strong>Approval Gate:</strong> Human approval required by default before any post publishes.<br>• <strong>Retry Policy:</strong> Uncertain timeouts pause for human reconciliation to prevent duplicates.<br>• <strong>Timezone:</strong> ${escapeHtml(tz)}</div>
+      </div>`;
     const rows = PLATFORMS.map(p => {
       const r = s.accounts[p.id].rules;
       const slot = AI_OPTIMAL_SLOTS[p.id];
@@ -1736,16 +1783,18 @@
     openModal({
       title: 'Workspace Rules',
       isDrawer: true,
-      bodyHtml: `<div style="display:grid;gap:10px;">${rows}</div>`,
+      bodyHtml: `<div style="display:grid;gap:10px;">${globalCard}${rows}</div>`,
       footerHtml: `<button type="button" class="btn btn-primary" id="sa-rules-save">Save Rules</button>`
     });
     document.getElementById('sa-rules-save').onclick = () => {
       const st = loadState();
+      const gp = document.getElementById('sa-rule-global-pause');
+      if (gp) st.globalPause = gp.checked;
       document.querySelectorAll('[data-rule-pause]').forEach(cb => {
         st.accounts[cb.dataset.rulePause].rules.paused = cb.checked;
       });
       saveState(st);
-      addAudit('Updated workspace rules', 'Per-platform pause rules saved');
+      addAudit('Updated workspace rules', 'Global pause: ' + (st.globalPause ? 'On' : 'Off') + ' · Per-platform rules saved');
       closeModal();
       toast('Workspace rules updated');
       if (onDone) onDone();
@@ -1754,10 +1803,17 @@
 
   function openAuditDrawer() {
     const s = loadState();
-    const items = s.auditLog.map(a => `
+    const derived = (Array.isArray(s.queue) ? s.queue.slice(0, 15) : []).map(q => {
+      const failedPlats = (q.destinations || []).filter(d => d.status === 'failed' || d.status === 'uncertain_timeout').map(d => (PLATFORMS.find(p => p.id === d.platformId) || {}).name || d.platformId);
+      const pubPlats = (q.destinations || []).filter(d => d.status === 'published').map(d => (PLATFORMS.find(p => p.id === d.platformId) || {}).name || d.platformId);
+      const action = failedPlats.length ? ('Delivery issue · ' + failedPlats.join(', ')) : (pubPlats.length ? ('Published · ' + pubPlats.join(', ')) : ('Post ' + String(q.status || 'saved')));
+      return { action, detail: String(q.headline || 'Untitled').slice(0, 80), time: q.createdAt || q.scheduledFor || new Date().toISOString() };
+    });
+    const merged = derived.concat(Array.isArray(s.auditLog) ? s.auditLog : []).sort((a, b) => new Date(b.time) - new Date(a.time)).slice(0, 30);
+    const items = merged.map(a => `
       <div class="check-row" style="flex-direction:column;align-items:flex-start;gap:2px;">
-        <div style="font-weight:600;font-size:12.5px;">${a.action}</div>
-        <div class="small muted">${a.detail} · ${new Date(a.time).toLocaleString()}</div>
+        <div style="font-weight:600;font-size:12.5px;">${escapeHtml(a.action)}</div>
+        <div class="small muted">${escapeHtml(a.detail)} · ${new Date(a.time).toLocaleString()}</div>
       </div>
     `).join('') || '<div class="small muted">No audit entries yet.</div>';
     openModal({
@@ -1769,13 +1825,23 @@
 
   function openNotificationsModal(onDone) {
     const s = loadState();
-    const items = s.notifications.map(n => `
-      <div class="check-row" style="flex-direction:column;align-items:flex-start;gap:3px;">
-        <div style="display:flex;width:100%;justify-content:space-between;">
-          <strong class="small">${n.title}</strong>
+    const failureAlerts = (Array.isArray(s.queue) ? s.queue : []).filter(q => (q.destinations || []).some(d => d.status === 'failed' || d.status === 'uncertain_timeout')).slice(0, 6).map(q => {
+      const bad = (q.destinations || []).filter(d => d.status === 'failed' || d.status === 'uncertain_timeout').map(d => (PLATFORMS.find(p => p.id === d.platformId) || {}).name || d.platformId);
+      return {
+        title: 'Action needed: ' + bad.join(', ') + ' delivery',
+        body: String(q.headline || 'Post').slice(0, 90) + ' — inspect in Schedule to reconcile or retry.',
+        time: q.scheduledFor || q.createdAt || new Date().toISOString(),
+        isAlert: true
+      };
+    });
+    const allNotifs = failureAlerts.concat(Array.isArray(s.notifications) ? s.notifications : []);
+    const items = allNotifs.map(n => `
+      <div class="check-row" style="flex-direction:column;align-items:flex-start;gap:3px;${n.isAlert ? 'border-color:rgba(217,119,6,0.45);background:rgba(254,243,199,0.22);' : ''}">
+        <div style="display:flex;width:100%;justify-content:space-between;gap:8px;">
+          <strong class="small">${escapeHtml(n.title)}</strong>
           <span class="small muted">${new Date(n.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
         </div>
-        <div class="small secondary">${n.body}</div>
+        <div class="small secondary">${escapeHtml(n.body)}</div>
       </div>
     `).join('') || '<div class="small muted">No notifications.</div>';
     openModal({

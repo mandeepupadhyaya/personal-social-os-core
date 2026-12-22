@@ -2627,19 +2627,21 @@
           { id: 'go-thread', label: 'Thread Mode (X / Threads)', hint: 'Thread' },
           { id: 'go-month', label: 'Calendar — Month View', hint: 'Schedule' },
           { id: 'go-week', label: 'Calendar — Hourly Week', hint: 'Schedule' },
+          { id: 'go-failed', label: 'Failed & Reconciliation Queue', hint: 'Schedule' },
           { id: 'go-library', label: 'Content Library', hint: 'Library' },
           { id: 'go-accounts', label: 'Connected Accounts', hint: 'Setup' },
           { id: 'toggle-theme', label: 'Toggle Light / Slate Dark', hint: 'Theme' }
         ];
         A.openModal({
-          title: 'Quick Jump',
+          title: 'Quick Jump <span class="kbd-hint" style="margin-left:6px;">⌘K</span>',
           bodyHtml: `
-            <input class="input" id="cmdk-filter" placeholder="Jump to..." autocomplete="off">
+            <input class="input" id="cmdk-filter" placeholder="Jump to a page or action…" autocomplete="off">
             <div class="cmdk-list">
               ${actions.map(a => `<button type="button" class="cmdk-item" data-cmdk="${a.id}"><span>${esc(a.label)}</span><span class="kbd-hint">${esc(a.hint)}</span></button>`).join('')}
+              <div id="cmdk-empty" class="small muted" style="display:none;padding:16px;text-align:center;">No matching actions found.</div>
             </div>
           `,
-          footerHtml: `<button type="button" class="btn btn-sm" id="cmdk-close">Close</button>`
+          footerHtml: `<button type="button" class="btn btn-sm" id="cmdk-close">Close (Esc)</button>`
         });
         document.getElementById('cmdk-close').onclick = A.closeModal;
         const filterEl = document.getElementById('cmdk-filter');
@@ -2647,9 +2649,14 @@
           filterEl.focus();
           filterEl.oninput = () => {
             const q = filterEl.value.trim().toLowerCase();
+            let visibleCount = 0;
             document.querySelectorAll('[data-cmdk]').forEach(btn => {
-              btn.style.display = btn.textContent.toLowerCase().includes(q) ? 'flex' : 'none';
+              const match = btn.textContent.toLowerCase().includes(q);
+              btn.style.display = match ? 'flex' : 'none';
+              if (match) visibleCount++;
             });
+            const emptyEl = document.getElementById('cmdk-empty');
+            if (emptyEl) emptyEl.style.display = visibleCount === 0 ? 'block' : 'none';
           };
         }
         document.querySelectorAll('[data-cmdk]').forEach(btn => {
@@ -2661,6 +2668,7 @@
             else if (id === 'go-thread') { space = 'write'; draft.composerMode = 'thread'; draft.previewPlatform = 'x'; render(); }
             else if (id === 'go-month') { space = 'schedule'; scheduleView = 'month'; render(); }
             else if (id === 'go-week') { space = 'schedule'; scheduleView = 'week'; render(); }
+            else if (id === 'go-failed') { space = 'schedule'; scheduleView = 'list'; queueFilter = 'failed'; render(); }
             else if (id === 'go-library') { space = 'library'; render(); }
             else if (id === 'go-accounts') { A.openAccountsModal(render); }
             else if (id === 'toggle-theme') { A.toggleTheme(render); }
@@ -2872,8 +2880,8 @@
               <div style="display:grid;gap:10px;">
                 <div style="font-size:12.5px;color:var(--lx-muted);">Spotted a bug or have an idea for LIFTX? It goes straight to the founder.</div>
                 <div>
-                  <label class="field-label" for="lx-fb-cat">Category</label>
-                  <select class="input" id="lx-fb-cat" style="height:36px;">
+                  <label class="field-label" for="lx-fb-cat">Category *</label>
+                  <select class="input" id="lx-fb-cat" required style="height:36px;">
                     <option value="bug">Bug Report</option>
                     <option value="feature">Feature Idea</option>
                     <option value="ui">UI / UX Polish</option>
@@ -2881,8 +2889,8 @@
                   </select>
                 </div>
                 <div>
-                  <label class="field-label" for="lx-fb-msg">Details</label>
-                  <textarea class="textarea" id="lx-fb-msg" rows="4" placeholder="What happened, or what would make LIFTX better for you?"></textarea>
+                  <label class="field-label" for="lx-fb-msg">Details *</label>
+                  <textarea class="textarea" id="lx-fb-msg" required rows="4" placeholder="What happened, or what would make LIFTX better for you?"></textarea>
                 </div>
               </div>
             `,
@@ -4184,6 +4192,10 @@
 
       document.addEventListener('click', () => { if (popoverOpen) { popoverOpen = false; render(); } });
       document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          if (popoverOpen) { popoverOpen = false; render(); return; }
+          if (typeof alexState !== 'undefined' && alexState.open) { alexState.open = false; if (typeof renderAlex === 'function') renderAlex(); return; }
+        }
         if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openCommandPalette(); return; }
         const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
         if (tag === 'input' || tag === 'textarea' || tag === 'select' || document.querySelector('.modal-backdrop.open')) return;
