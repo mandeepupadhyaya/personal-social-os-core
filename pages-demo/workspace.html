@@ -357,6 +357,7 @@
       let pieYaw = 0;
       let piePitch = 0.69;
       let lastPieSlices = [];
+      let lastMomentumBanner = null;
       let selectedInsightPlatform = null;
       let syncingQueue = false;
       let targetsTouched = false;
@@ -1520,7 +1521,23 @@
           ? renderCalendarMonth(filteredQueue)
           : (scheduleView === 'week' ? renderCalendarWeek(filteredQueue) : `<section class="queue-list">${queueHtml}</section>`);
 
+        const weekCutoffMs = Date.now() - 7 * 86400000;
+        const postsThisWeek = allItems.filter(it => { const t = new Date(it.scheduledFor).getTime(); return !isNaN(t) && t >= weekCutoffMs; }).length;
+        const momentumHtml = lastMomentumBanner ? `
+          <div class="lx-readiness-bar ready" style="margin-bottom:14px;padding:11px 14px;">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <span style="font-weight:700;">✓ ${esc(lastMomentumBanner.title)}</span>
+              <span class="lx-pill">${postsThisWeek} post${postsThisWeek === 1 ? '' : 's'} this week</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-primary btn-sm" id="momentum-draft-btn">+ Draft Next</button>
+              <button type="button" class="btn btn-sm" id="momentum-dash-btn">View Dashboard</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="momentum-dismiss-btn" aria-label="Dismiss">✕</button>
+            </div>
+          </div>
+        ` : '';
         return `
+          ${momentumHtml}
           <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
             <div class="pill-row" role="group" aria-label="Filter queue">${filterPills}</div>
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -2284,13 +2301,36 @@
         }).join('');
 
         const isSignedInDash = Boolean((s.auth && s.auth.signedIn) || (s.backend && s.backend.token));
+        const weekAgoMs = Date.now() - 7 * 86400000;
+        const weekPostsCount = items.filter(it => { const t = new Date(it.scheduledFor).getTime(); return !isNaN(t) && t >= weekAgoMs; }).length + allImportedPosts.filter(ip => { const t = new Date(ip.published_at).getTime(); return !isNaN(t) && t >= weekAgoMs; }).length;
+        const weekGoal = 5;
+        const weekPct = Math.min(100, Math.round((weekPostsCount / weekGoal) * 100));
+        const nextStep = connectedCount === 0
+          ? { label: 'Connect first channel →', action: 'connect', hint: 'Link LinkedIn, Instagram, Threads, Facebook, or X to start publishing.' }
+          : (failedDests.length > 0
+              ? { label: 'Review failed post →', action: 'review-failed', hint: `${failedDests.length} destination${failedDests.length === 1 ? '' : 's'} need attention.` }
+              : (scheduledCount === 0 && readyVault > 0
+                  ? { label: 'Schedule a saved draft →', action: 'go-library', hint: `${readyVault} draft${readyVault === 1 ? '' : 's'} ready in your Library.` }
+                  : { label: '+ Draft Next Post', action: 'go-write', hint: weekPostsCount >= weekGoal ? 'Weekly publishing goal hit — keep the momentum rolling.' : `${Math.max(0, weekGoal - weekPostsCount)} more post${weekGoal - weekPostsCount === 1 ? '' : 's'} to hit your 5/week rhythm.` }));
         return `
           ${!isSignedInDash ? `
             <div class="lx-readiness-bar" style="margin-bottom:14px;">
               <span><strong>Preview mode:</strong> Sign in and connect your accounts to sync real analytics and publish live.</span>
               <a href="signin.html" class="btn btn-primary btn-sm">Sign In →</a>
             </div>
-          ` : ''}
+          ` : `
+            <div class="lx-card" style="padding:11px 14px;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+              <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;min-width:0;">
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <span style="font-size:12px;font-weight:700;color:var(--lx-ink);">Weekly Momentum</span>
+                  <span class="lx-pill">${weekPostsCount}/${weekGoal} posts</span>
+                </div>
+                <div style="width:88px;height:6px;border-radius:999px;background:var(--lx-subtle);overflow:hidden;" aria-hidden="true"><div style="width:${weekPct}%;height:100%;background:#2563EB;border-radius:999px;transition:width 0.25s ease;"></div></div>
+                <span style="font-size:12px;color:var(--lx-muted);">${esc(nextStep.hint)}</span>
+              </div>
+              <button type="button" class="btn btn-primary btn-sm" id="dash-next-step-btn" data-next-step="${nextStep.action}">${nextStep.label}</button>
+            </div>
+          `}
           ${disabledAnalyticsIds.length ? `
             <div class="lx-card" style="padding:10px 14px;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;border-color:#2563EB;">
               <span style="font-size:12.5px;color:var(--lx-text);">Live analytics is turned off on ${disabledAnalyticsIds.length} connected account${disabledAnalyticsIds.length > 1 ? 's' : ''}. Turn it on to pull your real followers &amp; engagement.</span>
@@ -2791,6 +2831,14 @@
               } finally { render(); }
             };
           });
+          const nextStepBtn = document.getElementById('dash-next-step-btn');
+          if (nextStepBtn) nextStepBtn.onclick = () => {
+            const act = nextStepBtn.dataset.nextStep;
+            if (act === 'connect') A.openAccountsModal(render);
+            else if (act === 'review-failed') { space = 'schedule'; scheduleView = 'list'; queueFilter = 'failed'; render(); }
+            else if (act === 'go-library') { space = 'library'; render(); }
+            else { space = 'write'; render(); }
+          };
           document.querySelectorAll('[data-reconnect-plat]').forEach(btn => {
             btn.onclick = () => A.openSetupModal(btn.dataset.reconnectPlat, render);
           });
@@ -3678,6 +3726,7 @@
                   scheduledFor: schedISO || new Date().toISOString(), dryRun: false, photosCount: 1,
                   destinations: [{ platformId: 'ig', status: isSchedule ? 'scheduled' : 'publishing', caption: draft.storyText || '', checkedStatus: false }]
                 });
+                lastMomentumBanner = { title: isSchedule ? 'Instagram Story scheduled' : 'Instagram Story published' };
                 A.saveState(st); A.toast(isSchedule ? 'Story scheduled' : 'Publishing Story…'); space = 'schedule'; render();
                 return;
               }
@@ -3732,6 +3781,7 @@
                 destinations: connectedTargets.map(pid => ({ platformId: pid, status: isSchedule ? 'scheduled' : 'publishing', caption: getCaption(pid), checkedStatus: false }))
               });
               clearPersistedDraft();
+              lastMomentumBanner = { title: (isSchedule ? 'Scheduled for ' : 'Published to ') + connectedTargets.length + ' channel' + (connectedTargets.length === 1 ? '' : 's') };
               A.saveState(st); A.toast(isSchedule ? 'Scheduled' : 'Publishing…'); space = 'schedule'; render();
             } catch (err) {
               if (createdPubId && A.deletePublication) { try { await A.deletePublication(createdPubId); } catch (e) {} }
@@ -3787,6 +3837,12 @@
           document.querySelectorAll('[data-q-filter]').forEach(btn => { btn.onclick = () => { queueFilter = btn.dataset.qFilter; render(); }; });
           const schedEmptyBtn = document.getElementById('sched-empty-new-btn');
           if (schedEmptyBtn) schedEmptyBtn.onclick = () => { space = 'write'; render(); };
+          const momDraft = document.getElementById('momentum-draft-btn');
+          if (momDraft) momDraft.onclick = () => { lastMomentumBanner = null; space = 'write'; render(); };
+          const momDash = document.getElementById('momentum-dash-btn');
+          if (momDash) momDash.onclick = () => { lastMomentumBanner = null; space = 'dashboard'; render(); };
+          const momDismiss = document.getElementById('momentum-dismiss-btn');
+          if (momDismiss) momDismiss.onclick = () => { lastMomentumBanner = null; render(); };
           const refreshQueueBtn = document.getElementById('refresh-queue-btn');
           if (refreshQueueBtn) refreshQueueBtn.onclick = async () => {
             syncingQueue = true; render();
