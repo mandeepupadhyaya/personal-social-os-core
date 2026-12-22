@@ -1301,13 +1301,25 @@
         `;
       }
 
+      function isUncertainDest(d) {
+        if (!d || d.reconciledState) return false;
+        const st = String(d.status || '').toLowerCase();
+        if (st === 'uncertain_timeout' || st === 'ambiguous') return true;
+        if (st === 'failed' && (/may have accepted|reconcil|before retrying/i.test(String(d.error || '')) || d.retryable === false)) return true;
+        return false;
+      }
+
       function queueItemBucket(item) {
         const dests = Array.isArray(item.destinations) ? item.destinations : [];
         const st = String(item.status || '').toLowerCase();
         if (st === 'pending_approval') return 'pending_approval';
         if (st === 'skipped') return 'skipped';
-        if (st === 'failed' || dests.some(d => d.status === 'failed')) return 'failed';
-        if (st === 'published' || (dests.length && dests.every(d => d.status === 'published'))) return 'published';
+        if (dests.some(d => isUncertainDest(d))) return 'needs_verification';
+        const hasPub = dests.some(d => d.status === 'published' || d.reconciledState === 'published');
+        const hasFail = st === 'failed' || dests.some(d => d.status === 'failed' && !d.reconciledState);
+        if (hasPub && hasFail) return 'partial';
+        if (hasFail) return 'failed';
+        if (st === 'published' || (dests.length && dests.every(d => d.status === 'published' || d.reconciledState === 'published'))) return 'published';
         if (st === 'scheduled' || st === 'queued' || st === 'publishing' || dests.some(d => d.status === 'scheduled' || d.status === 'queued' || d.status === 'publishing' || d.status === 'awaiting_verification')) return 'scheduled';
         return 'draft';
       }
@@ -1527,6 +1539,8 @@
         const counts = {
           all: allItems.length,
           pending_approval: allItems.filter(it => queueItemBucket(it) === 'pending_approval').length,
+          needs_verification: allItems.filter(it => queueItemBucket(it) === 'needs_verification').length,
+          partial: allItems.filter(it => queueItemBucket(it) === 'partial').length,
           scheduled: allItems.filter(it => queueItemBucket(it) === 'scheduled').length,
           published: allItems.filter(it => queueItemBucket(it) === 'published').length,
           failed: allItems.filter(it => queueItemBucket(it) === 'failed').length,
@@ -1537,6 +1551,8 @@
         const filterPills = [
           { id: 'all', label: 'All' },
           { id: 'pending_approval', label: 'Needs Approval' },
+          { id: 'needs_verification', label: 'Needs Verification' },
+          { id: 'partial', label: 'Partial' },
           { id: 'scheduled', label: 'Scheduled' },
           { id: 'published', label: 'Published' },
           { id: 'failed', label: 'Failed' },
@@ -1666,7 +1682,16 @@
 
       function renderLibrarySpace(s) {
         const q = String(librarySearch || '').trim().toLowerCase();
-        const cleanVault = (s.achievements || []).filter(a => a && !/Personal Social OS/i.test(String(a.headline || '')));
+        const vaultSeen = new Map();
+        (s.achievements || []).forEach(a => {
+          if (!a || /Personal Social OS/i.test(String(a.headline || ''))) return;
+          const key = String(a.headline || '').trim().toLowerCase().replace(/\s+/g, ' ');
+          const prev = vaultSeen.get(key);
+          const aMedia = (a.photos || []).length;
+          const prevMedia = prev ? (prev.photos || []).length : -1;
+          if (!prev || aMedia > prevMedia) vaultSeen.set(key, a);
+        });
+        const cleanVault = Array.from(vaultSeen.values());
         const filteredVault = cleanVault.filter(a => {
           if (libraryFilter === 'fav' && !a.favorite) return false;
           if (libraryFilter !== 'all' && libraryFilter !== 'fav' && String(a.category || '').toLowerCase() !== libraryFilter.toLowerCase()) return false;

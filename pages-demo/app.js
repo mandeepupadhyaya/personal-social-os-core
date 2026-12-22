@@ -1834,7 +1834,19 @@
         isAlert: true
       };
     });
-    const allNotifs = failureAlerts.concat(Array.isArray(s.notifications) ? s.notifications : []);
+    const approvalAlerts = (Array.isArray(s.queue) ? s.queue : []).filter(q => String(q.status || '').toLowerCase() === 'pending_approval').slice(0, 4).map(q => ({
+      title: 'Approval needed: ' + String(q.headline || 'Scheduled post').slice(0, 60),
+      body: 'Review and approve or reject in Schedule → Needs Approval.',
+      time: q.scheduledFor || new Date().toISOString(),
+      isAlert: true
+    }));
+    const disconnectedAlerts = PLATFORMS.filter(p => !(s.accounts && s.accounts[p.id] && s.accounts[p.id].connected)).map(p => ({
+      title: p.name + ' not connected',
+      body: 'Connect ' + p.name + ' in Connected Accounts to enable multi-platform publishing.',
+      time: new Date().toISOString(),
+      isAlert: false
+    }));
+    const allNotifs = failureAlerts.concat(approvalAlerts, disconnectedAlerts, Array.isArray(s.notifications) ? s.notifications : []);
     const items = allNotifs.map(n => `
       <div class="check-row" style="flex-direction:column;align-items:flex-start;gap:3px;${n.isAlert ? 'border-color:rgba(217,119,6,0.45);background:rgba(254,243,199,0.22);' : ''}">
         <div style="display:flex;width:100%;justify-content:space-between;gap:8px;">
