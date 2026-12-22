@@ -17,13 +17,15 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=20261223c">
+  <link rel="stylesheet" href="styles.css?v=20261223d">
   <style>
     .admin-shell { max-width: 1120px; margin: 0 auto; padding: 28px 20px 64px; }
     .admin-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 22px; }
-    .admin-kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin-bottom: 20px; }
-    .admin-kpi { padding: 18px 18px 16px; border-radius: 14px; border: 1px solid var(--border); background: var(--surface); }
-    .admin-kpi-label { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .admin-header h1 { font-family: var(--font-sans, 'Inter', sans-serif); font-weight: 700; letter-spacing: -0.025em; }
+    .admin-kpi-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 20px; }
+    @media (max-width: 960px) { .admin-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .admin-kpi { padding: 16px; border-radius: 14px; border: 1px solid var(--border); background: var(--surface); min-width: 0; }
+    .admin-kpi-label { font-size: 11.5px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap; }
     .admin-kpi-value { font-size: 28px; font-weight: 700; margin-top: 6px; letter-spacing: -0.02em; }
     .admin-kpi-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
     .admin-section { border: 1px solid var(--border); border-radius: 14px; background: var(--surface); padding: 18px; margin-bottom: 20px; }
@@ -34,6 +36,7 @@
     .admin-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
     .admin-table th { text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); padding: 10px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
     .admin-table td { padding: 11px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    .admin-table td:nth-child(3), .admin-table td:nth-child(4) { white-space: nowrap; }
     .admin-table tr:last-child td { border-bottom: none; }
     .admin-plat-tag { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; margin: 2px 4px 2px 0; background: rgba(37, 99, 235, 0.1); color: var(--accent, #2563eb); }
     .admin-badge { display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; background: rgba(16, 185, 129, 0.14); color: #059669; margin-left: 6px; }
@@ -61,7 +64,7 @@
     </div>
   </main>
 
-  <script src="app.js?v=20261223c"></script>
+  <script src="app.js?v=20261223d"></script>
   <script>
     (function () {
       var SA = window.SocialAgent;
