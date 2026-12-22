@@ -256,7 +256,7 @@
         </a>
         <div id="step-signin">
           <div class="eyebrow">STEP 1 OF 2 &middot; SIGN IN</div>
-          <h1 class="display-title">Sign in to LiftX.</h1>
+          <h1 class="display-title">Sign in to LIFTX.</h1>
           <p class="welcome-subtitle">Continue with your Google account or verify your email with a one-time code.</p>
 
           <button type="button" id="btn-google" class="btn btn-primary auth-btn-full">
@@ -298,7 +298,7 @@
         <div id="step-profile" class="auth-hidden">
           <div class="eyebrow">STEP 2 OF 2 &middot; YOUR PROFILE</div>
           <h1 class="display-title">Set your name and username.</h1>
-          <p class="welcome-subtitle">Choose how your profile appears inside LiftX.</p>
+          <p class="welcome-subtitle">Choose how your profile appears inside LIFTX.</p>
 
           <div class="auth-email-badge" id="verified-email-badge"></div>
 
@@ -557,7 +557,9 @@ function isMobileBrowser() {
   }
 }
 
+var googleAuthInProgress = false;
 async function fetchGoogleUserInfo(accessToken) {
+  googleAuthInProgress = true;
   setGoogleBtnBusy(true, 'Verifying Google account…');
   showError(googleError, '');
   try {
@@ -658,6 +660,7 @@ btnGoogle.addEventListener('click', function () {
           }
         },
         error_callback: function (err) {
+          if (googleAuthInProgress) return;
           if (err && err.type === 'popup_closed') {
             showError(googleError, 'Google sign-in was cancelled. Please try again.');
             return;
