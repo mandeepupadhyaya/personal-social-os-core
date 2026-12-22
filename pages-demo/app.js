@@ -66,9 +66,9 @@
     const out = {};
     PLATFORMS.forEach(p => {
       out[p.id] = {
-        connected: p.id === 'li' || p.id === 'x',
-        handle: p.id === 'li' || p.id === 'x' ? '@alexrivera' : '',
-        displayName: p.id === 'li' ? 'Alex Rivera' : (p.id === 'x' ? 'Alex Rivera' : ''),
+        connected: false,
+        handle: '',
+        displayName: '',
         permissions: { create: true, edit: true, schedule: true, autoComment: true, insights: true },
         rules: defaultRulesFor(p.id)
       };

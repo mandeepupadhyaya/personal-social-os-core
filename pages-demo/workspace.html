@@ -17,7 +17,9 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=20261223b">
+  <meta name="description" content="LIFTX Workspace — compose, adapt, schedule, and measure content across LinkedIn, X, Instagram, Threads, and Facebook.">
+  <link rel="apple-touch-icon" href="liftx-favicon.png">
+  <link rel="stylesheet" href="styles.css?v=20261223c">
   <style>
     /* LIFTX v2 — Collapsible Slim-Rail Shell + Graph-First Portfolio Dashboard */
     :root {
@@ -338,7 +340,7 @@
 <body>
   <div id="workspace-app"></div>
   <div id="alex-root" class="alex-dock"></div>
-  <script src="app.js?v=20261223a"></script>
+  <script src="app.js?v=20261223b"></script>
   <script>
     (function () {
       const A = window.App;
@@ -2198,11 +2200,12 @@
           })
           .filter(Boolean);
         const totalPiePosts = rawSliceCounts.reduce((acc, r) => acc + r.count, 0);
-        const pieSlices = lastPieSlices = rawSliceCounts.map(({ p, count, connected }) => {
-          const cfg = piePalette[p.id] || { short: p.code, color: '#2563EB', side: '#1D4ED8' };
-          const val = totalPiePosts > 0 ? Math.max(0.15, count) : (connected ? 1 : 0.25);
-          return { id: p.id, name: p.name, short: cfg.short, color: cfg.color, side: cfg.side, posts: count, val };
-        });
+        const pieSlices = lastPieSlices = totalPiePosts > 0
+          ? rawSliceCounts.filter(r => r.count > 0).map(({ p, count }) => {
+              const cfg = piePalette[p.id] || { short: p.code, color: '#2563EB', side: '#1D4ED8' };
+              return { id: p.id, name: p.name, short: cfg.short, color: cfg.color, side: cfg.side, posts: count, val: count };
+            })
+          : [];
 
         // Compute real Top Channel for Portfolio Focus
         let topChannel = null;
@@ -2280,7 +2283,14 @@
           `;
         }).join('');
 
+        const isSignedInDash = Boolean((s.auth && s.auth.signedIn) || (s.backend && s.backend.token));
         return `
+          ${!isSignedInDash ? `
+            <div class="lx-readiness-bar" style="margin-bottom:14px;">
+              <span><strong>Preview mode:</strong> Sign in and connect your accounts to sync real analytics and publish live.</span>
+              <a href="signin.html" class="btn btn-primary btn-sm">Sign In →</a>
+            </div>
+          ` : ''}
           ${disabledAnalyticsIds.length ? `
             <div class="lx-card" style="padding:10px 14px;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;border-color:#2563EB;">
               <span style="font-size:12.5px;color:var(--lx-text);">Live analytics is turned off on ${disabledAnalyticsIds.length} connected account${disabledAnalyticsIds.length > 1 ? 's' : ''}. Turn it on to pull your real followers &amp; engagement.</span>
@@ -2378,10 +2388,12 @@
                   <h2 class="lx-panel-title">Portfolio Mix</h2>
                   <div style="display:flex;align-items:center;gap:6px;">
                     <span class="lx-pill" id="pie-live-pill" data-default="${totalPiePosts > 0 ? totalPiePosts + ' Posts' : '0 Posts'}">${totalPiePosts > 0 ? totalPiePosts + ' Posts' : '0 Posts'}</span>
-                    <button type="button" class="btn btn-sm" id="pie-spin-btn" title="Revolve 3D pie (or drag to spin & tilt)" style="padding:3px 7px;min-height:24px;font-size:12px;">↻</button>
+                    ${totalPiePosts > 0 ? `<button type="button" class="btn btn-sm" id="pie-spin-btn" title="Revolve 3D pie (or drag to spin &amp; tilt)" style="padding:3px 7px;min-height:24px;font-size:12px;">↻</button>` : ''}
                   </div>
                 </div>
-                <div class="lx-pie-svg-wrap" id="portfolio-mix-wrap">${render3DPieChartSvg(pieSlices, pieYaw, piePitch)}</div>
+                ${totalPiePosts > 0
+                  ? `<div class="lx-pie-svg-wrap" id="portfolio-mix-wrap">${render3DPieChartSvg(pieSlices, pieYaw, piePitch)}</div>`
+                  : `<div class="lx-empty-state" style="padding:26px 14px;border-style:dashed;"><div class="lx-empty-state-title" style="font-size:13.5px;">No published posts yet</div><div class="lx-empty-state-desc" style="font-size:12px;">Connect a channel and publish your first post to see real platform share here.</div></div>`}
               </div>
 
               <div class="lx-card lx-focus-card">
@@ -4708,8 +4720,10 @@
         const root = document.getElementById('alex-root');
         if (!root) return;
         if (!alexState.open) {
+          const stNow = A.getState();
+          const signedInAlex = Boolean((stNow.auth && stNow.auth.signedIn) || (stNow.backend && stNow.backend.token));
           root.innerHTML = `
-            ${!alexState.greetDismissed ? `
+            ${signedInAlex && !alexState.greetDismissed ? `
               <div class="alex-greet" id="alex-greet-pill" role="button" tabindex="0" title="Click to chat · Drag to move">
                 <span>Hi, I'm Alex, your AI bot. What do you want today?</span>
                 <button type="button" class="alex-greet-close" id="alex-greet-close" aria-label="Dismiss greeting">×</button>
