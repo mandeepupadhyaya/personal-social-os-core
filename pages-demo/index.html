@@ -33,7 +33,7 @@
           var failed = params.has('oauth_error') || params.has('error') || params.get('oauth_status') === 'failed' || params.has('oauth_reason');
           if (!failed && !params.has('connected')) params.set('connected', '1');
           var query = params.toString();
-          var destination = 'https://' + 'mandeepupadhyaya.github.io' + '/personal-social-os-core/setup.html';
+          var destination = 'https' + '://' + 'liftx.me/setup.html';
           window.location.replace(destination + (query ? '?' + query : ''));
           return;
         }
@@ -63,7 +63,7 @@
         </button>
       </div>
     </div>
-    <nav class="lp-mobile-drawer" id="lp-mobile-drawer" aria-label="Mobile navigation">
+    <nav class="lp-mobile-drawer" id="lp-mobile-drawer" aria-label="Mobile navigation" aria-hidden="true">
       <a href="#studio-demo">Live Studio</a>
       <a href="#shift">Why LIFTX</a>
       <a href="#features">Features</a>
@@ -292,7 +292,7 @@
         var savedObj = savedRaw ? JSON.parse(savedRaw) : null;
         if (savedObj && savedObj.auth && savedObj.auth.signedIn && savedObj.backend && savedObj.backend.token) {
           var navSignIn = document.getElementById('lp-nav-signin');
-          if (navSignIn) navSignIn.style.display = 'none';
+          if (navSignIn) navSignIn.remove();
         }
       } catch (e) {}
 
@@ -357,9 +357,9 @@
               '<div class="native-preview-chrome">' +
                 '<span><span class="plat-dot ig" style="margin-right:6px;"></span>Instagram Crop Check</span>' +
                 '<div class="segmented-control" style="padding:2px;">' +
-                  '<button type="button" class="seg-btn ' + (igRatio === '1-1' ? 'active' : '') + '" data-lp-ratio="1-1" style="height:22px;padding:0 7px;font-size:11px;">1:1</button>' +
-                  '<button type="button" class="seg-btn ' + (igRatio === '4-5' ? 'active' : '') + '" data-lp-ratio="4-5" style="height:22px;padding:0 7px;font-size:11px;">4:5</button>' +
-                  '<button type="button" class="seg-btn ' + (igRatio === '191-1' ? 'active' : '') + '" data-lp-ratio="191-1" style="height:22px;padding:0 7px;font-size:11px;">1.91:1</button>' +
+                  '<button type="button" class="seg-btn ' + (igRatio === '1-1' ? 'active' : '') + '" data-lp-ratio="1-1" style="min-height:44px;padding:0 11px;font-size:12px;">1:1</button>' +
+                  '<button type="button" class="seg-btn ' + (igRatio === '4-5' ? 'active' : '') + '" data-lp-ratio="4-5" style="min-height:44px;padding:0 11px;font-size:12px;">4:5</button>' +
+                  '<button type="button" class="seg-btn ' + (igRatio === '191-1' ? 'active' : '') + '" data-lp-ratio="191-1" style="min-height:44px;padding:0 11px;font-size:12px;">1.91:1</button>' +
                 '</div>' +
               '</div>' +
               '<div style="background:#0F172A;padding:18px;display:flex;justify-content:center;align-items:center;">' +
@@ -376,19 +376,22 @@
           });
         } else if (activeTab === 'th') {
           var thOver = text.length > 500;
+          var thBodyHtml = thOver
+            ? (esc(text.slice(0, 500)) + '<mark style="background:rgba(239,68,68,0.18);color:#B91C1C;border-radius:3px;padding:0 2px;">' + esc(text.slice(500)) + '</mark>')
+            : esc(text);
           output.innerHTML =
             '<div class="native-preview-frame">' +
               '<div class="native-preview-chrome"><span><span class="plat-dot th" style="margin-right:6px;"></span>Threads Native Post</span><span class="kpi-delta ' + (thOver ? 'warn' : 'up') + '">' + text.length + ' / 500</span></div>' +
               '<div class="native-preview-body">' +
                 '<div class="preview-author"><span class="avatar-chip" style="width:32px;height:32px;font-size:12px;">LX</span><div><div style="font-weight:600;font-size:13px;">@liftx</div><div class="small muted">Just now</div></div></div>' +
-                '<div style="font-size:13.5px;line-height:1.5;white-space:pre-wrap;word-break:break-word;">' + esc(text.slice(0, 500)) + (thOver ? '…' : '') + '</div>' +
+                '<div style="font-size:13.5px;line-height:1.5;white-space:pre-wrap;word-break:break-word;">' + thBodyHtml + '</div>' +
               '</div>' +
               '<div class="native-action-bar"><span>♡ Like</span><span>💬 Reply</span><span>↻ Repost</span><span>✈ Share</span></div>' +
             '</div>';
         } else if (activeTab === 'fb') {
           output.innerHTML =
             '<div class="native-preview-frame">' +
-              '<div class="native-preview-chrome"><span><span class="plat-dot fb" style="margin-right:6px;"></span>Facebook Page Post</span><span class="small muted">' + text.length + ' chars</span></div>' +
+              '<div class="native-preview-chrome"><span><span class="plat-dot fb" style="margin-right:6px;"></span>Facebook Page Post</span><span class="small muted">' + text.length + ' / 63206</span></div>' +
               '<div class="native-preview-body">' +
                 '<div class="preview-author"><span class="avatar-chip" style="width:32px;height:32px;font-size:12px;">LX</span><div><div style="font-weight:600;font-size:13px;">LIFTX Page</div><div class="small muted">Just now · Public 🌐</div></div></div>' +
                 '<div style="font-size:13.5px;line-height:1.5;white-space:pre-wrap;word-break:break-word;">' + esc(text) + '</div>' +
@@ -396,17 +399,24 @@
               '<div class="native-action-bar"><span>👍 Like</span><span>💬 Comment</span><span>↗ Share</span></div>' +
             '</div>';
         } else {
+          var now = new Date();
+          var dow = now.getDay();
+          var diffToMon = dow === 0 ? -6 : (1 - dow);
+          var monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diffToMon);
+          var dayNames = ['MON', 'TUE', 'WED', 'THU', 'FRI'];
+          var draftShort = esc(text.slice(0, 16)) + (text.length > 16 ? '…' : '');
+          var labels = ['LI · ' + draftShort, 'X · ' + draftShort, 'IG 4:5', 'Threads', 'FB Update'];
+          var calCols = dayNames.map(function (dn, idxDay) {
+            var d = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + idxDay);
+            var isToday = d.toDateString() === now.toDateString();
+            var pillCls = idxDay <= 1 ? 'scheduled' : 'published';
+            return '<div style="min-width:0;border:1px solid ' + (isToday ? '#2F7CF6' : '#E2E8F0') + ';' + (isToday ? 'background:#EFF6FF;' : '') + 'border-radius:8px;padding:8px;font-size:11px;"><div style="' + (isToday ? 'font-weight:700;color:#1D4ED8;' : 'color:#64748B;') + '">' + dn + '</div><div style="font-weight:700;margin:2px 0 6px;">' + d.getDate() + '</div><div class="cal-event-pill ' + pillCls + '" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + labels[idxDay] + '</div></div>';
+          }).join('');
           output.innerHTML =
             '<div class="native-preview-frame">' +
-              '<div class="native-preview-chrome"><span>Visual Publishing Calendar</span><span class="kpi-delta blue">Month &amp; Week</span></div>' +
+              '<div class="native-preview-chrome"><span>Visual Publishing Calendar</span><span class="kpi-delta blue">This Week</span></div>' +
               '<div class="native-preview-body">' +
-                '<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:10px;">' +
-                  '<div style="border:1px solid #E2E8F0;border-radius:8px;padding:8px;font-size:11px;"><div class="muted">MON</div><div style="font-weight:700;margin:2px 0 6px;">14</div><div class="cal-event-pill published">LI Launch</div></div>' +
-                  '<div style="border:1px solid #E2E8F0;border-radius:8px;padding:8px;font-size:11px;"><div class="muted">TUE</div><div style="font-weight:700;margin:2px 0 6px;">15</div><div class="cal-event-pill scheduled">X Thread</div></div>' +
-                  '<div style="border:1px solid #2F7CF6;background:#EFF6FF;border-radius:8px;padding:8px;font-size:11px;"><div style="font-weight:700;color:#1D4ED8;">WED</div><div style="font-weight:700;margin:2px 0 6px;">16</div><div class="cal-event-pill published">IG 4:5</div></div>' +
-                  '<div style="border:1px solid #E2E8F0;border-radius:8px;padding:8px;font-size:11px;"><div class="muted">THU</div><div style="font-weight:700;margin:2px 0 6px;">17</div><div class="cal-event-pill scheduled">Threads</div></div>' +
-                  '<div style="border:1px solid #E2E8F0;border-radius:8px;padding:8px;font-size:11px;"><div class="muted">FRI</div><div style="font-weight:700;margin:2px 0 6px;">18</div><div class="cal-event-pill scheduled">FB Update</div></div>' +
-                '</div>' +
+                '<div class="lp-cal-grid">' + calCols + '</div>' +
                 '<div class="small muted">Click any day in Workspace Schedule to inspect posts or schedule directly on that date.</div>' +
               '</div>' +
             '</div>';
@@ -415,35 +425,60 @@
 
       var mobBtn = document.getElementById('lp-mobile-menu-btn');
       var mobDrawer = document.getElementById('lp-mobile-drawer');
+      var iconMenu = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
+      var iconClose = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
       if (mobBtn && mobDrawer) {
         mobBtn.onclick = function () {
           var isOpen = mobDrawer.classList.toggle('open');
           mobBtn.setAttribute('aria-expanded', String(isOpen));
+          mobDrawer.setAttribute('aria-hidden', String(!isOpen));
+          mobBtn.innerHTML = isOpen ? iconClose : iconMenu;
         };
         mobDrawer.querySelectorAll('a').forEach(function (a) {
-          a.onclick = function () { mobDrawer.classList.remove('open'); mobBtn.setAttribute('aria-expanded', 'false'); };
+          a.onclick = function () {
+            mobDrawer.classList.remove('open');
+            mobBtn.setAttribute('aria-expanded', 'false');
+            mobDrawer.setAttribute('aria-hidden', 'true');
+            mobBtn.innerHTML = iconMenu;
+          };
         });
       }
-      document.querySelectorAll('[data-lp-tab]').forEach(function (btn) {
-        btn.onclick = function () {
-          activeTab = btn.dataset.lpTab;
-          document.querySelectorAll('[data-lp-tab]').forEach(function (b) {
-            var on = b === btn;
-            b.classList.toggle('active', on);
-            b.setAttribute('aria-selected', String(on));
-          });
-          renderPreview();
-          if (output) {
-            output.classList.remove('lp-preview-swap');
-            void output.offsetWidth;
-            output.classList.add('lp-preview-swap');
+      var tabBtns = Array.prototype.slice.call(document.querySelectorAll('[data-lp-tab]'));
+      function activateLpTab(btn) {
+        activeTab = btn.dataset.lpTab;
+        tabBtns.forEach(function (b) {
+          var on = b === btn;
+          b.classList.toggle('active', on);
+          b.setAttribute('aria-selected', String(on));
+          b.setAttribute('tabindex', on ? '0' : '-1');
+        });
+        renderPreview();
+        if (output) {
+          output.classList.remove('lp-preview-swap');
+          void output.offsetWidth;
+          output.classList.add('lp-preview-swap');
+        }
+      }
+      tabBtns.forEach(function (btn, idxT) {
+        btn.setAttribute('tabindex', idxT === 0 ? '0' : '-1');
+        btn.onclick = function () { activateLpTab(btn); };
+        btn.addEventListener('keydown', function (e) {
+          var next = -1;
+          if (e.key === 'ArrowRight') next = (idxT + 1) % tabBtns.length;
+          else if (e.key === 'ArrowLeft') next = (idxT - 1 + tabBtns.length) % tabBtns.length;
+          else if (e.key === 'Home') next = 0;
+          else if (e.key === 'End') next = tabBtns.length - 1;
+          if (next >= 0) {
+            e.preventDefault();
+            tabBtns[next].focus();
+            activateLpTab(tabBtns[next]);
           }
-        };
+        });
       });
       if (input) input.oninput = renderPreview;
       renderPreview();
 
-      var revealNodes = document.querySelectorAll('.lp-reveal, .lp-stat-tile, .lp-bento-card');
+      var revealNodes = document.querySelectorAll('#shift .lp-reveal, #shift .lp-stat-tile, #features .lp-bento-card');
       if ('IntersectionObserver' in window && revealNodes.length) {
         revealNodes.forEach(function (el) { el.classList.add('lp-reveal'); });
         var io = new IntersectionObserver(function (entries) {

@@ -2552,3 +2552,45 @@ button, a, input, select, textarea, [role="button"] {
     align-items: center;
   }
 }
+
+/* Round 2 Section 4B Landing Page Responsive, Contrast & Touch-Target Fixes */
+.lp-nav {
+  background: rgba(255, 255, 255, 0.98) !important;
+}
+.lp-nav .brand-home-link {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+.lp-band-statement span {
+  color: #E0F2FE !important;
+  opacity: 1 !important;
+}
+.lp-demo-card {
+  min-width: 0;
+  max-width: 100%;
+}
+.lp-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 10px;
+}
+@media (max-width: 640px) {
+  .lp-cal-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #lp-mode-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    max-width: 100%;
+    overflow: visible;
+  }
+  #lp-mode-tabs .seg-btn {
+    min-height: 44px;
+    padding: 0 12px;
+    font-size: 12.5px;
+    flex: 1 1 auto;
+  }
+}
