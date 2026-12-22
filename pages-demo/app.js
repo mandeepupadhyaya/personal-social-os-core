@@ -364,7 +364,8 @@
   function adaptWithAI(headline, body, category, platformId) {
     const h = (headline || '').trim();
     const b = (body || '').trim();
-    const core = [h, b].filter(Boolean).join('\n\n') || 'Sharing a quick update.';
+    const core = [h, b].filter(Boolean).join('\n\n');
+    if (!core) return '';
     if (platformId === 'x') {
       const raw = (h && b && !b.toLowerCase().startsWith(h.toLowerCase())) ? `${h} — ${b}` : (b || h);
       return trimToCleanBoundary(raw.replace(/\n+/g, ' '), 275);
