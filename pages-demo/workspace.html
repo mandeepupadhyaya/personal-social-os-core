@@ -294,17 +294,29 @@
       .lx-plat-dock { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     }
     @media (max-width: 768px) {
-      .lx-sidebar { transform: translateX(-100%); width: var(--lx-rail-exp); }
-      .lx-sidebar.open { transform: translateX(0); box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25); }
+      .lx-sidebar { transform: translateX(-100%); width: var(--lx-rail-exp); z-index: 160; }
+      .lx-sidebar.open { transform: translateX(0) !important; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25); z-index: 160 !important; }
+      .sidebar-backdrop.open { z-index: 150 !important; }
       .lx-sidebar.open .lx-brand-name, .lx-sidebar.open .lx-nav-label, .lx-sidebar.open .lx-nav-count { opacity: 1; }
       .main-area, .app-shell.rail-pinned .main-area { margin-left: 0 !important; }
-      .lx-topbar { padding: 0 14px; }
+      .lx-topbar { padding: 0 10px; gap: 6px; height: 60px; }
+      .lx-topbar-left { min-width: 0; gap: 6px; flex: 1; }
+      .lx-topbar-title { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .lx-topbar-right { gap: 6px; flex-shrink: 0; }
+      .mobile-menu-btn, .lx-icon-btn { min-width: 44px; min-height: 44px; width: 44px; height: 44px; }
+      .lx-new-btn { min-height: 44px; height: 44px; padding: 0 10px; font-size: 12px; }
+      .lx-profile-wrap { flex-shrink: 0; }
+      .lx-profile-chip { min-width: 44px; min-height: 44px; justify-content: center; padding: 4px 8px; }
       .lx-profile-name { display: none; }
-      .workspace-content { padding: 14px 14px calc(94px + env(safe-area-inset-bottom)) !important; }
+      .workspace-content { padding: 14px 14px calc(118px + env(safe-area-inset-bottom)) !important; }
       .lx-plat-dock { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .lx-tall-chart, .lx-tall-chart svg { min-height: 260px; }
-      .alex-dock { right: 14px; bottom: calc(74px + env(safe-area-inset-bottom)); }
-      .alex-panel { position: fixed; left: 8px; right: 8px; bottom: calc(68px + env(safe-area-inset-bottom)); width: auto; max-width: none; height: min(72dvh, 520px); border-radius: 18px; }
+      .alex-dock { right: 12px; bottom: calc(88px + env(safe-area-inset-bottom)) !important; }
+      .alex-fab { width: 46px; height: 46px; }
+      .alex-panel { position: fixed; left: 8px; right: 8px; bottom: calc(82px + env(safe-area-inset-bottom)); width: auto; max-width: none; height: min(70dvh, 500px); border-radius: 18px; }
+    }
+    @media (max-width: 520px) {
+      #open-cmdk-btn { display: none; }
     }
 
     /* Alex — Floating LIFTX AI Bot */
@@ -2861,7 +2873,7 @@
         if (bellBtn) bellBtn.onclick = () => A.openNotificationsModal(render);
 
         const openSide = document.getElementById('open-sidebar-btn');
-        if (openSide) openSide.onclick = () => { sidebarOpen = true; render(); };
+        if (openSide) openSide.onclick = (e) => { if (e) e.stopPropagation(); sidebarOpen = !sidebarOpen; render(); };
         const sideBg = document.getElementById('sidebar-backdrop');
         if (sideBg) sideBg.onclick = () => { sidebarOpen = false; render(); };
 
@@ -4193,6 +4205,16 @@
         }
       }
 
+      let resizeSyncTimer = null;
+      window.addEventListener('resize', () => {
+        if (resizeSyncTimer) clearTimeout(resizeSyncTimer);
+        resizeSyncTimer = setTimeout(() => {
+          let changed = false;
+          if (window.innerWidth > 768 && sidebarOpen) { sidebarOpen = false; changed = true; }
+          if (window.innerWidth > 1120 && !sidebarPinned) { sidebarPinned = true; changed = true; }
+          if (changed) render();
+        }, 120);
+      });
       document.addEventListener('click', () => { if (popoverOpen) { popoverOpen = false; render(); } });
       document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {

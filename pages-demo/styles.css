@@ -2531,3 +2531,23 @@ button, a, input, select, textarea, [role="button"] {
 .week-grid-body {
   min-width: 0;
 }
+
+/* Mobile WCAG 44x44 touch targets on landing header & drawer (Slot M) */
+@media (max-width: 768px) {
+  .lp-nav-actions .lp-btn-white,
+  .lp-nav-actions .lp-btn-blue {
+    min-height: 44px !important;
+    height: 44px !important;
+  }
+  .lp-mobile-toggle {
+    min-width: 44px !important;
+    min-height: 44px !important;
+    width: 44px !important;
+    height: 44px !important;
+  }
+  .lp-mobile-drawer a {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+  }
+}
