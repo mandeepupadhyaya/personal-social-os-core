@@ -3,11 +3,11 @@
   const BACKEND_API_BASE = 'https://' + 'social-media-agent-api-4aur' + '.onrender.' + 'com/api/v1';
   
   const PLATFORMS = [
-    { id: 'li', code: 'LI', name: 'LinkedIn', prefix: 'linkedin.com/in/', placeholder: '@alexrivera' },
-    { id: 'x', code: 'X', name: 'X', prefix: 'x.com/', placeholder: '@alexrivera' },
-    { id: 'ig', code: 'IG', name: 'Instagram', prefix: 'instagram.com/', placeholder: '@alexrivera' },
-    { id: 'th', code: 'TH', name: 'Threads', prefix: 'threads.net/', placeholder: '@alexrivera' },
-    { id: 'fb', code: 'FB', name: 'Facebook', prefix: 'facebook.com/', placeholder: '@alexrivera' }
+    { id: 'li', code: 'LI', name: 'LinkedIn', prefix: 'linkedin.com/in/', placeholder: '@yourhandle' },
+    { id: 'x', code: 'X', name: 'X', prefix: 'x.com/', placeholder: '@yourhandle' },
+    { id: 'ig', code: 'IG', name: 'Instagram', prefix: 'instagram.com/', placeholder: '@yourhandle' },
+    { id: 'th', code: 'TH', name: 'Threads', prefix: 'threads.net/', placeholder: '@yourhandle' },
+    { id: 'fb', code: 'FB', name: 'Facebook', prefix: 'facebook.com/', placeholder: '@yourhandle' }
   ];
 
   const PLATFORM_LIMITS = { li: 3000, x: 280, ig: 2200, th: 500, fb: 63206 };

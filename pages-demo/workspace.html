@@ -210,7 +210,7 @@
     }
 
     /* Dashboard Grid & Cards */
-    .workspace-content { max-width: 1380px !important; width: 100%; margin: 0 auto; padding: 14px 24px 88px !important; }
+    .workspace-content { max-width: 1380px !important; width: 100%; margin: 0 auto; padding: 14px 24px 104px !important; }
     .lx-kpi-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
     .lx-card {
       background: var(--lx-surface); border: 1px solid var(--lx-border);
@@ -345,12 +345,12 @@
     }
 
     /* Alex — Floating LIFTX AI Bot */
-    .alex-dock { position: fixed; right: 24px; bottom: 24px; z-index: 120; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; font-family: inherit; }
+    .alex-dock { position: fixed; right: 16px; bottom: 16px; z-index: 120; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; font-family: inherit; }
     .alex-greet { display: flex; align-items: center; gap: 10px; background: var(--lx-surface); color: var(--lx-ink); border: 1px solid var(--lx-border); border-radius: 999px; padding: 10px 14px 10px 16px; box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16); font-size: 13px; font-weight: 500; cursor: pointer; max-width: 340px; transition: transform 0.16s ease, border-color 0.16s ease; }
     .alex-greet:hover { transform: translateY(-2px); border-color: var(--lx-accent); }
     .alex-greet-close { border: none; background: transparent; color: var(--lx-muted); font-size: 15px; line-height: 1; padding: 2px 4px; cursor: pointer; border-radius: 6px; }
     .alex-greet-close:hover { background: var(--lx-subtle); color: var(--lx-ink); }
-    .alex-fab { width: 48px; height: 48px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.16); background: linear-gradient(135deg, #1D4ED8 0%, #2563EB 100%); color: #FFFFFF; box-shadow: 0 8px 20px rgba(37, 99, 235, 0.28); display: grid; place-items: center; cursor: pointer; transition: transform 0.16s ease, box-shadow 0.16s ease; }
+    .alex-fab { width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.16); background: linear-gradient(135deg, #1D4ED8 0%, #2563EB 100%); color: #FFFFFF; box-shadow: 0 8px 20px rgba(37, 99, 235, 0.28); display: grid; place-items: center; cursor: pointer; transition: transform 0.16s ease, box-shadow 0.16s ease; }
     .alex-fab:hover { transform: scale(1.05); }
     .alex-panel { width: 370px; max-width: calc(100vw - 28px); height: 520px; max-height: calc(100vh - 96px); background: var(--lx-surface); border: 1px solid var(--lx-border); border-radius: 18px; box-shadow: 0 22px 54px rgba(15, 23, 42, 0.24); display: flex; flex-direction: column; overflow: hidden; }
     .alex-head { display: flex; align-items: center; justify-content: space-between; padding: 13px 16px; border-bottom: 1px solid var(--lx-border); background: var(--lx-canvas); }
@@ -384,7 +384,7 @@
 <body>
   <div id="workspace-app"></div>
   <div id="alex-root" class="alex-dock"></div>
-  <script src="app.js?v=20261223l"></script>
+  <script src="app.js?v=20261223m"></script>
   <script>
     (function () {
       const A = window.App;
@@ -724,6 +724,19 @@
         return '';
       }
 
+      function getCleanVault(s) {
+        const seen = new Map();
+        ((s && s.achievements) || []).forEach(a => {
+          if (!a || /Personal Social OS/i.test(String(a.headline || ''))) return;
+          const key = (String(a.headline || '') + '::' + String(a.body || '')).trim().toLowerCase().replace(/\s+/g, ' ');
+          const prev = seen.get(key);
+          const aMedia = (a.photos || []).length;
+          const prevMedia = prev ? (prev.photos || []).length : -1;
+          if (!prev || aMedia > prevMedia) seen.set(key, a);
+        });
+        return Array.from(seen.values());
+      }
+
       function renderSidebar(s) {
         return `
           <div class="sidebar-backdrop ${sidebarOpen ? 'open' : ''}" id="sidebar-backdrop"></div>
@@ -755,7 +768,7 @@
               <button type="button" class="lx-nav-item ${space === 'library' ? 'active' : ''}" data-nav="library" aria-label="Library" title="Library">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
                 <span class="lx-nav-label">Library</span>
-                <span class="lx-nav-count">${s.achievements.length}</span>
+                <span class="lx-nav-count">${getCleanVault(s).length}</span>
               </button>
             </nav>
 
@@ -859,7 +872,9 @@
 
       function renderNativePreviewCard(s, previewPid, previewPlat, previewAcc, caption, isSkipped) {
         const avatarHtml = `<span class="avatar-chip" style="overflow:hidden;width:32px;height:32px;font-size:12px;">${s.profile.avatarUrl ? `<img src="${esc(s.profile.avatarUrl)}" alt="" style="width:100%;height:100%;object-fit:cover;">` : esc(s.profile.initials || 'LX')}</span>`;
-        const authorName = esc(previewAcc.displayName || s.profile.name || 'LIFTX Creator');
+        const _rawProfName = String(s.profile.name || '').trim();
+        const _cleanProfName = (_rawProfName && !/@/.test(_rawProfName) && !/\d{2,}/.test(_rawProfName)) ? _rawProfName : '';
+        const authorName = esc(previewAcc.displayName || _cleanProfName || 'LIFTX Creator');
         const handle = esc(previewAcc.handle || previewPlat.placeholder);
         const photos = draft.photos || [];
         const maxImgs = A.PLATFORM_IMAGE_LIMITS[previewPid] || 4;
@@ -1706,16 +1721,7 @@
 
       function renderLibrarySpace(s) {
         const q = String(librarySearch || '').trim().toLowerCase();
-        const vaultSeen = new Map();
-        (s.achievements || []).forEach(a => {
-          if (!a || /Personal Social OS/i.test(String(a.headline || ''))) return;
-          const key = (String(a.headline || '') + '::' + String(a.body || '')).trim().toLowerCase().replace(/\s+/g, ' ');
-          const prev = vaultSeen.get(key);
-          const aMedia = (a.photos || []).length;
-          const prevMedia = prev ? (prev.photos || []).length : -1;
-          if (!prev || aMedia > prevMedia) vaultSeen.set(key, a);
-        });
-        const cleanVault = Array.from(vaultSeen.values());
+        const cleanVault = getCleanVault(s);
         const filteredVault = cleanVault.filter(a => {
           if (libraryFilter === 'fav' && !a.favorite) return false;
           if (libraryFilter !== 'all' && libraryFilter !== 'fav' && String(a.category || '').toLowerCase() !== libraryFilter.toLowerCase()) return false;
@@ -1950,17 +1956,17 @@
         const p = A.PLATFORMS.find(x => x.id === pid) || A.PLATFORMS[0];
         const accObj = s.accounts[p.id] || {};
         const isConn = !!accObj.connected;
-        const accBackendId = accObj.backendAccountId || (getPlatformAccountAnalytics(s.analytics, p.id) || {}).id || '';
-        const an = s.analytics || null;
-        const accAn = getPlatformAccountAnalytics(an, p.id);
+        const accBackendId = isConn ? (accObj.backendAccountId || (getPlatformAccountAnalytics(s.analytics, p.id) || {}).id || '') : '';
+        const an = isConn ? (s.analytics || null) : null;
+        const accAn = isConn ? getPlatformAccountAnalytics(an, p.id) : null;
         const isIgReel = (url) => p.id === 'ig' && String(url || '').toLowerCase().includes('/reel/');
-        const pContent = getPlatformContentAnalytics(an, p.id);
-        const featAn = (s.accountFeatures && s.accountFeatures[p.id] && s.accountFeatures[p.id].analytics) || null;
+        const pContent = isConn ? getPlatformContentAnalytics(an, p.id) : [];
+        const featAn = isConn ? ((s.accountFeatures && s.accountFeatures[p.id] && s.accountFeatures[p.id].analytics) || null) : null;
         const statusMeta = getPlatformStatusMeta(accAn, isConn, featAn, p.id);
-        const importData = (s.postImports && s.postImports[p.id]) || null;
+        const importData = isConn ? ((s.postImports && s.postImports[p.id]) || null) : null;
         const importedPosts = Array.isArray(importData && importData.posts) ? importData.posts : [];
 
-        const pDests = allDests.filter(d => d.platformId === p.id);
+        const pDests = isConn ? allDests.filter(d => d.platformId === p.id) : [];
         const pPub = pDests.filter(d => d.status === 'published').length;
         const pFail = pDests.filter(d => d.status === 'failed').length;
         const pRate = (pPub + pFail) ? Math.round((pPub / (pPub + pFail)) * 100) : 100;
@@ -2026,7 +2032,7 @@
           const sh = getContentMetric(c, 'shares') + getContentMetric(c, 'reposts') + getContentMetric(c, 'quotes');
           const vw = getContentMetric(c, 'views') || getContentMetric(c, 'reach') || getContentMetric(c, 'impressions');
           const fullText = String(c.title || c.excerpt || 'Published Post');
-          const titleText = fullText.slice(0, 64);
+          const titleText = fullText.length > 64 ? (fullText.slice(0, 64).replace(/\s+\S*$/, '') + '…') : fullText;
           const avail = String(c.metric_availability || '');
           const humanizeErr = (code) => {
             const raw = String(code || '').trim().toLowerCase();
@@ -2086,7 +2092,7 @@
           const dt = ip.published_at ? new Date(ip.published_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
           const ts = ip.published_at ? new Date(ip.published_at).getTime() : 0;
           const fullText = String(ip.title || ip.text || 'Native Post');
-          const titleText = fullText.slice(0, 64);
+          const titleText = fullText.length > 64 ? (fullText.slice(0, 64).replace(/\s+\S*$/, '') + '…') : fullText;
           const postUrl = ip.external_url || '';
           const heartSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>';
           const commentSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
@@ -2228,7 +2234,7 @@
               </div>
             </section>
           ` : (insightsTab === 'audience' ? (() => {
-            const aud = (s.accountAudience && s.accountAudience[p.id]) || null;
+            const aud = isConn ? ((s.accountAudience && s.accountAudience[p.id]) || null) : null;
             const reach28 = Number(aud && aud.reach_28d) || totalVis || 0;
             const engaged28 = Number(aud && aud.accounts_engaged_28d) || totalEng || 0;
             const renderBars = (title, rows) => (!rows || !rows.length) ? '' : `
@@ -2242,7 +2248,9 @@
             const demoHtml = (aud && aud.demographics_available)
               ? (renderBars('Top cities', aud.top_cities) + renderBars('Top countries', aud.top_countries) + renderBars('Age & gender', aud.age_gender))
               : (p.id === 'ig'
-                  ? `<div style="padding:12px;border:1px solid var(--lx-border);border-radius:10px;background:var(--lx-subtle);font-size:12.5px;color:var(--lx-muted);line-height:1.55;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;"><span>${esc(aud && aud.error_message ? ('Meta Demographics: ' + aud.error_message) : 'Loading Instagram follower demographics (cities, countries, age & gender)… Click Refresh or re-authorize if your Meta token lacks instagram_manage_insights.')}</span><button type="button" class="btn btn-sm" data-reconnect-plat="ig">Re-authorize</button></div>`
+                  ? (!isConn
+                      ? `<div style="padding:12px;border:1px solid var(--lx-border);border-radius:10px;background:var(--lx-subtle);font-size:12.5px;color:var(--lx-muted);line-height:1.55;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;"><span>Connect Instagram to view live follower demographics (cities, countries, age &amp; gender).</span><button type="button" class="btn btn-sm btn-primary" data-reconnect-plat="ig">Connect Instagram</button></div>`
+                      : `<div style="padding:12px;border:1px solid var(--lx-border);border-radius:10px;background:var(--lx-subtle);font-size:12.5px;color:var(--lx-muted);line-height:1.55;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;"><span>${esc(aud && aud.error_message ? ('Meta Demographics: ' + aud.error_message) : 'Click Refresh to load Instagram follower demographics (cities, countries, age & gender), or re-authorize if insights scope is missing.')}</span><button type="button" class="btn btn-sm" data-reconnect-plat="ig">Re-authorize</button></div>`)
                   : `<div style="padding:14px;border:1px solid var(--lx-border);border-radius:10px;background:var(--lx-subtle);font-size:12.5px;color:var(--lx-muted);line-height:1.55;">${esc(p.name)} does not expose follower city/age demographics over its public API.</div>`);
             return `
             <section class="plat-detail-charts">
@@ -2345,7 +2353,7 @@
             tag: 'Rhythm',
             tone: '',
             title: need + ' more post' + (need === 1 ? '' : 's') + ' to hit your ' + weekGoal + '/week goal',
-            body: 'You have ' + (Array.isArray(s.achievements) ? s.achievements.length : 0) + ' saved draft' + ((s.achievements || []).length === 1 ? '' : 's') + ' in Library ready to refine and schedule.'
+            body: 'You have ' + getCleanVault(s).length + ' saved draft' + (getCleanVault(s).length === 1 ? '' : 's') + ' in Library ready to refine and schedule.'
           });
         }
 
@@ -2576,7 +2584,7 @@
         const publishedDests = allDests.filter(d => d.status === 'published' && connectedIds.has(d.platformId));
         const failedDests = allDests.filter(d => d.status === 'failed' && connectedIds.has(d.platformId));
         const scheduledCount = items.filter(it => queueItemBucket(it) === 'scheduled').length;
-        const readyVault = (s.achievements || []).filter(a => a.status !== 'Scheduled').length;
+        const readyVault = getCleanVault(s).filter(a => a.status !== 'Scheduled').length;
 
         const sumContentMetric = (keys) => anContent.reduce((sum, c) => {
           const m = (c && c.metrics) || c || {};
@@ -4759,11 +4767,12 @@
               const mediaHtml = (ach.photos && ach.photos.length)
                 ? `<div class="photo-thumb-grid" style="margin-top:8px;">${ach.photos.map(ph => {
                     const mUrl = safeMediaUrl(ph.url);
-                    const isVid = Boolean(ph.isVideo || /\.(mov|mp4|webm|m4v)(\?|$)/i.test(String(ph.name || '')) || /\.(mov|mp4|webm|m4v)(\?|$)/i.test(String(ph.url || '')));
+                    const isVid = Boolean(ph.isVideo || /^video\//i.test(String(ph.type || ph.mime || '')) || /\.(mov|mp4|webm|m4v)(\?|$)/i.test(String(ph.name || '')) || /\.(mov|mp4|webm|m4v)(\?|$)/i.test(String(ph.url || '')) || /esv2|screen recording/i.test(String(ph.name || '')));
                     if (!mUrl) return `<div class="photo-thumb" style="display:flex;align-items:center;justify-content:center;padding:8px;text-align:center;font-size:11px;color:var(--lx-muted);">Media preview unavailable</div>`;
+                    const _shortName = String(ph.name || 'clip').length > 22 ? (String(ph.name).slice(0, 19) + '…') : String(ph.name || 'clip');
                     return isVid
-                      ? `<div class="photo-thumb" style="display:flex;align-items:center;justify-content:center;padding:8px;text-align:center;font-size:11px;color:var(--lx-muted);">Video: ${esc(ph.name || 'clip')} (re-attach to preview)</div>`
-                      : `<div class="photo-thumb"><img src="${mUrl}" alt="${esc(ph.name || '')}" onerror="this.parentElement.innerHTML='<div style=&quot;display:flex;align-items:center;justify-content:center;height:100%;padding:8px;text-align:center;font-size:11px;color:var(--lx-muted);&quot;>Local preview expired</div>';"></div>`;
+                      ? `<div class="photo-thumb" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:10px;text-align:center;background:var(--lx-subtle);border:1px dashed var(--lx-border);font-size:11px;color:var(--lx-muted);overflow:hidden;"><span style="font-weight:700;color:var(--lx-ink);">▶ Video</span><span style="max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(_shortName)}</span><span style="font-size:10px;">Re-attach to preview</span></div>`
+                      : `<div class="photo-thumb"><img src="${mUrl}" alt="${esc(_shortName)}" onerror="this.parentElement.innerHTML='<div style=&quot;display:flex;align-items:center;justify-content:center;height:100%;padding:8px;text-align:center;font-size:11px;color:var(--lx-muted);background:var(--lx-subtle);&quot;>Preview expired — re-attach media</div>';"></div>`;
                   }).join('')}</div>`
                 : '';
               A.openModal({
