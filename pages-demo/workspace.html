@@ -384,7 +384,7 @@
 <body>
   <div id="workspace-app"></div>
   <div id="alex-root" class="alex-dock"></div>
-  <script src="app.js?v=20261223j"></script>
+  <script src="app.js?v=20261223k"></script>
   <script>
     (function () {
       const A = window.App;
@@ -5946,17 +5946,17 @@
             if (!pid || !commentId) { act.statusNote = 'Missing comment details'; return false; }
             try {
               if (op === 'reply' && A.replyToComment && p.text) {
-                await A.replyToComment(pid, postId, commentId, String(p.text));
+                await A.replyToComment(commentId, String(p.text));
                 act.statusNote = 'Replied';
                 return true;
               }
               if (op === 'hide' && A.hideComment) {
-                await A.hideComment(pid, postId, commentId);
+                await A.hideComment(commentId);
                 act.statusNote = 'Hidden';
                 return true;
               }
               if (op === 'delete' && A.deleteComment) {
-                await A.deleteComment(pid, postId, commentId);
+                await A.deleteComment(commentId);
                 act.statusNote = 'Deleted';
                 return true;
               }
