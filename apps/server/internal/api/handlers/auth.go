@@ -2040,6 +2040,11 @@ func (h *AuthHandler) getUserByID(ctx context.Context, userID string) (*models.U
 }
 
 func (h *AuthHandler) issueAuthResponse(ctx context.Context, user *models.User) (*AuthOutput, error) {
+	if h.db != nil && user != nil && user.ID != "" {
+		if _, err := h.db.NewRaw(`UPDATE users SET deactivated_at = NULL WHERE id = ? AND deactivated_at IS NOT NULL`, user.ID).Exec(ctx); err != nil {
+			log.Printf("reactivate deactivated user %s failed: %v", user.ID, err)
+		}
+	}
 	expiresAt := time.Now().UTC().Add(auth.TokenTTL)
 	sessionID := ""
 	if h.sessions != nil {

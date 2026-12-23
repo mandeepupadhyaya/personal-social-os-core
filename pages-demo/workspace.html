@@ -393,7 +393,7 @@
 <body>
   <div id="workspace-app"></div>
   <div id="alex-root" class="alex-dock"></div>
-  <script src="app.js?v=20261223o"></script>
+  <script src="app.js?v=20261223p"></script>
   <script>
     (function () {
       const A = window.App;
@@ -466,6 +466,7 @@
       let insightsRange = '30d';
       let insightsTab = 'overview';
       let chartSeriesMode = 'all';
+      let chartDataMode = 'daily';
       let lastTallChartData = null;
       let pieYaw = 0;
       let piePitch = 0.69;
@@ -2705,7 +2706,73 @@
         let points = [];
         let primaryLabel = 'Visibility';
         let trendSparseHistory = false;
-        if (hasLiveTrendValues && (visSeries.length || engSeries.length)) {
+        let hasChartMetrics = hasLiveTrendValues;
+        if (chartDataMode === 'published' && connectedCount > 0) {
+          // Group real post metrics by their actual publish date (deduplicating across analytics, imported posts & queue)
+          const normUrl = (raw) => {
+            const u = String(raw || '').toLowerCase().trim().replace(/^https?:\/\//, '').replace(/^www\./, '').split(/[?#]/)[0].replace(/\/+$/, '');
+            return u;
+          };
+          const dedupPosts = new Map();
+          const addPostPoint = (rawDate, rawUrl, rawId, plat, vis, eng) => {
+            const dt = new Date(rawDate);
+            if (isNaN(dt.getTime())) return;
+            const key = normUrl(rawUrl) || (String(plat || '').toLowerCase() + ':' + String(rawId || dt.toISOString()));
+            const prev = dedupPosts.get(key);
+            if (!prev) {
+              dedupPosts.set(key, { dt, vis: Math.max(0, Number(vis) || 0), eng: Math.max(0, Number(eng) || 0) });
+            } else {
+              prev.vis = Math.max(prev.vis, Math.max(0, Number(vis) || 0));
+              prev.eng = Math.max(prev.eng, Math.max(0, Number(eng) || 0));
+            }
+          };
+          anContent.forEach((c, idx) => {
+            const m = (c && c.metrics) || c || {};
+            const vis = Number(m.visibility || m.views || m.reach || m.impressions) || 0;
+            const eng = Math.max(
+              Number(c && c.engagement) || 0,
+              getContentMetric(c, 'likes') + getContentMetric(c, 'comments') + getContentMetric(c, 'shares') + getContentMetric(c, 'reposts') + getContentMetric(c, 'quotes') + getContentMetric(c, 'saves') + getContentMetric(c, 'clicks')
+            );
+            addPostPoint(c.published_at || c.created_at, c.external_url || c.url, c.rendition_id || c.publication_id || ('an' + idx), c.platformId || c.platform, vis, eng);
+          });
+          allImportedPosts.forEach((ip, idx) => {
+            const plat = ip.platformId || String(ip.platform || '').toLowerCase();
+            addPostPoint(ip.published_at, ip.external_url || ip.url, ip.provider_post_id || ip.id || ('imp' + idx), plat, 0, 0);
+          });
+          items.forEach((it, idx) => {
+            (it.destinations || []).forEach(d => {
+              if (!connectedIds.has(d.platformId)) return;
+              if (d.status !== 'published' && d.reconciledState !== 'published') return;
+              addPostPoint(d.publishedAt || it.scheduledFor, d.externalUrl || d.url, d.externalId || d.renditionId || (it.id + '-' + d.platformId + '-' + idx), d.platformId, 0, 0);
+            });
+          });
+          const postEntries = Array.from(dedupPosts.values());
+          const anyPostMetric = postEntries.some(p => p.vis > 0 || p.eng > 0);
+          hasChartMetrics = anyPostMetric;
+          primaryLabel = anyPostMetric ? 'Visibility' : 'Posts';
+          const rangeDays = analyticsDaysFromRange(insightsRange);
+          const bucketCount = insightsRange === '7d' ? 7 : (insightsRange === '90d' ? 10 : 8);
+          const stepDays = Math.max(1, Math.floor(rangeDays / bucketCount));
+          const today = new Date();
+          for (let i = bucketCount - 1; i >= 0; i--) {
+            const endD = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i * stepDays);
+            const startD = new Date(endD.getFullYear(), endD.getMonth(), endD.getDate() - stepDays + 1);
+            const endBound = new Date(endD.getTime() + 86400000);
+            let vSum = 0, eSum = 0, cSum = 0;
+            postEntries.forEach(pe => {
+              if (pe.dt >= startD && pe.dt < endBound) {
+                vSum += pe.vis;
+                eSum += pe.eng;
+                cSum += 1;
+              }
+            });
+            points.push({
+              label: endD.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
+              primary: anyPostMetric ? vSum : cSum,
+              secondary: anyPostMetric ? eSum : 0
+            });
+          }
+        } else if (hasLiveTrendValues && (visSeries.length || engSeries.length)) {
           const engByDate = {};
           engSeries.forEach(pt => { if (pt && pt.date) engByDate[pt.date] = Number(pt.value) || 0; });
           const visByDate = {};
@@ -2770,7 +2837,7 @@
         }
 
         const showPrimary = chartSeriesMode !== 'engagement';
-        const showSecondary = hasLiveTrendValues && chartSeriesMode !== 'views';
+        const showSecondary = hasChartMetrics && chartSeriesMode !== 'views';
         const maxVal = Math.max(4, ...points.map(p => Math.max(showPrimary ? p.primary : 0, showSecondary ? p.secondary : 0)));
         const W = 640, H = 285, padL = 36, padR = 20, padT = 18, padB = 30;
         const plotW = W - padL - padR, plotH = H - padT - padB;
@@ -2784,7 +2851,7 @@
         const secAreaPath = `${secondaryCurve} L ${secondaryPts[secondaryPts.length - 1].x.toFixed(1)},${(padT + plotH).toFixed(1)} L ${secondaryPts[0].x.toFixed(1)},${(padT + plotH).toFixed(1)} Z`;
         const avgPrimaryVal = points.length ? (points.reduce((acc, p) => acc + (p.primary || 0), 0) / points.length) : 0;
         const avgLineY = avgPrimaryVal > 0 ? yAt(avgPrimaryVal) : null;
-        lastTallChartData = { W, H, padL, padR, padT, plotH, points: primaryPts, primaryLabel, hasLiveTrendValues, showPrimary, showSecondary };
+        lastTallChartData = { W, H, padL, padR, padT, plotH, points: primaryPts, primaryLabel, hasLiveTrendValues: hasChartMetrics, showPrimary, showSecondary };
 
         const tallChartSvg = `
           <svg id="portfolio-perf-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Interactive Overall Portfolio Performance Chart">
@@ -3024,10 +3091,15 @@
               <div class="lx-perf-head">
                 <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                   <h2 class="lx-panel-title">Portfolio Performance</h2>
-                  ${trendSparseHistory ? '<span class="lx-pill neutral" title="Daily trend lines fill in automatically as snapshots are captured each day">Daily history building</span>' : ''}
+                  ${(chartDataMode === 'daily' && trendSparseHistory) ? '<span class="lx-pill neutral" title="Daily trend lines fill in automatically as snapshots are captured each day">Daily history building</span>' : (chartDataMode === 'published' ? '<span class="lx-pill neutral" title="Post lifetime metrics grouped by each post\'s publish date">By publish date</span>' : '')}
                 </div>
                 <div class="lx-perf-controls">
-                  ${insightsTab === 'overview' && hasLiveTrendValues ? `
+                  ${insightsTab === 'overview' && connectedCount > 0 ? `
+                  <div class="segmented-control">
+                    <button type="button" class="seg-btn ${chartDataMode === 'daily' ? 'active' : ''}" data-chart-data-mode="daily" title="Daily growth deltas from captured snapshots">Daily</button>
+                    <button type="button" class="seg-btn ${chartDataMode === 'published' ? 'active' : ''}" data-chart-data-mode="published" title="Post metrics grouped by publish date">By Post</button>
+                  </div>` : ''}
+                  ${insightsTab === 'overview' && hasChartMetrics ? `
                   <div class="segmented-control">
                     <button type="button" class="seg-btn ${chartSeriesMode === 'all' ? 'active' : ''}" data-chart-mode="all">All</button>
                     <button type="button" class="seg-btn ${chartSeriesMode === 'views' ? 'active' : ''}" data-chart-mode="views">Views</button>
@@ -3864,6 +3936,9 @@
           // Interactive Portfolio Performance Chart (hover/touch crosshair + floating tooltip + metric toggle)
         document.querySelectorAll('[data-chart-mode]').forEach(btn => {
           btn.onclick = () => { chartSeriesMode = btn.dataset.chartMode || 'all'; render(); };
+        });
+        document.querySelectorAll('[data-chart-data-mode]').forEach(btn => {
+          btn.onclick = () => { chartDataMode = btn.dataset.chartDataMode || 'daily'; render(); };
         });
         const perfSvg = document.getElementById('portfolio-perf-svg');
         const perfTip = document.getElementById('lx-perf-tooltip');

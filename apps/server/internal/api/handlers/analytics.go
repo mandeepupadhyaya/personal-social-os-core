@@ -2,9 +2,12 @@ package handlers
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/api/middleware"
@@ -70,6 +73,17 @@ type RepurposeAnalyticsInput struct {
 
 type RepurposeAnalyticsOutput struct {
 	Body analyticsservice.RepurposeSource
+}
+
+type ExportAnalyticsLedgerInput struct {
+	WorkspaceID string `query:"workspace_id" required:"true" doc:"Workspace ID"`
+	Days        int    `query:"days" default:"365" minimum:"1" maximum:"366" doc:"Ledger history window in days (1-366)"`
+}
+
+type ExportAnalyticsLedgerOutput struct {
+	ContentType        string `header:"Content-Type"`
+	ContentDisposition string `header:"Content-Disposition"`
+	Body               []byte
 }
 
 func (h *AnalyticsHandler) RegisterRoutes(api huma.API) {
@@ -157,6 +171,39 @@ func (h *AnalyticsHandler) RegisterRoutes(api huma.API) {
 		output.Body.Queued = queued
 		output.Body.Message = "Analytics refresh queued."
 		return output, nil
+	})
+
+	ledgerBinary := &huma.MediaType{Schema: &huma.Schema{Type: "string", Format: "binary"}}
+	huma.Register(api, huma.Operation{
+		OperationID: "export-analytics-ledger",
+		Method:      http.MethodGet,
+		Path:        "/analytics/ledger/export",
+		Summary:     "Export up to 1 year of retained daily/weekly/monthly analytics history as JSON",
+		Tags:        []string{tagAnalytics},
+		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
+		Errors:      []int{400, 403, 500},
+		Responses: map[string]*huma.Response{
+			"200": {Description: "Analytics history ledger JSON", Content: map[string]*huma.MediaType{
+				"application/json": ledgerBinary,
+			}},
+		},
+	}, func(ctx context.Context, input *ExportAnalyticsLedgerInput) (*ExportAnalyticsLedgerOutput, error) {
+		if err := h.requireWorkspaceAccess(ctx, input.WorkspaceID, false); err != nil {
+			return nil, err
+		}
+		ledger, err := h.service.ExportLedger(ctx, input.WorkspaceID, input.Days)
+		if err != nil {
+			return nil, huma.Error500InternalServerError("failed to export analytics history ledger")
+		}
+		encoded, err := json.MarshalIndent(ledger, "", "  ")
+		if err != nil {
+			return nil, huma.Error500InternalServerError("failed to encode analytics history ledger")
+		}
+		return &ExportAnalyticsLedgerOutput{
+			ContentType:        "application/json",
+			ContentDisposition: fmt.Sprintf("attachment; filename=%q", "liftx-history-ledger-"+time.Now().UTC().Format("2006-01-02")+".json"),
+			Body:               encoded,
+		}, nil
 	})
 }
 
