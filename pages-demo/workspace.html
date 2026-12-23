@@ -39,7 +39,7 @@
       --lx-pill-fg: #475569;
       --lx-amber: #D97706;
       --lx-amber-soft: #FEF3C7;
-      --lx-brand-orange: #F97316;
+      --lx-brand-orange: #EA580C;
       --lx-rail-w: 64px;
       --lx-rail-exp: 216px;
     }
@@ -710,7 +710,7 @@
             <g class="lx-pie-disc">${sliceGroups.join('')}</g>
             <g class="lx-donut-center" pointer-events="none" text-anchor="middle">
               <text class="lx-donut-center-val" id="donut-center-val" data-default="${total}" x="${cx}" y="${cy + 3}">${total}</text>
-              <text class="lx-donut-center-lbl" id="donut-center-lbl" data-default="POSTS" x="${cx}" y="${cy + 18}">POSTS</text>
+              <text class="lx-donut-center-lbl" id="donut-center-lbl" data-default="PUBLISHED" x="${cx}" y="${cy + 18}">PUBLISHED</text>
             </g>
             ${callouts.join('')}
           </svg>
@@ -2697,12 +2697,27 @@
           th: { short: 'TH', color: '#7C3AED', side: '#5B21B6' },
           fb: { short: 'FB', color: '#0284C7', side: '#0369A1' }
         };
-        const rawSliceCounts = A.PLATFORMS.map(p => {
-          const contentCnt = getPlatformContentAnalytics(an, p.id).length;
-          const destCnt = allDests.filter(d => d.platformId === p.id).length;
-          const impCnt = (s.postImports && s.postImports[p.id] && Array.isArray(s.postImports[p.id].posts)) ? s.postImports[p.id].posts.length : 0;
-          return { p, count: Math.max(contentCnt, destCnt) + impCnt, connected: !!(s.accounts[p.id] && s.accounts[p.id].connected) };
-        });
+        const countUniquePublishedForPlatform = (pid) => {
+          const seen = new Set();
+          const addKey = (item, fallbackPrefix, idx) => {
+            if (!item) return;
+            const extUrl = String(item.external_url || item.externalUrl || item.permalink || '').trim().toLowerCase();
+            const extId = String(item.external_id || item.externalId || item.platform_post_id || '').trim().toLowerCase();
+            const pubId = String(item.publication_id || item.pubId || item.id || '').trim().toLowerCase();
+            const key = extUrl || extId || pubId || (fallbackPrefix + ':' + idx);
+            seen.add(key);
+          };
+          getPlatformContentAnalytics(an, pid).forEach((c, i) => addKey(c, 'an', i));
+          allDests.filter(d => d.platformId === pid && (d.status === 'published' || d.reconciledState === 'published')).forEach((d, i) => addKey(d, 'dest', i));
+          const impPosts = (s.postImports && s.postImports[pid] && Array.isArray(s.postImports[pid].posts)) ? s.postImports[pid].posts : [];
+          impPosts.forEach((ip, i) => addKey(ip, 'imp', i));
+          return seen.size;
+        };
+        const rawSliceCounts = A.PLATFORMS.map(p => ({
+          p,
+          count: countUniquePublishedForPlatform(p.id),
+          connected: !!(s.accounts[p.id] && s.accounts[p.id].connected)
+        }));
         const disabledAnalyticsIds = A.PLATFORMS
           .map(p => {
             const acc = s.accounts[p.id];
@@ -2752,8 +2767,7 @@
         const statusMeta = getPlatformStatusMeta(accAn, isConn, featAn, p.id);
           const followers = Number(accAn && accAn.metrics && accAn.metrics.followers) || 0;
           const pEng = pContent.reduce((sum, c) => sum + (Number(c.engagement) || 0), 0);
-          const pImpCount = (s.postImports && s.postImports[p.id] && Array.isArray(s.postImports[p.id].posts)) ? s.postImports[p.id].posts.length : 0;
-          const livePosts = Math.max(pContent.length, pPub) + pImpCount;
+          const livePosts = countUniquePublishedForPlatform(p.id);
 
           const sparkPtsRaw = getPlatformSparkValues(an, accAn, p.id);
           const vals = sparkPtsRaw.map(pt => pt.v);
@@ -2844,7 +2858,7 @@
             <div class="lx-card lx-kpi">
               <div class="lx-kpi-head"><span>Published</span><span class="lx-pill neutral">${(syncingQueue && isSignedInDash && !s.backendQueueSynced) ? 'Syncing' : (formatCompactNum(totalEngNum) + ' eng')}</span></div>
               <div class="lx-kpi-val">${(syncingQueue && isSignedInDash && !s.backendQueueSynced) ? '…' : pubTotal}</div>
-              <div class="lx-kpi-sub">${anContent.length > 0 ? (anContent.length + ' post' + (anContent.length === 1 ? '' : 's') + ' with live metrics') : 'Synced from connected channels'}</div>
+              <div class="lx-kpi-sub">${anContent.length > 0 ? (anContent.length + ' metric row' + (anContent.length === 1 ? '' : 's') + ' tracked') : 'Synced from connected channels'}</div>
             </div>
             <div class="lx-card lx-kpi">
               <div class="lx-kpi-head"><span>Scheduled</span><span class="lx-pill ${scheduledCount > 0 ? '' : 'neutral'}">${(syncingQueue && isSignedInDash && !s.backendQueueSynced) ? 'Syncing' : (scheduledCount + ' queued')}</span></div>
@@ -2926,7 +2940,7 @@
               <div class="lx-card lx-pie-card">
                 <div class="lx-panel-head" style="margin-bottom:4px;">
                   <h2 class="lx-panel-title">Portfolio Mix</h2>
-                  <span class="lx-pill neutral" id="pie-live-pill" data-default="${totalPiePosts > 0 ? totalPiePosts + ' Posts' : '0 Posts'}">${totalPiePosts > 0 ? totalPiePosts + ' Posts' : '0 Posts'}</span>
+                  <span class="lx-pill neutral" id="pie-live-pill" title="Deduplicated published posts per channel (excludes drafts, failed, skipped, and scheduled items)" data-default="${totalPiePosts} published">${totalPiePosts} published</span>
                 </div>
                 ${(syncingQueue && isSignedInDash && !s.backendQueueSynced)
                   ? `<div class="lx-empty-state" style="padding:26px 14px;border-style:dashed;"><div class="lx-empty-state-title" style="font-size:13.5px;">Syncing portfolio…</div><div class="lx-empty-state-desc" style="font-size:12px;">Loading your connected channels and published posts.</div></div>`
