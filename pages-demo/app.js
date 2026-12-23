@@ -153,6 +153,8 @@
       accounts: defaultAccounts(),
       achievements: defaultAchievements(),
       templates: defaultTemplates(),
+      storyPresets: [],
+      customHashtagGroups: [],
       queue: defaultQueue(),
       notifications: [
         {
@@ -183,6 +185,8 @@
       historyPreferences: s.historyPreferences || {},
       achievements: Array.isArray(s.achievements) ? s.achievements : [],
       templates: Array.isArray(s.templates) ? s.templates : [],
+      storyPresets: Array.isArray(s.storyPresets) ? s.storyPresets.slice(0, 20) : [],
+      customHashtagGroups: Array.isArray(s.customHashtagGroups) ? s.customHashtagGroups.slice(0, 20) : [],
       notifications: Array.isArray(s.notifications) ? s.notifications.slice(0, 30) : [],
       auditLog: Array.isArray(s.auditLog) ? s.auditLog.slice(0, 60) : []
     };
@@ -233,6 +237,8 @@
     }
     if (Array.isArray(remote.achievements)) st.achievements = remote.achievements;
     if (Array.isArray(remote.templates) && remote.templates.length) st.templates = remote.templates;
+    if (Array.isArray(remote.storyPresets)) st.storyPresets = remote.storyPresets;
+    if (Array.isArray(remote.customHashtagGroups)) st.customHashtagGroups = remote.customHashtagGroups;
     if (Array.isArray(remote.notifications)) st.notifications = remote.notifications;
     if (Array.isArray(remote.auditLog)) st.auditLog = remote.auditLog;
     cloudStateHydrated = true;
