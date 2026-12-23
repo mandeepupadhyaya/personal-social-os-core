@@ -3,8 +3,10 @@ package handlers
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -19,11 +21,14 @@ import (
 	"github.com/openpost/backend/internal/ai"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/services/personalos"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
+	"github.com/uptrace/bun"
 )
 
 // PersonalOSHandler follows OpenPost's Huma v2 handler pattern (see internal/api/routes.go).
 type PersonalOSHandler struct {
 	auth              middleware.Authenticator
+	db                *bun.DB
 	coordinator       *personalos.PipelineCoordinator
 	mu                sync.RWMutex
 	approvals         map[string]personalos.PublicationApproval
@@ -74,6 +79,53 @@ func NewPersonalOSHandler(auth middleware.Authenticator, coordinator *personalos
 		aiUsageEvents:     make([]ai.UsageRecord, 0),
 		workspacePolicies: make(map[string]personalos.WorkspacePolicy),
 	}
+}
+
+// SetDB injects the database handle so workspace-scoped Personal OS endpoints
+// enforce real workspace membership and role checks in production while
+// keeping nil-DB unit tests self-contained.
+func (h *PersonalOSHandler) SetDB(db *bun.DB) {
+	h.db = db
+}
+
+func (h *PersonalOSHandler) requireWorkspaceAccess(ctx context.Context, workspaceID string, level workspaceaccess.Level) error {
+	if h.db == nil {
+		return nil
+	}
+	return requireWorkspaceLevel(ctx, h.db, workspaceID, middleware.GetUserID(ctx), level)
+}
+
+func (h *PersonalOSHandler) requireOptionalWorkspaceAccess(ctx context.Context, workspaceID string, level workspaceaccess.Level) error {
+	if h.db == nil {
+		return nil
+	}
+	ws := strings.TrimSpace(workspaceID)
+	if ws == "" {
+		return nil
+	}
+	return requireWorkspaceLevel(ctx, h.db, ws, middleware.GetUserID(ctx), level)
+}
+
+func (h *PersonalOSHandler) verifyPublicationWorkspace(ctx context.Context, publicationID, workspaceID string) error {
+	if h.db == nil || strings.TrimSpace(publicationID) == "" {
+		return nil
+	}
+	var storedWorkspaceID string
+	err := h.db.NewSelect().Table("publications").
+		Column("workspace_id").
+		Where("id = ?", strings.TrimSpace(publicationID)).
+		Limit(1).
+		Scan(ctx, &storedWorkspaceID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return newProblem(http.StatusInternalServerError, problemWorkspaceAccessUnverified, errValidateWorkspaceAccess)
+	}
+	if strings.TrimSpace(storedWorkspaceID) != strings.TrimSpace(workspaceID) {
+		return newProblem(http.StatusForbidden, problemWorkspaceAccessDenied, errWorkspaceAccessDenied)
+	}
+	return nil
 }
 
 func hashPersonalOSIdempotencyPayload(payload any) string {
@@ -577,6 +629,8 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 		Tags:        []string{"PersonalSocialOS"},
 		Middlewares: huma.Middlewares{authMiddleware},
 	}, h.handleSandboxPublishDryRun)
+
+	h.registerLinkPreviewRoute(api, authMiddleware)
 }
 
 func resolveCallerKind(headerVal, bodyVal string) personalos.CallerKind {
@@ -659,6 +713,9 @@ func (h *PersonalOSHandler) loadWorkspacePolicy(ctx context.Context, workspaceID
 }
 
 func (h *PersonalOSHandler) handleSummary(ctx context.Context, input *SummaryInput) (*SummaryOutput, error) {
+	if err := h.requireOptionalWorkspaceAccess(ctx, input.WorkspaceID, workspaceaccess.LevelRead); err != nil {
+		return nil, err
+	}
 	policy, err := h.loadWorkspacePolicy(ctx, input.WorkspaceID)
 	if err != nil {
 		return nil, huma.Error500InternalServerError("failed to load workspace policy", err)
@@ -757,7 +814,10 @@ type PreflightOutput struct {
 	Body personalos.PreflightResult
 }
 
-func (h *PersonalOSHandler) handlePreflight(_ context.Context, input *PreflightInput) (*PreflightOutput, error) {
+func (h *PersonalOSHandler) handlePreflight(ctx context.Context, input *PreflightInput) (*PreflightOutput, error) {
+	if err := h.requireOptionalWorkspaceAccess(ctx, input.Body.WorkspaceID, workspaceaccess.LevelRead); err != nil {
+		return nil, err
+	}
 	policy := personalos.DefaultWorkspacePolicy(input.Body.WorkspaceID)
 	res := personalos.RunMediaPreflight(personalos.PreflightRequest{
 		Platform: input.Body.Platform,
@@ -872,6 +932,9 @@ func (h *PersonalOSHandler) checkAIRateLimit(workspaceID string, now time.Time) 
 }
 
 func (h *PersonalOSHandler) handleAIVariants(ctx context.Context, input *AIVariantsInput) (*AIVariantsOutput, error) {
+	if err := h.requireOptionalWorkspaceAccess(ctx, input.Body.WorkspaceID, workspaceaccess.LevelEdit); err != nil {
+		return nil, err
+	}
 	var cached AIVariantsOutput
 	if hit, err := h.checkIdempotency(ctx, "ai_variants", input.IdempotencyKey, input.Body, &cached); err != nil {
 		return nil, err
@@ -964,6 +1027,9 @@ type ListApprovalsOutput struct {
 
 func (h *PersonalOSHandler) handleListApprovals(ctx context.Context, input *ListApprovalsInput) (*ListApprovalsOutput, error) {
 	ws := strings.TrimSpace(input.WorkspaceID)
+	if err := h.requireWorkspaceAccess(ctx, ws, workspaceaccess.LevelRead); err != nil {
+		return nil, err
+	}
 	stateFilter := strings.TrimSpace(input.State)
 
 	if h.coordinator != nil && h.coordinator.Repo != nil && ws != "" {
@@ -1027,6 +1093,12 @@ func resolveApproverUserID(ctx context.Context, requested string) string {
 }
 
 func (h *PersonalOSHandler) handleApprovePost(ctx context.Context, input *ApprovePostInput) (*ApprovePostOutput, error) {
+	if err := h.requireWorkspaceAccess(ctx, input.Body.WorkspaceID, workspaceaccess.LevelApprove); err != nil {
+		return nil, err
+	}
+	if err := h.verifyPublicationWorkspace(ctx, input.ID, input.Body.WorkspaceID); err != nil {
+		return nil, err
+	}
 	caller := resolveCallerKind(input.CallerHeader, input.Body.Caller)
 	policy := personalos.DefaultWorkspacePolicy(input.Body.WorkspaceID)
 	approval := personalos.NewPublicationApproval(input.Body.WorkspaceID, input.ID, policy)
@@ -1069,6 +1141,12 @@ type RejectPostOutput struct {
 }
 
 func (h *PersonalOSHandler) handleRejectPost(ctx context.Context, input *RejectPostInput) (*RejectPostOutput, error) {
+	if err := h.requireWorkspaceAccess(ctx, input.Body.WorkspaceID, workspaceaccess.LevelApprove); err != nil {
+		return nil, err
+	}
+	if err := h.verifyPublicationWorkspace(ctx, input.ID, input.Body.WorkspaceID); err != nil {
+		return nil, err
+	}
 	caller := resolveCallerKind(input.CallerHeader, input.Body.Caller)
 	if caller != personalos.CallerHumanWeb {
 		return nil, huma.Error403Forbidden("human web caller required to reject publication; MCP and CLI callers cannot approve or reject")
@@ -1119,6 +1197,9 @@ type ListDeliveriesOutput struct {
 
 func (h *PersonalOSHandler) handleListDeliveries(ctx context.Context, input *ListDeliveriesInput) (*ListDeliveriesOutput, error) {
 	ws := strings.TrimSpace(input.WorkspaceID)
+	if err := h.requireWorkspaceAccess(ctx, ws, workspaceaccess.LevelRead); err != nil {
+		return nil, err
+	}
 	stateFilter := strings.TrimSpace(input.State)
 
 	if h.coordinator != nil && h.coordinator.Repo != nil && ws != "" {
@@ -1185,6 +1266,9 @@ func (h *PersonalOSHandler) handleReconcileDelivery(ctx context.Context, input *
 			d = stored
 		}
 	}
+	if err := h.requireWorkspaceAccess(ctx, d.WorkspaceID, workspaceaccess.LevelAdminister); err != nil {
+		return nil, err
+	}
 
 	gw := personalos.NewAgentPublishGateway(nil)
 	if err := gw.ReconcileByCaller(caller, &d, input.Body.ConfirmedRemotePostID, input.Body.MarkSkipped); err != nil {
@@ -1239,6 +1323,9 @@ func (h *PersonalOSHandler) handleRetryFailedDelivery(ctx context.Context, input
 			d = stored
 		}
 	}
+	if err := h.requireWorkspaceAccess(ctx, d.WorkspaceID, workspaceaccess.LevelEdit); err != nil {
+		return nil, err
+	}
 
 	if personalos.IsRateLimitCooldownActive(d, time.Now().UTC()) {
 		return nil, huma.Error409Conflict(fmt.Sprintf("rate-limit cooldown active until %s", d.NextRetryAt.UTC().Format(time.RFC3339)))
@@ -1292,6 +1379,9 @@ func (h *PersonalOSHandler) handleUpsertTemplate(ctx context.Context, input *Ups
 	body := strings.TrimSpace(input.Body.Body)
 	if ws == "" || name == "" || body == "" {
 		return nil, huma.Error422UnprocessableEntity("workspace_id, name, and body are required")
+	}
+	if err := h.requireWorkspaceAccess(ctx, ws, workspaceaccess.LevelEdit); err != nil {
+		return nil, err
 	}
 	reqVars := input.Body.RequiredVariables
 	if len(reqVars) == 0 {
@@ -1379,6 +1469,9 @@ func (h *PersonalOSHandler) handleUpsertHashtagGroup(ctx context.Context, input 
 	if ws == "" || name == "" || plat == "" {
 		return nil, huma.Error422UnprocessableEntity("workspace_id, platform, and name are required")
 	}
+	if err := h.requireWorkspaceAccess(ctx, ws, workspaceaccess.LevelEdit); err != nil {
+		return nil, err
+	}
 	group := personalos.HashtagGroup{
 		Platform: plat,
 		Name:     name,
@@ -1436,6 +1529,9 @@ func (h *PersonalOSHandler) handleEnqueuePillarSlot(ctx context.Context, input *
 	if ws == "" {
 		return nil, huma.Error422UnprocessableEntity("workspace_id is required")
 	}
+	if err := h.requireWorkspaceAccess(ctx, ws, workspaceaccess.LevelEdit); err != nil {
+		return nil, err
+	}
 	item, err := personalos.EnqueueDraftTopicSlot(
 		ws,
 		strings.TrimSpace(input.Body.ID),
@@ -1486,6 +1582,9 @@ func (h *PersonalOSHandler) handleSkipPillarSlot(ctx context.Context, input *Ski
 	if ws == "" || slotID == "" {
 		return nil, huma.Error422UnprocessableEntity("workspace_id and slot id are required")
 	}
+	if err := h.requireWorkspaceAccess(ctx, ws, workspaceaccess.LevelEdit); err != nil {
+		return nil, err
+	}
 	if h.coordinator != nil && h.coordinator.Repo != nil {
 		if err := h.coordinator.Repo.SkipDraftTopicSlot(ctx, ws, slotID); err != nil {
 			return nil, huma.Error500InternalServerError("failed to skip draft topic slot", err)
@@ -1525,6 +1624,9 @@ type ListMediaAssetsOutput struct {
 
 func (h *PersonalOSHandler) handleListMediaAssets(ctx context.Context, input *ListMediaAssetsInput) (*ListMediaAssetsOutput, error) {
 	ws := strings.TrimSpace(input.WorkspaceID)
+	if err := h.requireWorkspaceAccess(ctx, ws, workspaceaccess.LevelRead); err != nil {
+		return nil, err
+	}
 	wantTag := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(input.Tag), "#"))
 	wantCollection := strings.TrimSpace(input.Collection)
 
@@ -1589,6 +1691,9 @@ type RegisterMediaAssetOutput struct {
 }
 
 func (h *PersonalOSHandler) handleRegisterMediaAsset(ctx context.Context, input *RegisterMediaAssetInput) (*RegisterMediaAssetOutput, error) {
+	if err := h.requireWorkspaceAccess(ctx, input.Body.WorkspaceID, workspaceaccess.LevelEdit); err != nil {
+		return nil, err
+	}
 	asset, err := personalos.ValidateMediaLibraryAsset(input.Body)
 	if err != nil {
 		return nil, huma.Error422UnprocessableEntity(err.Error())
@@ -1642,6 +1747,9 @@ func (h *PersonalOSHandler) handleOrganizeMediaAsset(ctx context.Context, input 
 	assetID := strings.TrimSpace(input.ID)
 	if ws == "" || assetID == "" {
 		return nil, huma.Error422UnprocessableEntity("workspace_id and asset id are required")
+	}
+	if err := h.requireWorkspaceAccess(ctx, ws, workspaceaccess.LevelEdit); err != nil {
+		return nil, err
 	}
 	cleanTags := personalos.NormalizeMediaTags(input.Body.Tags)
 	collection := strings.TrimSpace(input.Body.CollectionName)
@@ -1723,6 +1831,9 @@ func (h *PersonalOSHandler) loadNotificationConfig(ctx context.Context, workspac
 }
 
 func (h *PersonalOSHandler) handleGetNotificationConfig(ctx context.Context, input *GetNotificationConfigInput) (*NotificationConfigOutput, error) {
+	if err := h.requireWorkspaceAccess(ctx, input.WorkspaceID, workspaceaccess.LevelRead); err != nil {
+		return nil, err
+	}
 	cfg, err := h.loadNotificationConfig(ctx, input.WorkspaceID)
 	if err != nil {
 		return nil, huma.Error500InternalServerError("failed to load notification config", err)
@@ -1735,6 +1846,9 @@ type UpsertNotificationConfigInput struct {
 }
 
 func (h *PersonalOSHandler) handleUpsertNotificationConfig(ctx context.Context, input *UpsertNotificationConfigInput) (*NotificationConfigOutput, error) {
+	if err := h.requireWorkspaceAccess(ctx, input.Body.WorkspaceID, workspaceaccess.LevelEdit); err != nil {
+		return nil, err
+	}
 	cfg, err := personalos.ValidateNotificationConfig(input.Body)
 	if err != nil {
 		return nil, huma.Error422UnprocessableEntity(err.Error())
@@ -1779,6 +1893,9 @@ func (h *PersonalOSHandler) handleTestNotificationDispatch(ctx context.Context, 
 	ws := strings.TrimSpace(input.Body.WorkspaceID)
 	if ws == "" {
 		return nil, huma.Error422UnprocessableEntity("workspace_id is required")
+	}
+	if err := h.requireWorkspaceAccess(ctx, ws, workspaceaccess.LevelEdit); err != nil {
+		return nil, err
 	}
 
 	cfg, err := h.loadNotificationConfig(ctx, ws)
@@ -1858,6 +1975,9 @@ type IngestAnalyticsOutput struct {
 }
 
 func (h *PersonalOSHandler) handleIngestAnalytics(ctx context.Context, input *IngestAnalyticsInput) (*IngestAnalyticsOutput, error) {
+	if err := h.requireWorkspaceAccess(ctx, input.Body.WorkspaceID, workspaceaccess.LevelEdit); err != nil {
+		return nil, err
+	}
 	ts := time.Now().UTC()
 	if input.Body.CollectedAt != nil && !input.Body.CollectedAt.IsZero() {
 		ts = input.Body.CollectedAt.UTC()
@@ -1907,6 +2027,9 @@ type ListAnalyticsMetricsOutput struct {
 
 func (h *PersonalOSHandler) handleListAnalyticsMetrics(ctx context.Context, input *ListAnalyticsMetricsInput) (*ListAnalyticsMetricsOutput, error) {
 	ws := strings.TrimSpace(input.WorkspaceID)
+	if err := h.requireWorkspaceAccess(ctx, ws, workspaceaccess.LevelRead); err != nil {
+		return nil, err
+	}
 	plat := strings.ToLower(strings.TrimSpace(input.Platform))
 
 	var items []personalos.OfficialMetricSnapshot
@@ -1959,6 +2082,9 @@ type RecommendationsOutput struct {
 
 func (h *PersonalOSHandler) handleRecommendations(ctx context.Context, input *RecommendationsInput) (*RecommendationsOutput, error) {
 	ws := strings.TrimSpace(input.Body.WorkspaceID)
+	if err := h.requireOptionalWorkspaceAccess(ctx, ws, workspaceaccess.LevelRead); err != nil {
+		return nil, err
+	}
 	plat := strings.ToLower(strings.TrimSpace(input.Body.Platform))
 	metrics := input.Body.Metrics
 	deliveries := input.Body.Deliveries
@@ -2034,6 +2160,9 @@ type ListAutopilotGrantsOutput struct {
 
 func (h *PersonalOSHandler) handleListAutopilotGrants(ctx context.Context, input *ListAutopilotGrantsInput) (*ListAutopilotGrantsOutput, error) {
 	ws := strings.TrimSpace(input.WorkspaceID)
+	if err := h.requireWorkspaceAccess(ctx, ws, workspaceaccess.LevelRead); err != nil {
+		return nil, err
+	}
 
 	if h.coordinator != nil && h.coordinator.Repo != nil && ws != "" {
 		items, err := h.coordinator.Repo.ListAutopilotPolicies(ctx, ws)
@@ -2100,6 +2229,9 @@ func (h *PersonalOSHandler) handleUpsertAutopilotGrant(ctx context.Context, inpu
 	plat := strings.ToLower(strings.TrimSpace(input.Body.Platform))
 	if ws == "" || plat == "" {
 		return nil, huma.Error422UnprocessableEntity("workspace_id and platform are required")
+	}
+	if err := h.requireWorkspaceAccess(ctx, ws, workspaceaccess.LevelAdminister); err != nil {
+		return nil, err
 	}
 	if _, ok := personalos.TargetPlatformCapabilities[plat]; !ok {
 		return nil, huma.Error422UnprocessableEntity(fmt.Sprintf("unsupported platform: %s", plat))
@@ -2185,6 +2317,9 @@ type ListAutopilotAuditOutput struct {
 
 func (h *PersonalOSHandler) handleListAutopilotAudit(ctx context.Context, input *ListAutopilotAuditInput) (*ListAutopilotAuditOutput, error) {
 	ws := strings.TrimSpace(input.WorkspaceID)
+	if err := h.requireWorkspaceAccess(ctx, ws, workspaceaccess.LevelRead); err != nil {
+		return nil, err
+	}
 	plat := strings.ToLower(strings.TrimSpace(input.Platform))
 
 	if h.coordinator != nil && h.coordinator.Repo != nil && ws != "" {
@@ -2239,6 +2374,9 @@ type RevokeAutopilotOutput struct {
 func (h *PersonalOSHandler) handleRevokeAutopilot(ctx context.Context, input *RevokeAutopilotInput) (*RevokeAutopilotOutput, error) {
 	now := time.Now().UTC()
 	ws := strings.TrimSpace(input.Body.WorkspaceID)
+	if err := h.requireWorkspaceAccess(ctx, ws, workspaceaccess.LevelAdminister); err != nil {
+		return nil, err
+	}
 	plat := strings.ToLower(strings.TrimSpace(input.Body.Platform))
 	guard := personalos.NewAutopilotGuard()
 	scope := "workspace"
@@ -2348,6 +2486,9 @@ func (h *PersonalOSHandler) handleSandboxPublishDryRun(ctx context.Context, inpu
 		return &cached, nil
 	}
 	ws := strings.TrimSpace(input.Body.WorkspaceID)
+	if err := h.requireWorkspaceAccess(ctx, ws, workspaceaccess.LevelEdit); err != nil {
+		return nil, err
+	}
 	if ws == "" {
 		ws = "ws-sandbox"
 	}
@@ -2521,6 +2662,9 @@ type ListTemplatesOutput struct {
 
 func (h *PersonalOSHandler) handleListTemplates(ctx context.Context, input *ListTemplatesInput) (*ListTemplatesOutput, error) {
 	ws := strings.TrimSpace(input.WorkspaceID)
+	if err := h.requireWorkspaceAccess(ctx, ws, workspaceaccess.LevelRead); err != nil {
+		return nil, err
+	}
 	if h.coordinator != nil && h.coordinator.Repo != nil && ws != "" {
 		items, err := h.coordinator.Repo.ListTemplates(ctx, ws)
 		if err != nil {
@@ -2563,6 +2707,9 @@ type ListHashtagGroupsOutput struct {
 
 func (h *PersonalOSHandler) handleListHashtagGroups(ctx context.Context, input *ListHashtagGroupsInput) (*ListHashtagGroupsOutput, error) {
 	ws := strings.TrimSpace(input.WorkspaceID)
+	if err := h.requireWorkspaceAccess(ctx, ws, workspaceaccess.LevelRead); err != nil {
+		return nil, err
+	}
 	plat := strings.ToLower(strings.TrimSpace(input.Platform))
 	if h.coordinator != nil && h.coordinator.Repo != nil && ws != "" {
 		items, err := h.coordinator.Repo.ListHashtagGroups(ctx, ws, plat)
@@ -2614,6 +2761,9 @@ type ListPillarSlotsOutput struct {
 
 func (h *PersonalOSHandler) handleListPillarSlots(ctx context.Context, input *ListPillarSlotsInput) (*ListPillarSlotsOutput, error) {
 	ws := strings.TrimSpace(input.WorkspaceID)
+	if err := h.requireWorkspaceAccess(ctx, ws, workspaceaccess.LevelRead); err != nil {
+		return nil, err
+	}
 	status := strings.TrimSpace(input.Status)
 	if h.coordinator != nil && h.coordinator.Repo != nil && ws != "" {
 		items, err := h.coordinator.Repo.ListDraftTopicSlots(ctx, ws, status)
@@ -2659,6 +2809,9 @@ type ListCadenceRulesOutput struct {
 
 func (h *PersonalOSHandler) handleListCadenceRules(ctx context.Context, input *ListCadenceRulesInput) (*ListCadenceRulesOutput, error) {
 	ws := strings.TrimSpace(input.WorkspaceID)
+	if err := h.requireWorkspaceAccess(ctx, ws, workspaceaccess.LevelRead); err != nil {
+		return nil, err
+	}
 	if h.coordinator != nil && h.coordinator.Repo != nil && ws != "" {
 		rules, err := h.coordinator.Repo.ListPlatformCadences(ctx, ws)
 		if err != nil {
@@ -2718,6 +2871,9 @@ func (h *PersonalOSHandler) handleUpsertCadenceRule(ctx context.Context, input *
 	plat := strings.ToLower(strings.TrimSpace(input.Body.Platform))
 	if ws == "" || plat == "" {
 		return nil, huma.Error422UnprocessableEntity("workspace_id and platform are required")
+	}
+	if err := h.requireWorkspaceAccess(ctx, ws, workspaceaccess.LevelEdit); err != nil {
+		return nil, err
 	}
 	if _, ok := personalos.TargetPlatformCapabilities[plat]; !ok {
 		return nil, huma.Error422UnprocessableEntity(fmt.Sprintf("unsupported platform %q", plat))
@@ -2804,6 +2960,9 @@ type WorkspacePolicyOutput struct {
 }
 
 func (h *PersonalOSHandler) handleGetWorkspacePolicy(ctx context.Context, input *GetWorkspacePolicyInput) (*WorkspacePolicyOutput, error) {
+	if err := h.requireWorkspaceAccess(ctx, input.WorkspaceID, workspaceaccess.LevelRead); err != nil {
+		return nil, err
+	}
 	policy, err := h.loadWorkspacePolicy(ctx, input.WorkspaceID)
 	if err != nil {
 		return nil, huma.Error500InternalServerError("failed to load workspace policy", err)
@@ -2826,6 +2985,9 @@ func (h *PersonalOSHandler) handleUpsertWorkspacePolicy(ctx context.Context, inp
 	ws := strings.TrimSpace(input.Body.WorkspaceID)
 	if ws == "" {
 		return nil, huma.Error400BadRequest("workspace_id is required")
+	}
+	if err := h.requireWorkspaceAccess(ctx, ws, workspaceaccess.LevelAdminister); err != nil {
+		return nil, err
 	}
 
 	var replayed WorkspacePolicyOutput

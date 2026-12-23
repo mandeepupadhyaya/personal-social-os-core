@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 )
 
 type WorkspaceStateGetInput struct {
@@ -31,6 +32,9 @@ func (h *PersonalOSHandler) handleGetWorkspaceState(ctx context.Context, input *
 	ws := strings.TrimSpace(input.WorkspaceID)
 	if ws == "" {
 		return nil, huma.Error400BadRequest("workspace_id is required")
+	}
+	if err := h.requireWorkspaceAccess(ctx, ws, workspaceaccess.LevelRead); err != nil {
+		return nil, err
 	}
 	out := &WorkspaceStateOutput{}
 	out.Body.WorkspaceID = ws
@@ -62,6 +66,9 @@ func (h *PersonalOSHandler) handlePutWorkspaceState(ctx context.Context, input *
 	ws := strings.TrimSpace(input.Body.WorkspaceID)
 	if ws == "" {
 		return nil, huma.Error400BadRequest("workspace_id is required")
+	}
+	if err := h.requireWorkspaceAccess(ctx, ws, workspaceaccess.LevelEdit); err != nil {
+		return nil, err
 	}
 	state := input.Body.State
 	if state == nil {

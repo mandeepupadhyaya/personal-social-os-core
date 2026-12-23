@@ -178,6 +178,7 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 	if personalOSHandler == nil {
 		personalOSHandler = handlers.NewPersonalOSHandler(deps.Authenticator, deps.PersonalOSCoordinator)
 	}
+	personalOSHandler.SetDB(deps.DB)
 	personalOSHandler.RegisterRoutes(api)
 
 	mediaHandler := deps.MediaHandler
@@ -248,6 +249,7 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 	authHandler.ResendEmailVerification(api)
 	authHandler.Login(api)
 	authHandler.Google(api)
+	authHandler.GoogleReauth(api)
 	authHandler.Logout(api)
 	authHandler.RequestPasswordReset(api)
 	authHandler.ResetPassword(api)

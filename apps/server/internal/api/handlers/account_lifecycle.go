@@ -50,8 +50,10 @@ func NewAccountLifecycleHandler(db *bun.DB, authService *auth.Service, authentic
 
 type AccountReauthenticationInput struct {
 	Body struct {
-		CurrentPassword string `json:"current_password" doc:"Current account password"`
-		ReauthGrant     string `json:"reauth_grant,omitempty" doc:"One-time action-bound reauthentication grant"`
+		CurrentPassword   string `json:"current_password,omitempty" required:"false" doc:"Current account password"`
+		ReauthGrant       string `json:"reauth_grant,omitempty" required:"false" doc:"One-time action-bound reauthentication grant"`
+		GoogleAccessToken string `json:"google_access_token,omitempty" required:"false" doc:"Fresh Google OAuth access token for passwordless Google accounts"`
+		GoogleCredential  string `json:"google_credential,omitempty" required:"false" doc:"Fresh Google ID token for passwordless Google accounts"`
 	}
 }
 
@@ -227,9 +229,11 @@ type AccountDeletionImpactOutput struct {
 
 type DeleteAccountInput struct {
 	Body struct {
-		CurrentPassword string `json:"current_password" doc:"Current account password"`
-		ReauthGrant     string `json:"reauth_grant,omitempty" doc:"One-time action-bound reauthentication grant"`
-		ConfirmEmail    string `json:"confirm_email" format:"email" doc:"Exact account email confirmation"`
+		CurrentPassword   string `json:"current_password,omitempty" required:"false" doc:"Current account password"`
+		ReauthGrant       string `json:"reauth_grant,omitempty" required:"false" doc:"One-time action-bound reauthentication grant"`
+		GoogleAccessToken string `json:"google_access_token,omitempty" required:"false" doc:"Fresh Google OAuth access token for passwordless Google accounts"`
+		GoogleCredential  string `json:"google_credential,omitempty" required:"false" doc:"Fresh Google ID token for passwordless Google accounts"`
+		ConfirmEmail      string `json:"confirm_email" format:"email" doc:"Exact account email confirmation"`
 	}
 }
 
@@ -339,7 +343,7 @@ func (h *AccountLifecycleHandler) deactivateAccount(ctx context.Context, input *
 }
 
 func (h *AccountLifecycleHandler) exportAccount(ctx context.Context, input *AccountReauthenticationInput) (*AccountExportOutput, error) {
-	user, err := h.reauthenticate(ctx, input.Body.CurrentPassword, input.Body.ReauthGrant, reauthActionAccountExport)
+	user, err := h.reauthenticate(ctx, input.Body.CurrentPassword, input.Body.ReauthGrant, input.Body.GoogleAccessToken, input.Body.GoogleCredential, reauthActionAccountExport)
 	if err != nil {
 		return nil, err
 	}
@@ -362,7 +366,7 @@ func (h *AccountLifecycleHandler) deletionImpact(ctx context.Context, _ *struct{
 }
 
 func (h *AccountLifecycleHandler) deleteAccount(ctx context.Context, input *DeleteAccountInput) (*DeleteAccountOutput, error) {
-	user, err := h.reauthenticate(ctx, input.Body.CurrentPassword, input.Body.ReauthGrant, reauthActionAccountDelete)
+	user, err := h.reauthenticate(ctx, input.Body.CurrentPassword, input.Body.ReauthGrant, input.Body.GoogleAccessToken, input.Body.GoogleCredential, reauthActionAccountDelete)
 	if err != nil {
 		return nil, err
 	}
@@ -415,6 +419,8 @@ func (h *AccountLifecycleHandler) reauthenticate(
 	ctx context.Context,
 	password,
 	grant,
+	googleAccessToken,
+	googleCredential,
 	action string,
 ) (*models.User, error) {
 	var user models.User
@@ -432,6 +438,26 @@ func (h *AccountLifecycleHandler) reauthenticate(
 			return &user, nil
 		}
 		return nil, huma.Error401Unauthorized("recent reauthentication is required")
+	}
+	if strings.TrimSpace(googleAccessToken) != "" {
+		email, err := verifyGoogleAccessTokenEmail(ctx, googleAccessToken)
+		if err != nil {
+			return nil, err
+		}
+		if !strings.EqualFold(email, strings.TrimSpace(user.Email)) {
+			return nil, huma.Error401Unauthorized("Google verification does not match this account")
+		}
+		return &user, nil
+	}
+	if strings.TrimSpace(googleCredential) != "" {
+		email, err := verifyGoogleIdentityTokenEmail(ctx, googleCredential)
+		if err != nil {
+			return nil, err
+		}
+		if !strings.EqualFold(email, strings.TrimSpace(user.Email)) {
+			return nil, huma.Error401Unauthorized("Google verification does not match this account")
+		}
+		return &user, nil
 	}
 	passwordAllowed := true
 	if h.identity != nil {
