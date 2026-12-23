@@ -1,6 +1,6 @@
 :root {
   color-scheme: light;
-  --bg: #F6F8FB;
+  --bg: #F3F5F9;
   --surface: #FFFFFF;
   --bg-surface: #FFFFFF;
   --surface-muted: #F1F5F9;
@@ -29,7 +29,7 @@
   --danger-bg: #FEF2F2;
   --warn: #D97706;
   --warn-bg: #FFFBEB;
-  --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.04);
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
   --shadow: 0 8px 24px rgba(15, 23, 42, 0.07);
   --shadow-lg: 0 20px 48px rgba(15, 23, 42, 0.12);
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -45,30 +45,30 @@
 [data-theme="dark"] {
   --ink: #F8FAFC;
   color-scheme: dark;
-  --bg: #1E293B;
-  --surface: #263448;
-  --bg-surface: #263448;
-  --surface-subtle: #314158;
-  --bg-elevated: #314158;
-  --surface-hover: #3B4E68;
-  --border: #3E506B;
-  --border-strong: #526785;
+  --bg: #0B1020;
+  --surface: #111827;
+  --bg-surface: #111827;
+  --surface-subtle: #1B2436;
+  --bg-elevated: #1B2436;
+  --surface-hover: #243147;
+  --border: #253047;
+  --border-strong: #334155;
   --text: #F8FAFC;
   --text-primary: #F8FAFC;
   --text-secondary: #CBD5E1;
   --text-muted: #94A3B8;
-  --accent-bg: rgba(147, 197, 253, 0.18);
-  --accent: #93C5FD;
-  --accent-text: #BAE6FD;
+  --accent-bg: rgba(96, 165, 250, 0.14);
+  --accent: #60A5FA;
+  --accent-text: #93C5FD;
   --btn-bg: #3B82F6;
   --btn-text: #FFFFFF;
   --danger: #F87171;
   --danger-bg: rgba(248, 113, 113, 0.14);
   --warn: #FBBF24;
   --warn-bg: rgba(251, 191, 36, 0.14);
-  --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.25);
-  --shadow: 0 8px 24px rgba(15, 23, 42, 0.32);
-  --shadow-lg: 0 20px 48px rgba(15, 23, 42, 0.45);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --shadow: 0 8px 24px rgba(0, 0, 0, 0.36);
+  --shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.52);
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -2392,10 +2392,10 @@ button, a, input, select, textarea, [role="button"] {
     -webkit-backdrop-filter: none !important;
   }
   .lx-topbar {
-    background: var(--lx-canvas, #F6F6F4) !important;
+    background: var(--lx-canvas, #F3F5F9) !important;
   }
   [data-theme="dark"] .lx-topbar {
-    background: #161E2B !important;
+    background: #0B1020 !important;
   }
 
   /* Swipeable horizontal controls with no awkward overflow */

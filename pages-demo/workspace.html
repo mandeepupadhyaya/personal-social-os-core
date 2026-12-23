@@ -19,38 +19,48 @@
   </script>
   <meta name="description" content="LIFTX Workspace — compose, adapt, schedule, and measure content across LinkedIn, X, Instagram, Threads, and Facebook.">
   <link rel="apple-touch-icon" href="liftx-favicon.png">
-  <link rel="stylesheet" href="styles.css?v=20261223h">
+  <link rel="stylesheet" href="styles.css?v=20261223k">
   <style>
     /* LIFTX v2 — Collapsible Slim-Rail Shell + Graph-First Portfolio Dashboard */
     :root {
-      --lx-canvas: #F6F6F4;
+      --lx-canvas: #F3F5F9;
       --lx-surface: #FFFFFF;
-      --lx-subtle: #F1F3F5;
-      --lx-border: #E5E7EB;
-      --lx-ink: #111213;
+      --lx-subtle: #F1F5F9;
+      --lx-border: #E2E8F0;
+      --lx-ink: #0F172A;
       --lx-muted: #64748B;
       --lx-accent: #2563EB;
       --lx-accent-deep: #1D4ED8;
-      --lx-accent-soft: #EBF3FF;
+      --lx-accent-soft: #EFF6FF;
       --lx-sky: #60A5FA;
+      --lx-emerald: #059669;
+      --lx-emerald-soft: #ECFDF5;
+      --lx-pill-bg: #F1F5F9;
+      --lx-pill-fg: #475569;
       --lx-amber: #D97706;
       --lx-amber-soft: #FEF3C7;
+      --lx-brand-orange: #F97316;
       --lx-rail-w: 64px;
       --lx-rail-exp: 216px;
     }
     [data-theme="dark"] {
-      --lx-canvas: #161E2B;
-      --lx-surface: #1E293B;
-      --lx-subtle: #263448;
-      --lx-border: #314158;
+      --lx-canvas: #0B1020;
+      --lx-surface: #111827;
+      --lx-subtle: #1B2436;
+      --lx-border: #253047;
       --lx-ink: #F8FAFC;
       --lx-muted: #94A3B8;
       --lx-accent: #60A5FA;
       --lx-accent-deep: #3B82F6;
       --lx-accent-soft: rgba(96, 165, 250, 0.14);
       --lx-sky: #93C5FD;
+      --lx-emerald: #34D399;
+      --lx-emerald-soft: rgba(52, 211, 153, 0.14);
+      --lx-pill-bg: #1B2436;
+      --lx-pill-fg: #CBD5E1;
       --lx-amber: #FBBF24;
       --lx-amber-soft: rgba(251, 191, 36, 0.14);
+      --lx-brand-orange: #FB923C;
     }
 
     body { background: var(--lx-canvas) !important; color: var(--lx-ink); }
@@ -83,9 +93,14 @@
     .lx-brand-mark {
       width: 36px; height: 36px; min-width: 36px;
       border-radius: 10px;
-      background: linear-gradient(135deg, #1D4ED8 0%, #60A5FA 100%);
+      background: #0F172A;
+      border: 1px solid rgba(255, 255, 255, 0.08);
       display: grid; place-items: center;
-      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28);
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.18);
+    }
+    [data-theme="dark"] .lx-brand-mark {
+      background: #1B2436;
+      border-color: rgba(255, 255, 255, 0.12);
     }
     .lx-brand-name {
       font-size: 16px; font-weight: 700; letter-spacing: -0.03em;
@@ -125,13 +140,13 @@
     /* Topbar + Profile Triangle Popover */
     .lx-topbar {
       position: sticky; top: 0; height: 58px;
-      background: rgba(246, 246, 244, 0.88);
+      background: rgba(243, 245, 249, 0.88);
       backdrop-filter: blur(12px);
       border-bottom: 1px solid var(--lx-border);
       display: flex; align-items: center; justify-content: space-between;
       padding: 0 24px; z-index: 40; gap: 12px;
     }
-    [data-theme="dark"] .lx-topbar { background: rgba(22, 30, 43, 0.88); }
+    [data-theme="dark"] .lx-topbar { background: rgba(11, 16, 32, 0.88); }
     .lx-topbar-left { display: flex; align-items: center; gap: 10px; }
     .lx-topbar-title { font-size: 16px; font-weight: 700; letter-spacing: -0.02em; }
     .lx-topbar-right { display: flex; align-items: center; gap: 8px; position: relative; }
@@ -195,35 +210,44 @@
     }
 
     /* Dashboard Grid & Cards */
-    .workspace-content { max-width: 1380px !important; width: 100%; margin: 0 auto; padding: 18px 24px 92px !important; }
-    .lx-kpi-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .workspace-content { max-width: 1380px !important; width: 100%; margin: 0 auto; padding: 14px 24px 88px !important; }
+    .lx-kpi-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
     .lx-card {
       background: var(--lx-surface); border: 1px solid var(--lx-border);
-      border-radius: 16px; box-shadow: 0 1px 2px rgba(17, 18, 19, 0.04);
+      border-radius: 14px; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
     }
-    .lx-kpi { padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; }
+    .lx-kpi { padding: 13px 16px; display: flex; flex-direction: column; gap: 4px; }
     .lx-kpi-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; font-weight: 600; color: var(--lx-muted); }
-    .lx-kpi-val { font-size: 26px; font-weight: 700; letter-spacing: -0.03em; color: var(--lx-ink); }
+    .lx-kpi-val { font-size: 25px; font-weight: 700; line-height: 1.15; letter-spacing: -0.03em; color: var(--lx-ink); font-variant-numeric: tabular-nums; }
+    .lx-kpi-sub { font-size: 11.5px; font-weight: 500; color: var(--lx-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .lx-pill {
       font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
       background: var(--lx-accent-soft); color: var(--lx-accent);
-      white-space: nowrap; flex-shrink: 0;
+      white-space: nowrap; flex-shrink: 0; font-variant-numeric: tabular-nums;
     }
+    .lx-pill.neutral { background: var(--lx-pill-bg); color: var(--lx-pill-fg); }
+    .lx-pill.live { background: var(--lx-emerald-soft); color: var(--lx-emerald); }
     .lx-pill.warn { background: var(--lx-amber-soft); color: var(--lx-amber); }
+    .lx-btn-warn { background: var(--lx-amber-soft); color: var(--lx-amber); border: 1px solid rgba(217, 119, 6, 0.28); font-weight: 600; }
+    .lx-btn-warn:hover:not(:disabled) { border-color: var(--lx-amber); }
 
-    /* Tall Chart Left (62%) + Compact Square 3D Pie & Focus Tiles Right (38%) */
+    /* Tall Chart Left (62%) + Flat 2D Donut & Focus Tiles Right (38%) */
     .lx-dash-split {
       display: grid;
       grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr);
-      gap: 16px;
-      margin-bottom: 16px;
+      gap: 14px;
+      margin-bottom: 14px;
       align-items: stretch;
     }
-    .lx-panel { padding: 18px 20px; display: flex; flex-direction: column; }
-    .lx-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
-    .lx-panel-title { font-size: 14.5px; font-weight: 700; letter-spacing: -0.015em; margin: 0; }
-    .lx-tall-chart { position: relative; flex: 1; min-height: 360px; display: flex; align-items: center; touch-action: pan-y; }
-    .lx-tall-chart svg { width: 100%; height: 100%; min-height: 350px; display: block; cursor: crosshair; user-select: none; }
+    .lx-panel { padding: 16px 18px; display: flex; flex-direction: column; }
+    .lx-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+    .lx-perf-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+    .lx-perf-controls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .lx-perf-controls .seg-btn { height: 24px; padding: 0 8px; font-size: 11px; }
+    .lx-perf-controls .segmented-control { padding: 2px; }
+    .lx-panel-title { font-size: 14px; font-weight: 700; letter-spacing: -0.015em; margin: 0; white-space: nowrap; }
+    .lx-tall-chart { position: relative; flex: 1; min-height: 290px; display: flex; align-items: center; touch-action: pan-y; }
+    .lx-tall-chart svg { width: 100%; height: 100%; min-height: 280px; display: block; cursor: crosshair; user-select: none; font-variant-numeric: tabular-nums; }
     .lx-chart-tooltip { position: absolute; top: 10px; left: 0; pointer-events: none; z-index: 15; min-width: 156px; padding: 9px 12px; border-radius: 11px; background: rgba(255,255,255,0.95); border: 1px solid var(--lx-border); box-shadow: 0 10px 26px rgba(15,23,42,0.14); backdrop-filter: blur(8px); opacity: 0; transform: translate(-50%, 4px); transition: opacity 0.14s ease, transform 0.14s ease; font-size: 12px; }
     [data-theme="dark"] .lx-chart-tooltip { background: rgba(30,41,59,0.95); box-shadow: 0 10px 26px rgba(0,0,0,0.42); }
     .lx-chart-tooltip.visible { opacity: 1; transform: translate(-50%, 0); }
@@ -236,17 +260,17 @@
     .lx-plat-card:hover .lx-plat-spark path { filter: drop-shadow(0 2px 6px rgba(37,99,235,0.38)); }
 
     .lx-right-stack { display: flex; flex-direction: column; gap: 14px; }
-    .lx-pie-card { padding: 16px 18px; display: flex; flex-direction: column; }
-    .lx-pie-svg-wrap { width: 100%; display: flex; justify-content: center; align-items: center; touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
-    .lx-pie-svg-wrap.is-dragging { cursor: grabbing; }
-    .lx-pie-svg-wrap svg { width: 100%; max-width: 388px; height: auto; display: block; overflow: visible; }
-    .lx-pie-slice { cursor: pointer; transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease, filter 0.18s ease; outline: none; }
-    .lx-pie-svg.has-active .lx-pie-slice:not(.is-active) { opacity: 0.72; }
-    .lx-pie-slice.is-active { filter: drop-shadow(0 6px 10px rgba(15, 23, 42, 0.22)); }
-    .lx-pie-callout { cursor: pointer; transition: opacity 0.18s ease; }
-    .lx-pie-svg.has-active .lx-pie-callout:not(.is-active) { opacity: 0.52; }
-    .lx-pie-badge-bg { fill: var(--lx-surface); stroke: var(--lx-border); stroke-width: 1.1; transition: stroke 0.18s ease, fill 0.18s ease; }
+    .lx-pie-card { padding: 14px 18px; display: flex; flex-direction: column; }
+    .lx-pie-svg-wrap { width: 100%; display: flex; justify-content: center; align-items: center; user-select: none; -webkit-user-select: none; }
+    .lx-pie-svg-wrap svg { width: 100%; max-width: 368px; height: auto; display: block; overflow: visible; font-variant-numeric: tabular-nums; }
+    .lx-pie-slice { cursor: pointer; transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.16s ease; outline: none; }
+    .lx-pie-svg.has-active .lx-pie-slice:not(.is-active) { opacity: 0.38; }
+    .lx-pie-callout { cursor: pointer; transition: opacity 0.16s ease; }
+    .lx-pie-svg.has-active .lx-pie-callout:not(.is-active) { opacity: 0.45; }
+    .lx-pie-badge-bg { fill: var(--lx-surface); stroke: var(--lx-border); stroke-width: 1.1; transition: stroke 0.16s ease, fill 0.16s ease; }
     .lx-pie-callout.is-active .lx-pie-badge-bg { stroke: var(--lx-accent); fill: var(--lx-accent-soft); }
+    .lx-donut-center-val { font-size: 22px; font-weight: 700; fill: var(--lx-ink); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+    .lx-donut-center-lbl { font-size: 9.5px; font-weight: 600; fill: var(--lx-muted); letter-spacing: 0.08em; text-transform: uppercase; }
 
     .lx-focus-card { padding: 16px 18px; display: flex; flex-direction: column; flex: 1; }
     .lx-focus-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; flex: 1; }
@@ -258,7 +282,7 @@
     }
     .lx-focus-tile:hover { border-color: var(--lx-accent); transform: translateY(-1px); }
     .lx-ft-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; color: var(--lx-muted); }
-    .lx-ft-val { font-size: 20px; font-weight: 700; letter-spacing: -0.03em; color: var(--lx-ink); }
+    .lx-ft-val { font-size: 20px; font-weight: 700; letter-spacing: -0.03em; color: var(--lx-ink); font-variant-numeric: tabular-nums; }
     .lx-ft-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 11px; font-weight: 600; color: var(--lx-accent); }
     .lx-ft-foot > span:last-child { white-space: nowrap; }
 
@@ -272,7 +296,7 @@
     .lx-plat-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
     .lx-plat-id { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: var(--lx-ink); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .lx-plat-logo { width: 28px; height: 28px; border-radius: 8px; background: var(--lx-subtle); display: grid; place-items: center; }
-    .lx-plat-val { font-size: 20px; font-weight: 700; letter-spacing: -0.025em; color: var(--lx-ink); }
+    .lx-plat-val { font-size: 20px; font-weight: 700; letter-spacing: -0.025em; color: var(--lx-ink); font-variant-numeric: tabular-nums; }
     .lx-plat-spark { width: 100%; height: 42px; display: block; }
     .lx-plat-foot { display: flex; justify-content: space-between; font-size: 11px; color: var(--lx-muted); }
     .lx-metric-bar { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -321,12 +345,12 @@
     }
 
     /* Alex — Floating LIFTX AI Bot */
-    .alex-dock { position: fixed; right: 22px; bottom: 22px; z-index: 120; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; font-family: inherit; }
+    .alex-dock { position: fixed; right: 24px; bottom: 24px; z-index: 120; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; font-family: inherit; }
     .alex-greet { display: flex; align-items: center; gap: 10px; background: var(--lx-surface); color: var(--lx-ink); border: 1px solid var(--lx-border); border-radius: 999px; padding: 10px 14px 10px 16px; box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16); font-size: 13px; font-weight: 500; cursor: pointer; max-width: 340px; transition: transform 0.16s ease, border-color 0.16s ease; }
     .alex-greet:hover { transform: translateY(-2px); border-color: var(--lx-accent); }
     .alex-greet-close { border: none; background: transparent; color: var(--lx-muted); font-size: 15px; line-height: 1; padding: 2px 4px; cursor: pointer; border-radius: 6px; }
     .alex-greet-close:hover { background: var(--lx-subtle); color: var(--lx-ink); }
-    .alex-fab { width: 52px; height: 52px; border-radius: 50%; border: none; background: linear-gradient(135deg, #1D4ED8 0%, #3B82F6 100%); color: #FFFFFF; box-shadow: 0 10px 26px rgba(37, 99, 235, 0.36); display: grid; place-items: center; cursor: pointer; transition: transform 0.16s ease; }
+    .alex-fab { width: 48px; height: 48px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.16); background: linear-gradient(135deg, #1D4ED8 0%, #2563EB 100%); color: #FFFFFF; box-shadow: 0 8px 20px rgba(37, 99, 235, 0.28); display: grid; place-items: center; cursor: pointer; transition: transform 0.16s ease, box-shadow 0.16s ease; }
     .alex-fab:hover { transform: scale(1.05); }
     .alex-panel { width: 370px; max-width: calc(100vw - 28px); height: 520px; max-height: calc(100vh - 96px); background: var(--lx-surface); border: 1px solid var(--lx-border); border-radius: 18px; box-shadow: 0 22px 54px rgba(15, 23, 42, 0.24); display: flex; flex-direction: column; overflow: hidden; }
     .alex-head { display: flex; align-items: center; justify-content: space-between; padding: 13px 16px; border-bottom: 1px solid var(--lx-border); background: var(--lx-canvas); }
@@ -599,18 +623,12 @@
         return d;
       }
 
-      /* Interactive, Revolvable & Rotatable 3D Multi-Color Pie Chart with Official Platform SVG Logos */
-      function render3DPieChartSvg(slices, yaw, pitch) {
-        const cx = 184, cy = 108, rx = 74;
-        const pRatio = Math.max(0.38, Math.min(0.90, pitch != null ? pitch : piePitch));
-        const ry = Math.round(rx * pRatio);
-        const depth = Math.max(8, Math.round(9 + (1 - pRatio) * 26));
-        const tiltDeg = -9;
-        const tiltRad = (tiltDeg * Math.PI) / 180;
-        const cosT = Math.cos(tiltRad), sinT = Math.sin(tiltRad);
+      /* Clean Flat 2D Portfolio Mix Donut Chart with Center Total & Interactive Platform Callouts */
+      function render3DPieChartSvg(slices) {
+        const cx = 184, cy = 104, rOut = 74, rIn = 49;
         const TWO_PI = Math.PI * 2;
         const total = slices.reduce((sum, x) => sum + x.val, 0) || 1;
-        let angle = -Math.PI / 2 + (yaw != null ? yaw : pieYaw);
+        let angle = -Math.PI / 2;
 
         const computed = slices.map(sl => {
           const span = (sl.val / total) * TWO_PI;
@@ -621,76 +639,54 @@
           return Object.assign({}, sl, { start, end, mid, span, pct: Math.round((sl.val / total) * 100) });
         });
 
-        function pt(a, radX, radY, yOff) {
-          return { x: cx + Math.cos(a) * radX, y: cy + Math.sin(a) * radY + (yOff || 0) };
-        }
-        function rot(p) {
-          const dx = p.x - cx, dy = p.y - cy;
-          return { x: cx + dx * cosT - dy * sinT, y: cy + dx * sinT + dy * cosT };
+        function polar(a, r) {
+          return { x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r };
         }
 
         const sliceGroups = computed.map(sl => {
-          const sNorm = ((sl.start % TWO_PI) + TWO_PI) % TWO_PI;
-          const eNorm = sNorm + sl.span;
-          const segments = [];
-          [[0, Math.PI], [TWO_PI, TWO_PI + Math.PI]].forEach(([lo, hi]) => {
-            const a0 = Math.max(sNorm, lo), a1 = Math.min(eNorm, hi);
-            if (a1 - a0 > 0.01) segments.push([a0, a1]);
-          });
-          const wallHtml = segments.map(([a0, a1]) => {
-            const p0 = pt(a0, rx, ry, 0), p1 = pt(a1, rx, ry, 0);
-            const b1 = pt(a1, rx, ry, depth), b0 = pt(a0, rx, ry, depth);
-            const large = (a1 - a0) > Math.PI ? 1 : 0;
-            return `<path d="M ${p0.x.toFixed(1)},${p0.y.toFixed(1)} A ${rx},${ry} 0 ${large} 1 ${p1.x.toFixed(1)},${p1.y.toFixed(1)} L ${b1.x.toFixed(1)},${b1.y.toFixed(1)} A ${rx},${ry} 0 ${large} 0 ${b0.x.toFixed(1)},${b0.y.toFixed(1)} Z" fill="${sl.side}"/>`;
-          }).join('');
-
-          const p0 = pt(sl.start, rx, ry, 0);
-          const p1 = pt(sl.end, rx, ry, 0);
-          const large = sl.span > Math.PI ? 1 : 0;
-          const topHtml = `<path d="M ${cx},${cy} L ${p0.x.toFixed(1)},${p0.y.toFixed(1)} A ${rx},${ry} 0 ${large} 1 ${p1.x.toFixed(1)},${p1.y.toFixed(1)} Z" fill="${sl.color}" stroke="var(--lx-surface)" stroke-width="1.5"/>`;
-
-          const popX = (Math.cos(sl.mid) * 8.5).toFixed(1);
-          const popY = (Math.sin(sl.mid) * Math.max(4.5, 8.5 * pRatio)).toFixed(1);
           const metaLabel = `${sl.name} · ${sl.pct}%` + (sl.posts !== undefined ? ` · ${sl.posts} posts` : '');
-
+          const popX = (Math.cos(sl.mid) * 5).toFixed(1);
+          const popY = (Math.sin(sl.mid) * 5).toFixed(1);
+          let d;
+          if (sl.span >= TWO_PI - 0.001) {
+            d = `M ${cx - rOut},${cy} A ${rOut},${rOut} 0 1 0 ${cx + rOut},${cy} A ${rOut},${rOut} 0 1 0 ${cx - rOut},${cy} Z M ${cx - rIn},${cy} A ${rIn},${rIn} 0 1 1 ${cx + rIn},${cy} A ${rIn},${rIn} 0 1 1 ${cx - rIn},${cy} Z`;
+          } else {
+            const o0 = polar(sl.start, rOut), o1 = polar(sl.end, rOut);
+            const i1 = polar(sl.end, rIn), i0 = polar(sl.start, rIn);
+            const large = sl.span > Math.PI ? 1 : 0;
+            d = `M ${o0.x.toFixed(2)},${o0.y.toFixed(2)} A ${rOut},${rOut} 0 ${large} 1 ${o1.x.toFixed(2)},${o1.y.toFixed(2)} L ${i1.x.toFixed(2)},${i1.y.toFixed(2)} A ${rIn},${rIn} 0 ${large} 0 ${i0.x.toFixed(2)},${i0.y.toFixed(2)} Z`;
+          }
           return `
-            <g class="lx-pie-slice" data-pie-slice="${sl.id}" data-dx="${popX}" data-dy="${popY}" data-meta="${esc(metaLabel)}" data-open-plat-detail="${sl.id}" tabindex="0" role="button" aria-label="${esc(metaLabel)}">
-              ${wallHtml}
-              ${topHtml}
-              <title>${esc(metaLabel)} — Drag to revolve/tilt · Click for analytics</title>
+            <g class="lx-pie-slice" data-pie-slice="${sl.id}" data-dx="${popX}" data-dy="${popY}" data-meta="${esc(metaLabel)}" data-center-val="${sl.pct}%" data-center-lbl="${esc(sl.name)}" data-open-plat-detail="${sl.id}" tabindex="0" role="button" aria-label="${esc(metaLabel)}">
+              <path d="${d}" fill="${sl.color}" fill-rule="evenodd" stroke="var(--lx-surface)" stroke-width="2.4" stroke-linejoin="round"/>
+              <title>${esc(metaLabel)} — Click for analytics</title>
             </g>
           `;
         });
 
         const rawCallouts = computed.map(sl => {
-          const pIn = rot(pt(sl.mid, rx * 0.72, ry * 0.72, 0));
-          const pOut = rot(pt(sl.mid, rx + 20, ry + 16, 0));
+          const pIn = polar(sl.mid, rOut + 3);
+          const pOut = polar(sl.mid, rOut + 18);
           const isRight = pOut.x >= cx;
-          return {
-            sl,
-            pIn,
-            pOut,
-            isRight,
-            ly: Math.max(20, Math.min(218, pOut.y))
-          };
+          return { sl, pIn, pOut, isRight, ly: Math.max(22, Math.min(186, pOut.y)) };
         });
 
         [true, false].forEach(sideRight => {
           const group = rawCallouts.filter(c => c.isRight === sideRight).sort((a, b) => a.ly - b.ly);
-          const minGap = 28;
+          const minGap = 30;
           for (let i = 1; i < group.length; i++) {
             if (group[i].ly - group[i - 1].ly < minGap) group[i].ly = group[i - 1].ly + minGap;
           }
           for (let i = group.length - 1; i >= 0; i--) {
-            if (group[i].ly > 220) group[i].ly = 220;
+            if (group[i].ly > 188) group[i].ly = 188;
             if (i < group.length - 1 && group[i + 1].ly - group[i].ly < minGap) group[i].ly = group[i + 1].ly - minGap;
           }
         });
 
-        const badgeW = 58, badgeH = 22;
+        const badgeW = 60, badgeH = 24;
         const callouts = rawCallouts.map(c => {
           const { sl, pIn, pOut, isRight, ly } = c;
-          const badgeX = isRight ? 304 : 6;
+          const badgeX = isRight ? 302 : 6;
           const badgeY = ly - badgeH / 2;
           const lx = isRight ? badgeX - 4 : badgeX + badgeW + 4;
           const iconColor = sl.id === 'x' ? 'var(--lx-ink)' : sl.color;
@@ -698,30 +694,23 @@
           const metaLabel = `${sl.name} · ${sl.pct}%` + (sl.posts !== undefined ? ` · ${sl.posts} posts` : '');
 
           return `
-            <g class="lx-pie-callout" data-pie-callout="${sl.id}" data-meta="${esc(metaLabel)}" data-open-plat-detail="${sl.id}">
-              <polyline points="${pIn.x.toFixed(1)},${pIn.y.toFixed(1)} ${pOut.x.toFixed(1)},${ly.toFixed(1)} ${lx.toFixed(1)},${ly.toFixed(1)}" fill="none" stroke="${sl.color}" stroke-width="1.4" marker-start="url(#pieArrow)"/>
-              <circle cx="${pIn.x.toFixed(1)}" cy="${pIn.y.toFixed(1)}" r="2.7" fill="#FFFFFF" stroke="${sl.color}" stroke-width="1.5"/>
-              <rect class="lx-pie-badge-bg" x="${badgeX}" y="${badgeY.toFixed(1)}" width="${badgeW}" height="${badgeH}" rx="7"/>
-              <svg x="${badgeX + 7}" y="${(badgeY + 5).toFixed(1)}" width="12" height="12" viewBox="0 0 24 24" fill="${iconColor}">${iconPath}</svg>
-              <text x="${badgeX + 24}" y="${(ly + 3.8).toFixed(1)}" text-anchor="start" font-size="10.5" font-weight="700" fill="var(--lx-ink)">${sl.pct}%</text>
+            <g class="lx-pie-callout" data-pie-callout="${sl.id}" data-meta="${esc(metaLabel)}" data-center-val="${sl.pct}%" data-center-lbl="${esc(sl.name)}" data-open-plat-detail="${sl.id}">
+              <polyline points="${pIn.x.toFixed(1)},${pIn.y.toFixed(1)} ${pOut.x.toFixed(1)},${ly.toFixed(1)} ${lx.toFixed(1)},${ly.toFixed(1)}" fill="none" stroke="var(--lx-border)" stroke-width="1.3"/>
+              <circle cx="${pIn.x.toFixed(1)}" cy="${pIn.y.toFixed(1)}" r="2.6" fill="${sl.color}"/>
+              <rect class="lx-pie-badge-bg" x="${badgeX}" y="${badgeY.toFixed(1)}" width="${badgeW}" height="${badgeH}" rx="8"/>
+              <svg x="${badgeX + 7}" y="${(badgeY + 6).toFixed(1)}" width="12" height="12" viewBox="0 0 24 24" fill="${iconColor}">${iconPath}</svg>
+              <text x="${badgeX + 24}" y="${(ly + 3.8).toFixed(1)}" text-anchor="start" font-size="11" font-weight="700" fill="var(--lx-ink)">${sl.pct}%</text>
               <title>${esc(metaLabel)} — Click for analytics</title>
             </g>
           `;
         });
 
         return `
-          <svg class="lx-pie-svg" id="portfolio-mix-svg" viewBox="0 0 368 238" role="img" aria-label="Interactive Revolvable 3D Portfolio Mix Pie Chart">
-            <defs>
-              <filter id="pieShadow" x="-20%" y="-20%" width="140%" height="140%">
-                <feDropShadow dx="0" dy="9" stdDeviation="6" flood-color="#0F172A" flood-opacity="0.18"/>
-              </filter>
-              <marker id="pieArrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
-                <path d="M 0 2 L 8 5 L 0 8 z" fill="var(--lx-muted)"/>
-              </marker>
-            </defs>
-            <g class="lx-pie-disc" transform="rotate(${tiltDeg} ${cx} ${cy})">
-              <ellipse cx="${cx}" cy="${cy + depth + 5}" rx="${rx}" ry="${ry}" fill="rgba(15,23,42,0.09)" filter="url(#pieShadow)"/>
-              ${sliceGroups.join('')}
+          <svg class="lx-pie-svg" id="portfolio-mix-svg" viewBox="0 0 368 208" role="img" aria-label="Interactive Portfolio Mix Donut Chart">
+            <g class="lx-pie-disc">${sliceGroups.join('')}</g>
+            <g class="lx-donut-center" pointer-events="none" text-anchor="middle">
+              <text class="lx-donut-center-val" id="donut-center-val" data-default="${total}" x="${cx}" y="${cy + 3}">${total}</text>
+              <text class="lx-donut-center-lbl" id="donut-center-lbl" data-default="POSTS" x="${cx}" y="${cy + 18}">POSTS</text>
             </g>
             ${callouts.join('')}
           </svg>
@@ -742,10 +731,11 @@
             <a href="workspace.html" class="lx-brand-row" id="brand-home-link" aria-label="LIFTX Dashboard">
               <div class="lx-brand-mark">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                  <path d="M4.2 19.8L10.3 11.7L5.1 5.6H9.4L12.5 9.5L15.4 5.9L13.1 4.6L20.5 3L19.6 10.2L17.4 8.7L14.2 12.6L19.6 19.8H15.1L12.1 15.5L8.6 19.8H4.2Z" fill="#FFFFFF"/>
+                  <path d="M4.2 19.8L10.3 11.7L5.1 5.6H9.4L12.5 9.5L14.2 12.6L19.6 19.8H15.1L12.1 15.5L8.6 19.8H4.2Z" fill="#FFFFFF"/>
+                  <path d="M12.5 9.5L15.4 5.9L13.1 4.6L20.5 3L19.6 10.2L17.4 8.7L14.2 12.6L12.5 9.5Z" fill="#F97316"/>
                 </svg>
               </div>
-              <span class="lx-brand-name" style="letter-spacing:0.04em;">LIFTX</span>
+              <span class="lx-brand-name" style="letter-spacing:0.04em;">LIFT<span style="color:var(--lx-brand-orange);">X</span></span>
             </a>
 
             <nav class="lx-nav" aria-label="Primary">
@@ -2647,7 +2637,7 @@
         const showPrimary = chartSeriesMode !== 'engagement';
         const showSecondary = hasLiveTrendValues && chartSeriesMode !== 'views';
         const maxVal = Math.max(4, ...points.map(p => Math.max(showPrimary ? p.primary : 0, showSecondary ? p.secondary : 0)));
-        const W = 640, H = 340, padL = 36, padR = 18, padT = 22, padB = 34;
+        const W = 640, H = 285, padL = 36, padR = 20, padT = 18, padB = 30;
         const plotW = W - padL - padR, plotH = H - padT - padB;
         const xAt = idx => padL + (points.length > 1 ? (idx / (points.length - 1)) * plotW : plotW / 2);
         const yAt = val => padT + plotH - (val / maxVal) * plotH;
@@ -2657,25 +2647,28 @@
         const secondaryCurve = buildSmoothPath(secondaryPts, padT, padT + plotH);
         const areaPath = `${primaryCurve} L ${primaryPts[primaryPts.length - 1].x.toFixed(1)},${(padT + plotH).toFixed(1)} L ${primaryPts[0].x.toFixed(1)},${(padT + plotH).toFixed(1)} Z`;
         const secAreaPath = `${secondaryCurve} L ${secondaryPts[secondaryPts.length - 1].x.toFixed(1)},${(padT + plotH).toFixed(1)} L ${secondaryPts[0].x.toFixed(1)},${(padT + plotH).toFixed(1)} Z`;
+        const avgPrimaryVal = points.length ? (points.reduce((acc, p) => acc + (p.primary || 0), 0) / points.length) : 0;
+        const avgLineY = avgPrimaryVal > 0 ? yAt(avgPrimaryVal) : null;
         lastTallChartData = { W, H, padL, padR, padT, plotH, points: primaryPts, primaryLabel, hasLiveTrendValues, showPrimary, showSecondary };
 
         const tallChartSvg = `
           <svg id="portfolio-perf-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Interactive Overall Portfolio Performance Chart">
             <defs>
               <linearGradient id="lxTallFill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="#2563EB" stop-opacity="0.24"/>
+                <stop offset="0%" stop-color="#2563EB" stop-opacity="0.18"/>
                 <stop offset="100%" stop-color="#2563EB" stop-opacity="0.0"/>
               </linearGradient>
               <linearGradient id="lxSecFill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="#60A5FA" stop-opacity="0.22"/>
+                <stop offset="0%" stop-color="#60A5FA" stop-opacity="0.16"/>
                 <stop offset="100%" stop-color="#60A5FA" stop-opacity="0.0"/>
               </linearGradient>
             </defs>
             ${[0, 0.25, 0.5, 0.75, 1].map(f => {
               const y = padT + plotH * (1 - f);
               const v = Math.round(maxVal * f);
-              return `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="var(--lx-border)" stroke-dasharray="3 3"/><text x="4" y="${(y + 4).toFixed(1)}" font-size="11" fill="var(--lx-muted)">${formatCompactNum(v)}</text>`;
+              return `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="var(--lx-border)" stroke-dasharray="3 3" opacity="0.8"/><text x="4" y="${(y + 4).toFixed(1)}" font-size="11" fill="var(--lx-muted)">${formatCompactNum(v)}</text>`;
             }).join('')}
+            ${(showPrimary && avgLineY !== null) ? `<g pointer-events="none"><line x1="${padL}" y1="${avgLineY.toFixed(1)}" x2="${W - padR}" y2="${avgLineY.toFixed(1)}" stroke="var(--lx-muted)" stroke-width="1" stroke-dasharray="5 4" opacity="0.5"/><rect x="${W - padR - 46}" y="${(avgLineY - 15).toFixed(1)}" width="46" height="14" rx="4" fill="var(--lx-surface)" stroke="var(--lx-border)" stroke-width="0.8" opacity="0.92"/><text x="${W - padR - 23}" y="${(avgLineY - 5).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="600" fill="var(--lx-muted)">avg ${avgPrimaryVal >= 10 ? Math.round(avgPrimaryVal) : avgPrimaryVal.toFixed(1)}</text></g>` : ''}
             ${showPrimary ? `<path d="${areaPath}" fill="url(#lxTallFill)"/>` : ''}
             ${(!showPrimary && showSecondary) ? `<path d="${secAreaPath}" fill="url(#lxSecFill)"/>` : ''}
             ${showSecondary ? `<path d="${secondaryCurve}" fill="none" stroke="#60A5FA" stroke-width="${showPrimary ? '2.1' : '2.8'}" ${showPrimary ? 'stroke-dasharray="5 4"' : ''} opacity="0.92" stroke-linecap="round"/>` : ''}
@@ -2699,10 +2692,10 @@
         // 3D Revolvable Portfolio Mix Pie (100% real post distribution)
         const piePalette = {
           li: { short: 'LI', color: '#2563EB', side: '#1D4ED8' },
-          ig: { short: 'IG', color: '#EC4899', side: '#BE185D' },
-          x:  { short: 'X',  color: '#334155', side: '#1E293B' },
+          ig: { short: 'IG', color: '#DB2777', side: '#BE185D' },
+          x:  { short: 'X',  color: '#475569', side: '#334155' },
           th: { short: 'TH', color: '#7C3AED', side: '#5B21B6' },
-          fb: { short: 'FB', color: '#0EA5E9', side: '#0369A1' }
+          fb: { short: 'FB', color: '#0284C7', side: '#0369A1' }
         };
         const rawSliceCounts = A.PLATFORMS.map(p => {
           const contentCnt = getPlatformContentAnalytics(an, p.id).length;
@@ -2828,12 +2821,12 @@
               <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;min-width:0;">
                 <div style="display:flex;align-items:center;gap:8px;">
                   <span style="font-size:12px;font-weight:700;color:var(--lx-ink);">Weekly Momentum</span>
-                  <span class="lx-pill">${weekPostsCount}/${weekGoal} posts</span>
+                  <span class="lx-pill ${weekPostsCount >= weekGoal ? 'live' : 'neutral'}">${weekPostsCount >= weekGoal ? '✓ ' : ''}${weekPostsCount}/${weekGoal} posts</span>
                 </div>
-                <div style="width:88px;height:6px;border-radius:999px;background:var(--lx-subtle);overflow:hidden;" aria-hidden="true"><div style="width:${weekPct}%;height:100%;background:#2563EB;border-radius:999px;transition:width 0.25s ease;"></div></div>
+                <div style="width:92px;height:6px;border-radius:999px;background:var(--lx-subtle);overflow:hidden;" aria-hidden="true"><div style="width:${weekPct}%;height:100%;background:${weekPostsCount >= weekGoal ? 'var(--lx-emerald)' : '#2563EB'};border-radius:999px;transition:width 0.25s ease;"></div></div>
                 <span style="font-size:12px;color:var(--lx-muted);">${esc(nextStep.hint)}</span>
               </div>
-              <button type="button" class="btn btn-primary btn-sm" id="dash-next-step-btn" data-next-step="${nextStep.action}">${nextStep.label}</button>
+              <button type="button" class="btn ${nextStep.action === 'review-failed' ? 'lx-btn-warn' : 'btn-accent'} btn-sm" id="dash-next-step-btn" data-next-step="${nextStep.action}">${nextStep.label}</button>
             </div>
           `}
           ${disabledAnalyticsIds.length ? `
@@ -2844,39 +2837,41 @@
           ` : ''}
           <section class="lx-kpi-row">
             <div class="lx-card lx-kpi">
-              <div class="lx-kpi-head"><span>Visibility</span><span class="lx-pill">${insightsRange.toUpperCase()}</span></div>
+              <div class="lx-kpi-head"><span>Visibility</span><span class="lx-pill neutral">${insightsRange.toUpperCase()}</span></div>
               <div class="lx-kpi-val">${(syncingQueue && isSignedInDash && !s.backendQueueSynced) ? '…' : formatCompactNum(totalVisNum)}</div>
+              <div class="lx-kpi-sub">${connectedCount > 0 ? ('Across ' + connectedCount + ' connected channel' + (connectedCount === 1 ? '' : 's')) : 'Connect channels to track'}</div>
             </div>
             <div class="lx-card lx-kpi">
-              <div class="lx-kpi-head"><span>Published</span><span class="lx-pill">${(syncingQueue && isSignedInDash && !s.backendQueueSynced) ? 'Syncing' : (formatCompactNum(totalEngNum) + ' eng')}</span></div>
+              <div class="lx-kpi-head"><span>Published</span><span class="lx-pill neutral">${(syncingQueue && isSignedInDash && !s.backendQueueSynced) ? 'Syncing' : (formatCompactNum(totalEngNum) + ' eng')}</span></div>
               <div class="lx-kpi-val">${(syncingQueue && isSignedInDash && !s.backendQueueSynced) ? '…' : pubTotal}</div>
+              <div class="lx-kpi-sub">${anContent.length > 0 ? (anContent.length + ' post' + (anContent.length === 1 ? '' : 's') + ' with live metrics') : 'Synced from connected channels'}</div>
             </div>
             <div class="lx-card lx-kpi">
-              <div class="lx-kpi-head"><span>Scheduled</span><span class="lx-pill">${(syncingQueue && isSignedInDash && !s.backendQueueSynced) ? 'Syncing' : (scheduledCount + ' queued')}</span></div>
+              <div class="lx-kpi-head"><span>Scheduled</span><span class="lx-pill ${scheduledCount > 0 ? '' : 'neutral'}">${(syncingQueue && isSignedInDash && !s.backendQueueSynced) ? 'Syncing' : (scheduledCount + ' queued')}</span></div>
               <div class="lx-kpi-val">${(syncingQueue && isSignedInDash && !s.backendQueueSynced) ? '…' : scheduledCount}</div>
+              <div class="lx-kpi-sub">${scheduledCount > 0 ? 'Upcoming on your calendar' : (readyVault > 0 ? (readyVault + ' draft' + (readyVault === 1 ? '' : 's') + ' ready to slot') : 'Nothing queued yet')}</div>
             </div>
             <div class="lx-card lx-kpi">
-              <div class="lx-kpi-head"><span>Followers</span><span class="lx-pill ${connectedCount > 0 ? '' : 'warn'}">${(() => { if (syncingQueue && isSignedInDash && !s.backendQueueSynced) return 'Syncing'; const folReporting = A.PLATFORMS.filter(pl => (Number((getPlatformAccountAnalytics(an, pl.id) || {}).metrics?.followers) || 0) > 0).length; return connectedCount ? (folReporting + '/' + connectedCount + ' reporting') : '0 connected'; })()}</span></div>
+              <div class="lx-kpi-head"><span>Followers</span><span class="lx-pill ${connectedCount > 0 ? 'neutral' : 'warn'}">${(() => { if (syncingQueue && isSignedInDash && !s.backendQueueSynced) return 'Syncing'; const folReporting = A.PLATFORMS.filter(pl => (Number((getPlatformAccountAnalytics(an, pl.id) || {}).metrics?.followers) || 0) > 0).length; return connectedCount ? (folReporting + '/' + connectedCount + ' reporting') : '0 connected'; })()}</span></div>
               <div class="lx-kpi-val">${(syncingQueue && isSignedInDash && !s.backendQueueSynced) ? '…' : formatCompactNum(totalFollowersNum)}</div>
+              <div class="lx-kpi-sub">${topChannel ? (esc(topChannel.name) + ' leads activity') : 'Live audience snapshot'}</div>
             </div>
           </section>
 
           <section class="lx-dash-split">
             <div class="lx-card lx-panel">
-              <div class="lx-panel-head">
-                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                  <h2 class="lx-panel-title">Portfolio Performance</h2>
+              <div class="lx-perf-head">
+                <h2 class="lx-panel-title">Portfolio Performance</h2>
+                <div class="lx-perf-controls">
                   ${insightsTab === 'overview' && hasLiveTrendValues ? `
-                  <div class="segmented-control" style="padding:2px;">
-                    <button type="button" class="seg-btn ${chartSeriesMode === 'all' ? 'active' : ''}" data-chart-mode="all" style="height:22px;padding:0 7px;font-size:11px;">All</button>
-                    <button type="button" class="seg-btn ${chartSeriesMode === 'views' ? 'active' : ''}" data-chart-mode="views" style="height:22px;padding:0 7px;font-size:11px;">Views</button>
-                    <button type="button" class="seg-btn ${chartSeriesMode === 'engagement' ? 'active' : ''}" data-chart-mode="engagement" style="height:22px;padding:0 7px;font-size:11px;">Engagement</button>
-                  </div>` : `<span class="lx-pill">${primaryLabel}</span>`}
-                </div>
-                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <div class="segmented-control">
+                    <button type="button" class="seg-btn ${chartSeriesMode === 'all' ? 'active' : ''}" data-chart-mode="all">All</button>
+                    <button type="button" class="seg-btn ${chartSeriesMode === 'views' ? 'active' : ''}" data-chart-mode="views">Views</button>
+                    <button type="button" class="seg-btn ${chartSeriesMode === 'engagement' ? 'active' : ''}" data-chart-mode="engagement">Eng</button>
+                  </div>` : ''}
                   <div class="segmented-control">
                     <button type="button" class="seg-btn ${insightsTab === 'overview' ? 'active' : ''}" data-ins-tab="overview">Overview</button>
-                    <button type="button" class="seg-btn ${insightsTab === 'engagement' ? 'active' : ''}" data-ins-tab="engagement">Engagement</button>
+                    <button type="button" class="seg-btn ${insightsTab === 'engagement' ? 'active' : ''}" data-ins-tab="engagement">Interactions</button>
                     <button type="button" class="seg-btn ${insightsTab === 'audience' ? 'active' : ''}" data-ins-tab="audience">Audience</button>
                   </div>
                   <div class="segmented-control">
@@ -2884,7 +2879,7 @@
                     <button type="button" class="seg-btn ${insightsRange === '30d' ? 'active' : ''}" data-ins-range="30d">30D</button>
                     <button type="button" class="seg-btn ${insightsRange === '90d' ? 'active' : ''}" data-ins-range="90d">90D</button>
                   </div>
-                  <button type="button" class="btn btn-sm" id="insights-sync-btn" title="Refresh live analytics" ${syncingQueue ? 'disabled' : ''}>${syncingQueue ? '…' : '↻'}</button>
+                  <button type="button" class="btn btn-sm" id="insights-sync-btn" title="Refresh live analytics" style="min-height:28px;height:28px;padding:0 8px;" ${syncingQueue ? 'disabled' : ''}>${syncingQueue ? '…' : '↻'}</button>
                 </div>
               </div>
               ${insightsTab === 'engagement' ? (() => {
@@ -2931,10 +2926,7 @@
               <div class="lx-card lx-pie-card">
                 <div class="lx-panel-head" style="margin-bottom:4px;">
                   <h2 class="lx-panel-title">Portfolio Mix</h2>
-                  <div style="display:flex;align-items:center;gap:6px;">
-                    <span class="lx-pill" id="pie-live-pill" data-default="${totalPiePosts > 0 ? totalPiePosts + ' Posts' : '0 Posts'}">${totalPiePosts > 0 ? totalPiePosts + ' Posts' : '0 Posts'}</span>
-                    ${totalPiePosts > 0 ? `<button type="button" class="btn btn-sm" id="pie-spin-btn" title="Revolve 3D pie (or drag to spin &amp; tilt)" style="padding:3px 7px;min-height:24px;font-size:12px;">↻</button>` : ''}
-                  </div>
+                  <span class="lx-pill neutral" id="pie-live-pill" data-default="${totalPiePosts > 0 ? totalPiePosts + ' Posts' : '0 Posts'}">${totalPiePosts > 0 ? totalPiePosts + ' Posts' : '0 Posts'}</span>
                 </div>
                 ${(syncingQueue && isSignedInDash && !s.backendQueueSynced)
                   ? `<div class="lx-empty-state" style="padding:26px 14px;border-style:dashed;"><div class="lx-empty-state-title" style="font-size:13.5px;">Syncing portfolio…</div><div class="lx-empty-state-desc" style="font-size:12px;">Loading your connected channels and published posts.</div></div>`
@@ -2946,7 +2938,7 @@
               <div class="lx-card lx-focus-card">
                 <div class="lx-panel-head" style="margin-bottom:10px;">
                   <h2 class="lx-panel-title">Portfolio Focus</h2>
-                  <span class="lx-pill">${an ? 'Live' : 'Ready'}</span>
+                  <span class="lx-pill ${an ? 'live' : 'neutral'}">${an ? 'Live' : 'Ready'}</span>
                 </div>
                 <div class="lx-focus-grid">
                   <button type="button" class="lx-focus-tile" ${topChannel ? `data-open-plat-detail="${topChannel.id}"` : 'data-nav="write"'}>
@@ -2955,7 +2947,7 @@
                     <div class="lx-ft-foot"><span>${topChannel ? topChannel.sub : 'No data yet'}</span><span>${topChannel ? 'Inspect →' : 'Draft →'}</span></div>
                   </button>
                   <button type="button" class="lx-focus-tile" data-dash-action="${failedDests.length ? 'review-failed' : 'open-cal'}">
-                    <div class="lx-ft-top"><span>Queue</span><span class="lx-pill ${failedDests.length ? 'warn' : ''}">${failedDests.length ? 'Alert' : 'Live'}</span></div>
+                    <div class="lx-ft-top"><span>Queue</span><span class="lx-pill ${failedDests.length ? 'warn' : 'live'}">${failedDests.length ? 'Alert' : 'Live'}</span></div>
                     <div class="lx-ft-val">${failedDests.length || scheduledCount}</div>
                     <div class="lx-ft-foot"><span>${failedDests.length ? 'Failed' : 'Scheduled'}</span><span>Open →</span></div>
                   </button>
@@ -3755,23 +3747,26 @@
           });
         }
 
-        // Interactive, Revolvable & Rotatable 3D Portfolio Mix Pie Chart
+        // Interactive 2D Portfolio Mix Donut Chart (hover updates center metric, click opens platform analytics)
         const mixWrap = document.getElementById('portfolio-mix-wrap');
         const mixPill = document.getElementById('pie-live-pill');
-        const pieSpinBtn = document.getElementById('pie-spin-btn');
-        let pieJustDragged = false;
 
         function bindPieHoverAndClick() {
           const mixSvg = document.getElementById('portfolio-mix-svg');
           if (!mixSvg) return;
+          const centerVal = document.getElementById('donut-center-val');
+          const centerLbl = document.getElementById('donut-center-lbl');
           const activateSlice = (pid) => {
-            if (mixWrap && mixWrap.classList.contains('is-dragging')) return;
             mixSvg.classList.add('has-active');
             mixSvg.querySelectorAll('.lx-pie-slice').forEach(s => {
               const active = s.dataset.pieSlice === pid;
               s.classList.toggle('is-active', active);
               s.style.transform = active ? `translate(${s.dataset.dx}px, ${s.dataset.dy}px)` : '';
-              if (active && mixPill && s.dataset.meta) mixPill.textContent = s.dataset.meta;
+              if (active) {
+                if (mixPill && s.dataset.meta) mixPill.textContent = s.dataset.meta;
+                if (centerVal && s.dataset.centerVal) centerVal.textContent = s.dataset.centerVal;
+                if (centerLbl && s.dataset.centerLbl) centerLbl.textContent = s.dataset.centerLbl;
+              }
             });
             mixSvg.querySelectorAll('.lx-pie-callout').forEach(c => {
               c.classList.toggle('is-active', c.dataset.pieCallout === pid);
@@ -3785,6 +3780,8 @@
             });
             mixSvg.querySelectorAll('.lx-pie-callout').forEach(c => c.classList.remove('is-active'));
             if (mixPill && mixPill.dataset.default) mixPill.textContent = mixPill.dataset.default;
+            if (centerVal && centerVal.dataset.default) centerVal.textContent = centerVal.dataset.default;
+            if (centerLbl && centerLbl.dataset.default) centerLbl.textContent = centerLbl.dataset.default;
           };
           mixSvg.querySelectorAll('[data-pie-slice], [data-pie-callout]').forEach(el => {
             const pid = el.dataset.pieSlice || el.dataset.pieCallout;
@@ -3793,82 +3790,13 @@
             el.addEventListener('mouseleave', clearSlice);
             el.addEventListener('blur', clearSlice);
             el.onclick = () => {
-              if (pieJustDragged) { pieJustDragged = false; return; }
               selectedInsightPlatform = pid;
               render();
             };
           });
         }
 
-        if (mixWrap) {
-          bindPieHoverAndClick();
-          let dragging = false, startX = 0, startY = 0, startYaw = pieYaw, startPitch = piePitch, movedDist = 0;
-
-          const onMove = (e) => {
-            if (!dragging) return;
-            const dx = e.clientX - startX;
-            const dy = e.clientY - startY;
-            movedDist = Math.max(movedDist, Math.hypot(dx, dy));
-            if (movedDist > 4 && lastPieSlices.length) {
-              pieYaw = startYaw + dx * 0.015;
-              piePitch = Math.max(0.38, Math.min(0.90, startPitch + dy * 0.004));
-              mixWrap.innerHTML = render3DPieChartSvg(lastPieSlices, pieYaw, piePitch);
-            }
-          };
-          const onUp = () => {
-            if (!dragging) return;
-            dragging = false;
-            mixWrap.classList.remove('is-dragging');
-            window.removeEventListener('pointermove', onMove);
-            window.removeEventListener('pointerup', onUp);
-            if (movedDist > 5) {
-              pieJustDragged = true;
-              setTimeout(() => { pieJustDragged = false; }, 120);
-              bindPieHoverAndClick();
-            }
-          };
-
-          mixWrap.addEventListener('pointerdown', (e) => {
-            dragging = true;
-            movedDist = 0;
-            startX = e.clientX;
-            startY = e.clientY;
-            startYaw = pieYaw;
-            startPitch = piePitch;
-            mixWrap.classList.add('is-dragging');
-            window.addEventListener('pointermove', onMove);
-            window.addEventListener('pointerup', onUp);
-          });
-
-          mixWrap.addEventListener('wheel', (e) => {
-            if (Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.shiftKey) {
-              e.preventDefault();
-              pieYaw += (e.deltaX || e.deltaY) * 0.009;
-              if (lastPieSlices.length) {
-                mixWrap.innerHTML = render3DPieChartSvg(lastPieSlices, pieYaw, piePitch);
-                bindPieHoverAndClick();
-              }
-            }
-          }, { passive: false });
-        }
-
-        if (pieSpinBtn && mixWrap) {
-          pieSpinBtn.onclick = () => {
-            const targetYaw = pieYaw + Math.PI / 2;
-            const startY = pieYaw;
-            const t0 = performance.now();
-            const dur = 420;
-            function step(now) {
-              const p = Math.min(1, (now - t0) / dur);
-              const ease = 1 - Math.pow(1 - p, 3);
-              pieYaw = startY + (targetYaw - startY) * ease;
-              mixWrap.innerHTML = render3DPieChartSvg(lastPieSlices, pieYaw, piePitch);
-              if (p < 1) requestAnimationFrame(step);
-              else bindPieHoverAndClick();
-            }
-            requestAnimationFrame(step);
-          };
-        }
+        if (mixWrap) bindPieHoverAndClick();
 
         document.querySelectorAll('[data-open-plat-detail]').forEach(el => {
             if (el.closest('#portfolio-mix-wrap')) return;
@@ -5700,7 +5628,7 @@
       window.addEventListener('beforeunload', () => { if (alexMicContinuous || alexState.recording) stopAlexVoice(false); });
       window.addEventListener('pagehide', () => { if (alexMicContinuous || alexState.recording) stopAlexVoice(false); });
 
-      const ALEX_POS_KEY = 'liftx_alex_pos_v1';
+      const ALEX_POS_KEY = 'liftx_alex_pos_v2';
       let alexPos = null;
       try {
         const saved = JSON.parse(localStorage.getItem(ALEX_POS_KEY) || 'null');
@@ -5794,6 +5722,11 @@
           const dismiss = document.getElementById('alex-greet-close');
           makeAlexDraggable(fab, root, openAlex);
           makeAlexDraggable(pill, root, openAlex);
+          if (fab) fab.addEventListener('dblclick', () => {
+            alexPos = null;
+            try { localStorage.removeItem(ALEX_POS_KEY); } catch (e) {}
+            root.style.left = ''; root.style.top = ''; root.style.right = ''; root.style.bottom = '';
+          });
           if (dismiss) dismiss.onclick = (e) => { e.stopPropagation(); alexState.greetDismissed = true; renderAlex(); };
           return;
         }
