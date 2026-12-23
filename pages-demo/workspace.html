@@ -2390,6 +2390,94 @@
         `;
       }
 
+      function computeEngagementHeatmap(s, items, allImportedPosts) {
+        const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+        const windows = [
+          { id: 'morning', label: 'Morning', range: '06–11h', hour: 9, minute: 30, test: h => h >= 6 && h < 12 },
+          { id: 'midday', label: 'Midday', range: '12–16h', hour: 13, minute: 0, test: h => h >= 12 && h < 17 },
+          { id: 'evening', label: 'Evening', range: '17–21h', hour: 19, minute: 0, test: h => h >= 17 && h < 22 },
+          { id: 'night', label: 'Night', range: '22–05h', hour: 22, minute: 30, test: h => h >= 22 || h < 6 }
+        ];
+        const grid = windows.map(() => days.map(() => ({ count: 0, eng: 0 })));
+        const pushSample = (ts, eng) => {
+          if (!ts) return;
+          const d = new Date(ts);
+          if (isNaN(d.getTime())) return;
+          const dayIdx = d.getDay();
+          const h = d.getHours();
+          const winIdx = windows.findIndex(w => w.test(h));
+          if (winIdx < 0) return;
+          grid[winIdx][dayIdx].count += 1;
+          grid[winIdx][dayIdx].eng += Math.max(0, Number(eng) || 0);
+        };
+        const anContent = (s.analytics && Array.isArray(s.analytics.content)) ? s.analytics.content : [];
+        anContent.forEach(c => pushSample(c && (c.published_at || c.publishedAt || c.created_at), c && c.engagement));
+        (allImportedPosts || []).forEach(p => {
+          const e = Number(p && p.engagement) || (Number(p && p.likes) || 0) + (Number(p && p.comments) || 0) + (Number(p && p.shares) || 0);
+          pushSample(p && (p.published_at || p.publishedAt), e);
+        });
+        let maxAvg = 0;
+        let best = null;
+        let totalSamples = 0;
+        for (let wi = 0; wi < windows.length; wi++) {
+          for (let di = 0; di < days.length; di++) {
+            const cell = grid[wi][di];
+            totalSamples += cell.count;
+            cell.avg = cell.count > 0 ? (cell.eng / cell.count) : 0;
+            if (cell.count > 0 && (cell.avg > maxAvg || (maxAvg === 0 && cell.count > (best ? best.count : 0)))) {
+              maxAvg = cell.avg;
+              best = { dayIdx: di, day: days[di], winIdx: wi, win: windows[wi], avg: cell.avg, count: cell.count, eng: cell.eng };
+            }
+          }
+        }
+        return { days, windows, grid, maxAvg, best, totalSamples };
+      }
+
+      function nextSlotForDayWindow(dayIdx, hour, minute) {
+        const d = new Date();
+        d.setSeconds(0, 0);
+        const cur = d.getDay();
+        let diff = (dayIdx - cur + 7) % 7;
+        d.setDate(d.getDate() + diff);
+        d.setHours(hour, minute, 0, 0);
+        if (d.getTime() <= Date.now() + 900000) d.setDate(d.getDate() + 7);
+        const pad = n => String(n).padStart(2, '0');
+        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+      }
+
+      function renderEngagementHeatmapCard(s, items, allImportedPosts) {
+        const hm = computeEngagementHeatmap(s, items, allImportedPosts);
+        const headerRow = `<div style="display:grid;grid-template-columns:76px repeat(7,minmax(0,1fr));gap:5px;margin-bottom:5px;">
+          <div></div>
+          ${hm.days.map(d => `<div style="text-align:center;font-size:10.5px;font-weight:600;color:var(--lx-muted);">${d}</div>`).join('')}
+        </div>`;
+        const rows = hm.windows.map((w, wi) => `
+          <div style="display:grid;grid-template-columns:76px repeat(7,minmax(0,1fr));gap:5px;margin-bottom:5px;align-items:center;">
+            <div style="font-size:11px;font-weight:600;color:var(--lx-ink);line-height:1.2;">${w.label}<div style="font-size:10px;font-weight:400;color:var(--lx-muted);">${w.range}</div></div>
+            ${hm.days.map((d, di) => {
+              const cell = hm.grid[wi][di];
+              const intensity = cell.count === 0 ? 0 : (hm.maxAvg > 0 ? Math.max(0.2, cell.avg / hm.maxAvg) : 0.25);
+              const bg = cell.count === 0 ? 'var(--lx-subtle)' : `rgba(37, 99, 235, ${(intensity * 0.85).toFixed(2)})`;
+              const fg = intensity >= 0.55 ? '#FFFFFF' : 'var(--lx-ink)';
+              const label = cell.count === 0 ? `${d} ${w.label}: no posts yet — click to schedule` : `${d} ${w.label}: ${cell.count} post(s), avg ${cell.avg.toFixed(1)} eng — click to schedule`;
+              return `<button type="button" data-hm-slot="${di}:${w.hour}:${w.minute}:${d} ${w.label}" aria-label="${esc(label)}" title="${esc(label)}" style="height:36px;border-radius:8px;border:1px solid ${cell.count ? 'rgba(37,99,235,0.28)' : 'var(--lx-border)'};background:${bg};color:${fg};font-size:10.5px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;">${cell.count > 0 ? (cell.avg > 0 ? cell.avg.toFixed(0) : '·') : ''}</button>`;
+            }).join('')}
+          </div>
+        `).join('');
+        return `
+          <section class="lx-card" style="padding:16px 18px;margin-top:16px;" aria-label="Best-Time Engagement Heatmap">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+              <div>
+                <h2 class="lx-panel-title" style="margin:0;">Best-Time Heatmap</h2>
+                <div style="font-size:12px;color:var(--lx-muted);margin-top:2px;">${hm.totalSamples > 0 && hm.best ? `Strongest window: <strong>${esc(hm.best.day)} · ${esc(hm.best.win.label)}</strong> (${hm.best.avg.toFixed(1)} avg eng across ${hm.best.count} post${hm.best.count === 1 ? '' : 's'}) · Click any slot to schedule.` : 'Sync posts with timestamps to reveal your best-performing days and windows. Click any cell to schedule.'}</div>
+              </div>
+              <span class="lx-pill">${hm.totalSamples} post${hm.totalSamples === 1 ? '' : 's'}</span>
+            </div>
+            <div style="overflow-x:auto;"><div style="min-width:420px;">${headerRow}${rows}</div></div>
+          </section>
+        `;
+      }
+
       function renderDashboardSpace(s) {
         const items = Array.isArray(s.queue) ? s.queue : [];
         const allDests = items.flatMap(it => (it.destinations || []).map(d => Object.assign({ pubId: it.id, headline: it.headline, scheduledFor: it.scheduledFor }, d)));
@@ -2814,6 +2902,7 @@
             <div class="lx-plat-dock">${platDockHtml}</div>
           </section>
           ${renderWeeklyInsightsCoachCard(s, items, allImportedPosts, anAccounts, totalEngNum, weekPostsCount, weekGoal)}
+          ${renderEngagementHeatmapCard(s, items, allImportedPosts)}
         `;
       }
 
@@ -3740,6 +3829,17 @@
               const pid = btn.dataset.composePlat;
               if (!draft.targetPlatforms.includes(pid)) draft.targetPlatforms.push(pid);
               draft.previewPlatform = pid; space = 'write'; render();
+            };
+          });
+          document.querySelectorAll('[data-hm-slot]').forEach(btn => {
+            btn.onclick = () => {
+              const parts = String(btn.dataset.hmSlot || '').split(':');
+              const dayIdx = Number(parts[0]), hour = Number(parts[1]), min = Number(parts[2]);
+              const label = parts.slice(3).join(':');
+              draft.scheduledFor = nextSlotForDayWindow(dayIdx, hour, min);
+              space = 'write';
+              A.toast('Selected ' + label + ' slot');
+              render();
             };
           });
           document.querySelectorAll('[data-dash-action]').forEach(btn => {
