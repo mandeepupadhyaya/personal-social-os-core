@@ -268,6 +268,7 @@
       });
       if (merged.auth && merged.auth.signedIn) {
         if (merged.auth.name) merged.profile.name = merged.auth.name;
+        if (merged.auth.username) merged.profile.username = merged.auth.username;
         if (merged.auth.email) merged.profile.email = merged.auth.email;
         if (merged.auth.picture) merged.profile.avatarUrl = merged.auth.picture;
         merged.profile.initials = computeInitials(merged.profile.name, merged.profile.email);
@@ -966,6 +967,10 @@
       isAdmin: !!(data && data.is_admin),
       initials: computeInitials(displayName, email)
     });
+    if (state.auth && state.auth.signedIn) {
+      if (data && data.display_name) state.auth.name = data.display_name;
+      if (data && data.username) state.auth.username = data.username;
+    }
     saveState(state);
     return data;
   }
@@ -990,6 +995,10 @@
       avatarUrl: (data && data.avatar_url) || state.profile.avatarUrl || '',
       initials: computeInitials(displayName, (data && data.email) || state.profile.email)
     });
+    if (state.auth && state.auth.signedIn) {
+      if (displayName) state.auth.name = displayName;
+      if (state.profile.username) state.auth.username = state.profile.username;
+    }
     saveState(state);
     return data;
   }

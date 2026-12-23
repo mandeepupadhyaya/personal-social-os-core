@@ -12,18 +12,19 @@
         if (raw) {
           var s = JSON.parse(raw);
           if (s && s.theme === 'dark') document.documentElement.dataset.theme = 'dark';
-          if (s && s.auth && s.auth.signedIn === true && s.backend && s.backend.token) {
+          if (s && s.auth && s.auth.signedIn === true && s.backend && s.backend.token && s.onboardingDone === true) {
             s.sessionActive = true;
             localStorage.setItem('social_media_agent_v2', JSON.stringify(s));
+            document.cookie = 'liftx_signed_in=1; Path=/; Secure; SameSite=Lax; Max-Age=2592000';
             window.__LIFTX_REDIRECTING__ = true;
             document.documentElement.style.display = 'none';
-            window.location.replace('workspace.html');
+            window.location.replace(window.location.hostname === 'liftx.me' ? '/' : 'workspace.html');
           }
         }
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=20261223e">
+  <link rel="stylesheet" href="styles.css?v=20261223k">
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <style>
     .auth-card {
@@ -305,19 +306,20 @@
           <form id="profile-form" novalidate>
             <div class="auth-field">
               <label class="auth-label" for="profile-name-input">Full Name</label>
-              <input type="text" id="profile-name-input" class="auth-input" placeholder="Alex Rivera" required autocomplete="name">
+              <input type="text" id="profile-name-input" class="auth-input" placeholder="Your Name" required maxlength="120" autocomplete="name">
             </div>
 
             <div class="auth-field">
               <label class="auth-label" for="profile-username-input">Username</label>
               <div class="auth-username-wrap">
                 <span class="auth-at-prefix">@</span>
-                <input type="text" id="profile-username-input" placeholder="alex.rivera" required autocomplete="username">
+                <input type="text" id="profile-username-input" placeholder="your-name" required maxlength="30" autocomplete="username">
               </div>
-              <div class="auth-hint">Lowercase letters, numbers, underscores, and dots (min 3 characters).</div>
+              <div class="auth-hint">Lowercase letters, numbers, hyphens, and underscores (3–30 chars, start &amp; end with a letter or number).</div>
             </div>
 
-            <button type="submit" class="btn btn-primary auth-btn-full" style="margin-top: 8px;">Continue to Account Setup &rarr;</button>
+            <button type="submit" id="btn-save-profile" class="btn btn-primary auth-btn-full" style="margin-top: 8px;">Continue to Account Setup &rarr;</button>
+            <div style="text-align:center;margin-top:10px;"><button type="button" id="btn-switch-account" class="auth-link-btn">Use a different email</button></div>
             <div id="profile-error" class="auth-error"></div>
           </form>
         </div>
@@ -339,7 +341,7 @@
     (function () {
       if (window.__LIFTX_REDIRECTING__) return;
       var s = document.createElement('script');
-      s.src = 'app.js?v=20261223e';
+      s.src = 'app.js?v=20261223n';
       s.onload = initSignin;
       s.onerror = initSignin;
       document.body.appendChild(s);
@@ -379,6 +381,10 @@ var GOOGLE_SCOPES = 'openid email profile';
       var profileNameInput = document.getElementById('profile-name-input');
       var profileUsernameInput = document.getElementById('profile-username-input');
       var profileError = document.getElementById('profile-error');
+      var btnSaveProfile = document.getElementById('btn-save-profile');
+      var btnSwitchAccount = document.getElementById('btn-switch-account');
+      var DASHBOARD_DEST = window.location.hostname === 'liftx.me' ? '/' : 'workspace.html';
+      var RESERVED_USERNAMES = { admin: 1, api: 1, app: 1, auth: 1, login: 1, openpost: 1, register: 1, settings: 1, support: 1, www: 1 };
 
       function showError(el, msg) {
         if (!msg) {
@@ -425,7 +431,27 @@ var GOOGLE_SCOPES = 'openid email profile';
       }
 
       function cleanUsername(val) {
-        return String(val || '').toLowerCase().replace(/[^a-z0-9_.]/g, '');
+        return String(val || '').toLowerCase().replace(/^@+/, '').replace(/[\s./]+/g, '-').replace(/[^a-z0-9_-]/g, '').replace(/[-_]{2,}/g, '-').slice(0, 30);
+      }
+
+      function suggestUsername(name, email) {
+        var base = String(name || '').trim() || String(email || '').split('@')[0] || 'user';
+        base = cleanUsername(base).replace(/^[-_]+|[-_]+$/g, '');
+        if (base.length < 3 || RESERVED_USERNAMES[base]) base = 'user';
+        return base.slice(0, 30);
+      }
+
+      function validateUsernameStrict(u) {
+        if (!u || u.length < 3 || u.length > 30) return 'Username must be between 3 and 30 characters.';
+        if (!/^[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?$/.test(u)) return 'Use lowercase letters, numbers, hyphens, and underscores, starting and ending with a letter or number.';
+        if (RESERVED_USERNAMES[u]) return 'That username is reserved. Please pick another.';
+        return '';
+      }
+
+      function setSignedInCookie() {
+        try {
+          document.cookie = 'liftx_signed_in=1; Path=/; Secure; SameSite=Lax; Max-Age=2592000';
+        } catch (e) {}
       }
 
       async function goToStep2(email, method, googleProfile) {
@@ -435,53 +461,94 @@ var GOOGLE_SCOPES = 'openid email profile';
         verifiedSub = (googleProfile && googleProfile.sub) || '';
         verifiedEmailBadge.textContent = email;
 
-        var existing = loadStateSafe();
-        var savedProfile = existing && existing.profile && existing.profile.username && existing.profile.name
-          && (!existing.profile.email || existing.profile.email.toLowerCase() === email.toLowerCase())
-          ? existing.profile : null;
-        if (!savedProfile && window.SocialAgent) {
+        var existing = loadStateSafe() || {};
+        var prevEmail = ((existing.auth && existing.auth.email) || (existing.profile && existing.profile.email) || '').toLowerCase();
+        var isAccountSwitch = !!(prevEmail && prevEmail !== email.toLowerCase());
+        if (isAccountSwitch) {
+          delete existing.backend;
+          delete existing.accounts;
+          delete existing.profile;
+          existing.onboardingDone = false;
+          existing.sessionActive = false;
+        }
+        existing.auth = {
+          signedIn: true,
+          method: method,
+          email: email,
+          verifiedAt: new Date().toISOString(),
+          sub: (googleProfile && googleProfile.sub) || (!isAccountSwitch && existing.auth && existing.auth.sub) || '',
+          picture: (googleProfile && googleProfile.picture) || (!isAccountSwitch && existing.auth && existing.auth.picture) || '',
+          name: (!isAccountSwitch && existing.auth && existing.auth.name) || '',
+          username: (!isAccountSwitch && existing.auth && existing.auth.username) || ''
+        };
+        saveStateSafe(existing);
+
+        var hasCloudProfile = false;
+        var hasCloudAccounts = false;
+        var cloudProfileData = null;
+
+        if (window.SocialAgent) {
           try {
-            existing = existing || {};
-            if (!existing.backend || !existing.backend.token) {
-              existing.auth = {
-                signedIn: true,
-                method: method,
-                email: email,
-                verifiedAt: new Date().toISOString(),
-                sub: (googleProfile && googleProfile.sub) || (existing.auth && existing.auth.sub) || '',
-                picture: (googleProfile && googleProfile.picture) || (existing.auth && existing.auth.picture) || ''
-              };
-              saveStateSafe(existing);
-              await window.SocialAgent.ensureBackendSession();
-              existing = loadStateSafe();
-            }
+            await window.SocialAgent.ensureBackendSession();
+            existing = loadStateSafe() || {};
             var meResponse = await window.SocialAgent.apiFetch('/auth/me');
             var profile = await meResponse.json();
-            profile = profile.user || profile.data || profile;
+            profile = (profile && (profile.user || profile.data)) || profile || {};
+
+            // If a stale token from a previous account answered /auth/me, reset and re-authenticate for this email.
+            if (profile.email && profile.email.toLowerCase() !== email.toLowerCase()) {
+              delete existing.backend;
+              existing.onboardingDone = false;
+              existing.auth = Object.assign({}, existing.auth || {}, { signedIn: true, email: email, method: method, sub: verifiedSub, picture: verifiedPicture });
+              saveStateSafe(existing);
+              await window.SocialAgent.ensureBackendSession();
+              existing = loadStateSafe() || {};
+              meResponse = await window.SocialAgent.apiFetch('/auth/me');
+              profile = await meResponse.json();
+              profile = (profile && (profile.user || profile.data)) || profile || {};
+            }
+
+            cloudProfileData = profile;
             var cloudAccounts = [];
             try {
               if (window.SocialAgent.syncBackendAccounts) {
                 cloudAccounts = await window.SocialAgent.syncBackendAccounts();
-                existing = loadStateSafe();
+                existing = loadStateSafe() || {};
               }
             } catch (accErr) {}
-            var hasCloudAccounts = Array.isArray(cloudAccounts) && cloudAccounts.some(function (a) { return a && a.is_active !== false; });
-            var cloudName = (profile && (profile.display_name || profile.name)) || (googleProfile && googleProfile.name) || '';
-            var cloudUsername = (profile && profile.username) || '';
-            if (profile && profile.email && profile.email.toLowerCase() === email.toLowerCase()
-                && ((cloudUsername && cloudName) || hasCloudAccounts)) {
+            hasCloudAccounts = Array.isArray(cloudAccounts) && cloudAccounts.some(function (a) { return a && a.is_active !== false; });
+
+            // Only treat the user as having completed profile setup when display_name is ACTUALLY saved in the backend
+            // (never fall back to Google's name — /auth/register auto-generates a username with empty display_name).
+            var realCloudDisplayName = String((profile && profile.display_name) || '').trim();
+            var cloudUsername = String((profile && profile.username) || '').trim();
+            hasCloudProfile = !!(profile && profile.email && profile.email.toLowerCase() === email.toLowerCase() && realCloudDisplayName && cloudUsername);
+
+            if (profile && profile.email && profile.email.toLowerCase() === email.toLowerCase() && (hasCloudProfile || hasCloudAccounts)) {
+              var resolvedName = realCloudDisplayName || (googleProfile && googleProfile.name) || cloudUsername || email.split('@')[0];
+              var resolvedUser = cloudUsername || suggestUsername(resolvedName, email);
               existing.profile = Object.assign({}, existing.profile || {}, {
-                name: cloudName || cloudUsername || email.split('@')[0],
-                username: cloudUsername || cleanUsername(cloudName || email.split('@')[0]),
+                name: resolvedName,
+                username: resolvedUser,
                 email: profile.email || email,
-                picture: profile.avatar_url || (googleProfile && googleProfile.picture) || (existing.profile && existing.profile.picture) || ''
+                avatarUrl: profile.avatar_url || verifiedPicture || (existing.profile && existing.profile.avatarUrl) || ''
+              });
+              existing.auth = Object.assign({}, existing.auth || {}, {
+                signedIn: true,
+                method: method,
+                email: email,
+                verifiedAt: new Date().toISOString(),
+                sub: verifiedSub || (existing.auth && existing.auth.sub) || '',
+                picture: verifiedPicture || profile.avatar_url || (existing.auth && existing.auth.picture) || '',
+                name: resolvedName,
+                username: resolvedUser
               });
               existing.onboardingDone = true;
-              savedProfile = existing.profile;
-            } else if (profile && profile.email && profile.email.toLowerCase() !== email.toLowerCase()) {
-              delete existing.backend;
-              existing.auth = { signedIn: false };
+              existing.sessionActive = true;
               saveStateSafe(existing);
+              setGoogleBtnBusy(true, 'Opening dashboard…');
+              await activateBackendSession(existing, DASHBOARD_DEST);
+              return;
             }
           } catch (e) {
             if (e && (e.status === 429 || /too many/i.test(String(e.message || '')))) {
@@ -490,52 +557,41 @@ var GOOGLE_SCOPES = 'openid email profile';
             }
           }
         }
-        if (savedProfile) {
-          existing.auth = {
-            signedIn: true,
-            method: method,
-            email: email,
-            verifiedAt: new Date().toISOString(),
-            sub: (googleProfile && googleProfile.sub) || (existing.auth && existing.auth.sub) || '',
-            picture: (googleProfile && googleProfile.picture) || existing.profile.picture || ''
-          };
-          existing.profile.email = email;
-          existing.onboardingDone = true;
-          saveStateSafe(existing);
-          activateBackendSession(existing, 'workspace.html');
-          return;
-        }
-        if (googleProfile && googleProfile.name && !profileNameInput.value) profileNameInput.value = googleProfile.name;
-        if (!profileUsernameInput.value) { profileUsernameInput.value = cleanUsername((googleProfile && googleProfile.name) ? googleProfile.name : (email.indexOf('@') > 0 ? email.split('@')[0] : email)) || 'user'; }
-        if (!profileUsernameInput.value && email.indexOf('@') > 0) {
-          profileUsernameInput.value = cleanUsername(email.split('@')[0]);
+
+        // New user (or profile display_name not yet chosen) — always show Step 2 to set name & preferred username.
+        var suggestedName = (googleProfile && googleProfile.name) || (cloudProfileData && cloudProfileData.display_name) || '';
+        if (suggestedName && !profileNameInput.value) profileNameInput.value = suggestedName;
+        if (!profileUsernameInput.value) {
+          profileUsernameInput.value = suggestUsername(suggestedName, email);
         }
 
         stepSignin.classList.add('auth-hidden');
         stepProfile.classList.remove('auth-hidden');
+        setGoogleBtnBusy(false);
         profileNameInput.focus();
       }
 
-      function activateBackendSession(state, destination) {
+      async function activateBackendSession(state, destination) {
         function showSessionError(message) {
-          if (destination === 'workspace.html') {
+          setGoogleBtnBusy(false);
+          if (destination === DASHBOARD_DEST || destination === 'workspace.html' || destination === '/') {
             showError(state.auth && state.auth.method === 'google' ? googleError : otpError, message);
           } else {
             showError(profileError, message);
           }
         }
         try {
-          state.sessionActive = false;
           saveStateSafe(state);
-          Promise.resolve(window.SocialAgent.ensureBackendSession()).then(function () {
-            var current = loadStateSafe();
-            current.sessionActive = !!(current.auth && current.auth.signedIn && current.backend && current.backend.token);
-            saveStateSafe(current);
-            if (current.sessionActive) window.location.replace(destination);
-            else showSessionError('Unable to start your session. Please try again.');
-          }).catch(function (err) {
-            showSessionError((err && err.message) || 'Unable to start your session. Please try again.');
-          });
+          await Promise.resolve(window.SocialAgent.ensureBackendSession());
+          var current = loadStateSafe() || {};
+          current.sessionActive = !!(current.auth && current.auth.signedIn && current.backend && current.backend.token);
+          saveStateSafe(current);
+          if (current.sessionActive) {
+            setSignedInCookie();
+            window.location.replace(destination);
+          } else {
+            showSessionError('Unable to start your session. Please try again.');
+          }
         } catch (err) {
           showSessionError((err && err.message) || 'Unable to start your session. Please try again.');
         }
@@ -579,7 +635,6 @@ async function fetchGoogleUserInfo(accessToken) {
       picture: info.picture || '',
       sub: info.sub || ''
     });
-    setGoogleBtnBusy(false);
   } catch (err) {
     setGoogleBtnBusy(false);
     showError(googleError, (err && err.message) ? err.message : 'Unable to verify your Google account. Please try again.');
@@ -732,10 +787,10 @@ btnGoogle.addEventListener('click', function () {
         }
       });
 
-      profileForm.addEventListener('submit', function (e) {
+      profileForm.addEventListener('submit', async function (e) {
         e.preventDefault();
         var name = profileNameInput.value.trim();
-        var username = cleanUsername(profileUsernameInput.value.trim());
+        var username = cleanUsername(profileUsernameInput.value.trim()).replace(/^[-_]+|[-_]+$/g, '');
         profileUsernameInput.value = username;
 
         if (!name) {
@@ -743,33 +798,103 @@ btnGoogle.addEventListener('click', function () {
           profileNameInput.focus();
           return;
         }
-        if (username.length < 3) {
-          showError(profileError, 'Username must be at least 3 characters.');
+        if (name.length > 120) {
+          showError(profileError, 'Full name must be at most 120 characters.');
+          profileNameInput.focus();
+          return;
+        }
+        var uErr = validateUsernameStrict(username);
+        if (uErr) {
+          showError(profileError, uErr);
           profileUsernameInput.focus();
           return;
         }
         showError(profileError, '');
 
-        var state = loadStateSafe();
-        state.auth = {
-          signedIn: true,
-          method: authMethod,
-          email: verifiedEmail,
-          verifiedAt: new Date().toISOString(),
-sub: verifiedSub,
-picture: verifiedPicture
-        };
-        state.profile = Object.assign({}, state.profile || {}, {
-          name: name,
-          username: username,
-          email: verifiedEmail,
-picture: verifiedPicture || (state.profile && state.profile.picture) || '',
-sub: verifiedSub || (state.profile && state.profile.sub) || ''
-        });
-        saveStateSafe(state);
-        var hasConn = Object.keys(state.accounts || {}).some(function (k) { return state.accounts[k] && state.accounts[k].connected; });
-        activateBackendSession(state, (state.onboardingDone || hasConn) ? 'workspace.html' : 'setup.html');
+        if (btnSaveProfile) {
+          btnSaveProfile.disabled = true;
+          btnSaveProfile.textContent = 'Saving profile…';
+        }
+        try {
+          var state = loadStateSafe() || {};
+          state.auth = Object.assign({}, state.auth || {}, {
+            signedIn: true,
+            method: authMethod,
+            email: verifiedEmail,
+            verifiedAt: new Date().toISOString(),
+            sub: verifiedSub || (state.auth && state.auth.sub) || '',
+            picture: verifiedPicture || (state.auth && state.auth.picture) || '',
+            name: name,
+            username: username
+          });
+          state.profile = Object.assign({}, state.profile || {}, {
+            name: name,
+            username: username,
+            email: verifiedEmail,
+            avatarUrl: verifiedPicture || (state.profile && state.profile.avatarUrl) || ''
+          });
+          saveStateSafe(state);
+
+          if (window.SocialAgent && typeof window.SocialAgent.updateBackendProfile === 'function') {
+            await window.SocialAgent.ensureBackendSession();
+            await window.SocialAgent.updateBackendProfile({
+              display_name: name,
+              username: username,
+              avatar_url: verifiedPicture || undefined
+            });
+            state = loadStateSafe() || state;
+          }
+          state.auth = Object.assign({}, state.auth || {}, {
+            signedIn: true,
+            email: verifiedEmail,
+            name: name,
+            username: username
+          });
+          var hasConn = Object.keys(state.accounts || {}).some(function (k) { return state.accounts[k] && state.accounts[k].connected; });
+          state.sessionActive = true;
+          if (hasConn) state.onboardingDone = true;
+          saveStateSafe(state);
+          await activateBackendSession(state, (state.onboardingDone || hasConn) ? DASHBOARD_DEST : 'setup.html');
+        } catch (err) {
+          if (btnSaveProfile) {
+            btnSaveProfile.disabled = false;
+            btnSaveProfile.textContent = 'Continue to Account Setup \u2192';
+          }
+          showError(profileError, (err && err.message) ? err.message : 'Unable to save your profile. Please try again.');
+        }
       });
+
+      if (btnSwitchAccount) {
+        btnSwitchAccount.addEventListener('click', function () {
+          var st = loadStateSafe() || {};
+          delete st.backend;
+          delete st.profile;
+          delete st.accounts;
+          st.sessionActive = false;
+          st.onboardingDone = false;
+          st.auth = { signedIn: false };
+          saveStateSafe(st);
+          profileNameInput.value = '';
+          profileUsernameInput.value = '';
+          showError(profileError, '');
+          stepProfile.classList.add('auth-hidden');
+          stepSignin.classList.remove('auth-hidden');
+          setGoogleBtnBusy(false);
+        });
+      }
+
+      // Resume Step 2 automatically if user refreshed mid-onboarding with a valid signed-in session.
+      (function resumeIncompleteOnboarding() {
+        if (googleAuthInProgress) return;
+        var st = loadStateSafe();
+        if (st && st.auth && st.auth.signedIn && st.auth.email && st.backend && st.backend.token && !st.onboardingDone) {
+          goToStep2(st.auth.email, st.auth.method || 'google', {
+            name: st.auth.name || '',
+            picture: st.auth.picture || '',
+            sub: st.auth.sub || ''
+          });
+        }
+      })();
     }
   </script>
 </body>

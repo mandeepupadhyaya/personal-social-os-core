@@ -19,15 +19,16 @@
             s.sessionActive = true;
             s.onboardingDone = true;
             localStorage.setItem('social_media_agent_v2', JSON.stringify(s));
+            document.cookie = 'liftx_signed_in=1; Path=/; Secure; SameSite=Lax; Max-Age=2592000';
             window.__LIFTX_REDIRECTING__ = true;
             document.documentElement.style.display = 'none';
-            window.location.replace('workspace.html');
+            window.location.replace(window.location.hostname === 'liftx.me' ? '/' : 'workspace.html');
           }
         }
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=20261223e">
+  <link rel="stylesheet" href="styles.css?v=20261223k">
 </head>
 <body>
   <div id="topbar-root"></div>
@@ -57,7 +58,7 @@
     (function () {
       if (window.__LIFTX_REDIRECTING__) return;
       var s = document.createElement('script');
-      s.src = 'app.js?v=20261223e';
+      s.src = 'app.js?v=20261223n';
       s.onload = initSetup;
       document.body.appendChild(s);
     })();
@@ -125,7 +126,7 @@
         state.onboardingDone = true;
         SA.addAudit(auditMsg || 'Entered LIFTX Workspace.');
         SA.saveState(state);
-        window.location.replace('workspace.html');
+        window.location.replace(window.location.hostname === 'liftx.me' ? '/' : 'workspace.html');
       }
 
       document.getElementById('open-workspace-btn').onclick = function () {
