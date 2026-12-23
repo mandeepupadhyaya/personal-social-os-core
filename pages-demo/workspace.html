@@ -2479,6 +2479,78 @@
         `;
       }
 
+      function classifyPostFormat(rec) {
+        if (!rec) return 'Text-Only';
+        const rawType = String(rec.media_type || rec.mediaType || rec.format || rec.content_profile || rec.kind || rec.category || '').toLowerCase();
+        const url = String(rec.url || rec.permalink || '').toLowerCase();
+        if (rawType.includes('story') || url.includes('/stories/')) return 'Story';
+        if (rawType.includes('reel') || rawType.includes('video') || url.includes('/reel/')) return 'Reels / Video';
+        if (rawType.includes('carousel') || rawType.includes('album') || Number(rec.media_count || rec.photosCount || 0) > 1) return 'Carousel';
+        if (rawType.includes('image') || rawType.includes('photo') || Number(rec.media_count || rec.photosCount || 0) === 1) return 'Feed Photo';
+        return 'Text-Only';
+      }
+
+      function computeFormatBreakdown(s, items, allImportedPosts) {
+        const order = ['Reels / Video', 'Carousel', 'Feed Photo', 'Story', 'Text-Only'];
+        const map = {};
+        order.forEach(k => { map[k] = { format: k, count: 0, views: 0, eng: 0 }; });
+        const anContent = (s.analytics && Array.isArray(s.analytics.content)) ? s.analytics.content : [];
+        const add = (rec) => {
+          const fmt = classifyPostFormat(rec);
+          const v = Number((rec && rec.metrics && (rec.metrics.impressions || rec.metrics.views || rec.metrics.reach)) || rec.views || rec.impressions || 0);
+          const e = Number((rec && rec.metrics && rec.metrics.engagement) || rec.engagement || ((Number(rec && rec.likes) || 0) + (Number(rec && rec.comments) || 0) + (Number(rec && rec.shares) || 0)) || 0);
+          map[fmt].count += 1;
+          map[fmt].views += Math.max(0, v);
+          map[fmt].eng += Math.max(0, e);
+        };
+        if (anContent.length) anContent.forEach(add);
+        else (allImportedPosts || []).forEach(add);
+        const rows = order.map(k => ({
+          format: k,
+          count: map[k].count,
+          views: map[k].views,
+          eng: map[k].eng,
+          avgEng: map[k].count > 0 ? (map[k].eng / map[k].count) : 0
+        })).filter(r => r.count > 0);
+        const maxAvg = rows.reduce((m, r) => Math.max(m, r.avgEng), 0);
+        const winner = rows.length ? rows.slice().sort((a, b) => b.avgEng - a.avgEng || b.count - a.count)[0] : null;
+        return { rows, maxAvg, winner, sourceLabel: anContent.length ? 'Tracked analytics' : 'Imported posts' };
+      }
+
+      function renderFormatBreakdownCard(s, items, allImportedPosts) {
+        const bd = computeFormatBreakdown(s, items, allImportedPosts);
+        const body = bd.rows.length
+          ? bd.rows.map(r => {
+              const pct = bd.maxAvg > 0 ? Math.max(6, Math.round((r.avgEng / bd.maxAvg) * 100)) : 8;
+              const isWin = bd.winner && bd.winner.format === r.format && bd.rows.length > 1;
+              return `
+                <div style="display:grid;gap:5px;padding:10px 12px;border:1px solid ${isWin ? 'rgba(37,99,235,0.35)' : 'var(--lx-border)'};border-radius:10px;background:${isWin ? 'rgba(37,99,235,0.06)' : 'var(--lx-subtle)'};">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <span style="font-size:12.5px;font-weight:700;color:var(--lx-ink);">${esc(r.format)} ${isWin ? '<span class="lx-pill" style="margin-left:4px;">Top avg</span>' : ''}</span>
+                    <span style="font-size:11.5px;color:var(--lx-muted);">${r.count} post${r.count === 1 ? '' : 's'} · ${formatCompactNum(r.views)} views · ${formatCompactNum(r.eng)} eng</span>
+                  </div>
+                  <div style="height:6px;border-radius:999px;background:var(--lx-border);overflow:hidden;">
+                    <div style="width:${pct}%;height:100%;border-radius:999px;background:${isWin ? '#2563EB' : '#64748B'};"></div>
+                  </div>
+                  <div style="font-size:11px;color:var(--lx-muted);">Avg engagement per post: <strong>${r.avgEng.toFixed(1)}</strong></div>
+                </div>
+              `;
+            }).join('')
+          : '<div class="small muted">No synced format metadata yet. Once posts sync from connected networks, Reels/Video, Carousel, Feed Photo, Story, and Text-Only performance will appear here.</div>';
+        return `
+          <section class="lx-card" style="padding:16px 18px;margin-top:16px;" aria-label="Post Format Breakdown">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+              <div>
+                <h2 class="lx-panel-title" style="margin:0;">Format Breakdown</h2>
+                <div style="font-size:12px;color:var(--lx-muted);margin-top:2px;">Compare Reels / Video, Carousel, Feed Photo, Story, and Text-Only performance.</div>
+              </div>
+              <span class="lx-pill">${esc(bd.sourceLabel)}</span>
+            </div>
+            <div style="display:grid;gap:8px;">${body}</div>
+          </section>
+        `;
+      }
+
       function renderDashboardSpace(s) {
         const items = Array.isArray(s.queue) ? s.queue : [];
         const allDests = items.flatMap(it => (it.destinations || []).map(d => Object.assign({ pubId: it.id, headline: it.headline, scheduledFor: it.scheduledFor }, d)));
@@ -2904,6 +2976,7 @@
           </section>
           ${renderWeeklyInsightsCoachCard(s, items, allImportedPosts, anAccounts, totalEngNum, weekPostsCount, weekGoal)}
           ${renderEngagementHeatmapCard(s, items, allImportedPosts)}
+          ${renderFormatBreakdownCard(s, items, allImportedPosts)}
         `;
       }
 
