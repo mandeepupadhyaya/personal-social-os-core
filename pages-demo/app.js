@@ -896,7 +896,13 @@
     return response.json();
   }
 
-  async function syncBackendAccounts() {
+  let _syncAccountsPromise = null;
+  function syncBackendAccounts() {
+    if (_syncAccountsPromise) return _syncAccountsPromise;
+    _syncAccountsPromise = _syncBackendAccountsImpl().finally(() => { _syncAccountsPromise = null; });
+    return _syncAccountsPromise;
+  }
+  async function _syncBackendAccountsImpl() {
     const { workspaceId } = await ensureBackendSession();
     const res = await apiFetch('/accounts?workspace_id=' + encodeURIComponent(workspaceId));
     const data = await res.json();
@@ -925,7 +931,13 @@
     return accounts;
   }
 
-  async function syncBackendProfile() {
+  let _syncProfilePromise = null;
+  function syncBackendProfile() {
+    if (_syncProfilePromise) return _syncProfilePromise;
+    _syncProfilePromise = _syncBackendProfileImpl().finally(() => { _syncProfilePromise = null; });
+    return _syncProfilePromise;
+  }
+  async function _syncBackendProfileImpl() {
     await ensureBackendSession();
     const res = await apiFetch('/auth/me');
     const data = await res.json();
@@ -1009,7 +1021,14 @@
     };
   }
 
-  async function syncBackendPublications(limit) {
+  let _syncPubsPromise = null;
+  function syncBackendPublications(limit) {
+    if (!limit && _syncPubsPromise) return _syncPubsPromise;
+    const p = _syncBackendPublicationsImpl(limit);
+    if (!limit) _syncPubsPromise = p.finally(() => { _syncPubsPromise = null; });
+    return p;
+  }
+  async function _syncBackendPublicationsImpl(limit) {
     const { workspaceId } = await ensureBackendSession();
     const res = await apiFetch('/publications?workspace_id=' + encodeURIComponent(workspaceId) + '&limit=' + encodeURIComponent(limit || 50));
     const data = await res.json();
@@ -1310,7 +1329,13 @@
     return data;
   }
 
-  async function syncAllPostImports() {
+  let _syncImportsPromise = null;
+  function syncAllPostImports() {
+    if (_syncImportsPromise) return _syncImportsPromise;
+    _syncImportsPromise = _syncAllPostImportsImpl().finally(() => { _syncImportsPromise = null; });
+    return _syncImportsPromise;
+  }
+  async function _syncAllPostImportsImpl() {
     const state = loadState();
     const pairs = PLATFORMS
       .map(p => ({ pid: p.id, id: state.accounts && state.accounts[p.id] && state.accounts[p.id].connected ? state.accounts[p.id].backendAccountId : null }))

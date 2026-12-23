@@ -19,7 +19,7 @@
   </script>
   <meta name="description" content="LIFTX Workspace — compose, adapt, schedule, and measure content across LinkedIn, X, Instagram, Threads, and Facebook.">
   <link rel="apple-touch-icon" href="liftx-favicon.png">
-  <link rel="stylesheet" href="styles.css?v=20261223e">
+  <link rel="stylesheet" href="styles.css?v=20261223g">
   <style>
     /* LIFTX v2 — Collapsible Slim-Rail Shell + Graph-First Portfolio Dashboard */
     :root {
@@ -359,7 +359,7 @@
 <body>
   <div id="workspace-app"></div>
   <div id="alex-root" class="alex-dock"></div>
-  <script src="app.js?v=20261223e"></script>
+  <script src="app.js?v=20261223g"></script>
   <script>
     (function () {
       const A = window.App;
@@ -726,6 +726,14 @@
           </svg>
         `;
       }
+      function safeMediaUrl(raw) {
+        const u = String(raw || '').trim();
+        if (!u) return '';
+        if (/^(https?:\/\/|blob:|data:image\/|data:video\/)/i.test(u)) return esc(u);
+        if (u.startsWith('/') && !u.startsWith('//')) return esc(u);
+        return '';
+      }
+
       function renderSidebar(s) {
         return `
           <div class="sidebar-backdrop ${sidebarOpen ? 'open' : ''}" id="sidebar-backdrop"></div>
@@ -870,7 +878,7 @@
         if (igSlideIdx >= visiblePhotos.length) igSlideIdx = Math.max(0, visiblePhotos.length - 1);
 
         const mediaMosaic = visiblePhotos.length
-          ? `<div class="preview-media-mosaic count-${Math.min(4, visiblePhotos.length)}">${visiblePhotos.slice(0, 4).map(ph => ph.isVideo ? `<video src="${ph.url}" controls muted playsinline preload="metadata" style="width:100%;height:100%;object-fit:cover;background:#000;"></video>` : `<img src="${ph.url}" alt="${esc(ph.name)}">`).join('')}</div>`
+          ? `<div class="preview-media-mosaic count-${Math.min(4, visiblePhotos.length)}">${visiblePhotos.slice(0, 4).map(ph => ph.isVideo ? `<video src="${safeMediaUrl(ph.url)}" controls muted playsinline preload="metadata" style="width:100%;height:100%;object-fit:cover;background:#000;"></video>` : `<img src="${safeMediaUrl(ph.url)}" alt="${esc(ph.name)}">`).join('')}</div>`
           : '';
 
         if (previewPid === 'ig') {
@@ -909,7 +917,7 @@
               </div>
               ${activePhoto ? `
                 <div class="ig-crop-stage ratio-${igCropRatio}">
-                  ${activePhoto.isVideo ? `<video src="${activePhoto.url}" controls muted playsinline preload="metadata" style="width:100%;height:100%;object-fit:cover;background:#000;"></video>` : `<img src="${activePhoto.url}" alt="${esc(activePhoto.name)}">`}
+                  ${activePhoto.isVideo ? `<video src="${safeMediaUrl(activePhoto.url)}" controls muted playsinline preload="metadata" style="width:100%;height:100%;object-fit:cover;background:#000;"></video>` : `<img src="${safeMediaUrl(activePhoto.url)}" alt="${esc(activePhoto.name)}">`}
                   ${visiblePhotos.length > 1 ? `
                     <button type="button" class="ig-carousel-nav prev" id="ig-prev-slide" aria-label="Previous slide">‹</button>
                     <button type="button" class="ig-carousel-nav next" id="ig-next-slide" aria-label="Next slide">›</button>
@@ -1028,7 +1036,7 @@
 
         const thumbsHtml = draft.photos.map((ph, idx) => `
           <div class="photo-thumb carousel-tile" draggable="true" data-drag-photo="${idx}" title="Drag to reorder">
-            ${ph.isVideo ? `<video src="${ph.url}" muted playsinline preload="metadata" style="width:100%;height:100%;object-fit:cover;background:#000;"></video>` : `<img src="${ph.url}" alt="${esc(ph.name)}">`}
+            ${ph.isVideo ? `<video src="${safeMediaUrl(ph.url)}" muted playsinline preload="metadata" style="width:100%;height:100%;object-fit:cover;background:#000;"></video>` : `<img src="${safeMediaUrl(ph.url)}" alt="${esc(ph.name)}">`}
             ${ph.isVideo ? '<span class="photo-cover-badge">▶ Video</span>' : (idx === 0 ? '<span class="photo-cover-badge">Cover</span>' : `<span class="photo-cover-badge">${idx + 1}</span>`)}
             ${ph.ratioLabel ? `<span class="photo-ratio-tag ${ph.igValid === false ? 'warn' : ''}">${esc(ph.ratioLabel)}</span>` : ''}
             <button type="button" class="photo-remove" data-rm-photo="${idx}" aria-label="Remove">×</button>
@@ -1305,7 +1313,7 @@
                         <div class="small muted" style="font-size:11px;line-height:1.4;">Custom sticker hides raw URLs visually. Note: Meta's API does not make third-party Story stickers tappable inside Instagram.</div>
                       </div>
                       <div style="width:126px;aspect-ratio:9/16;border-radius:12px;background:${stBgMap[draft.storyTheme] || stBgMap.cobalt};color:${stInk};padding:12px 10px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:10px;position:relative;overflow:hidden;box-shadow:0 8px 20px rgba(15,23,42,0.18);">
-                        ${draft.photos && draft.photos[0] ? `<img src="${draft.photos[0].url}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0.32;">` : ''}
+                        ${draft.photos && draft.photos[0] ? `<img src="${safeMediaUrl(draft.photos[0].url)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0.32;">` : ''}
                         <div style="position:relative;z-index:1;font-family:${stFontMap[draft.storyFont] || stFontMap.sans};font-weight:${draft.storyFont === 'display' ? '800' : '700'};font-size:11.5px;line-height:1.3;word-break:break-word;">${esc(prevText.slice(0, 72))}</div>
                         ${prevSticker ? `<div style="position:relative;z-index:1;padding:4px 9px;border-radius:999px;background:#FFFFFF;color:#0F172A;font-size:9.5px;font-weight:700;box-shadow:0 3px 10px rgba(0,0,0,0.22);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">🔗 ${esc(prevSticker)}</div>` : ''}
                       </div>
@@ -1803,7 +1811,10 @@
         return Number(c && c.metrics && c.metrics[key]) || 0;
       }
 
-      function getPlatformStatusMeta(accAn, isConn, featAn) {
+      function getPlatformStatusMeta(accAn, isConn, featAn, platformId) {
+        const _rawPid = String(platformId || (accAn && (accAn.platformId || accAn.platform)) || (featAn && (featAn.platformId || featAn.platform)) || '').toLowerCase();
+        const _pidMap = { linkedin: 'li', twitter: 'x', instagram: 'ig', threads: 'th', facebook: 'fb' };
+        const pid = _pidMap[_rawPid] || _rawPid;
         if (!isConn) return { badge: 'Setup', cls: 'warn', foot: 'Not linked', note: '', canEnable: false, needsReconnect: false };
         if (!accAn) return { badge: 'Live', cls: '', foot: 'Connected', note: '', canEnable: false, needsReconnect: false };
         const st = String(accAn.status || '').toLowerCase();
@@ -1946,7 +1957,7 @@
         const isIgReel = (url) => p.id === 'ig' && String(url || '').toLowerCase().includes('/reel/');
         const pContent = getPlatformContentAnalytics(an, p.id);
         const featAn = (s.accountFeatures && s.accountFeatures[p.id] && s.accountFeatures[p.id].analytics) || null;
-        const statusMeta = getPlatformStatusMeta(accAn, isConn, featAn);
+        const statusMeta = getPlatformStatusMeta(accAn, isConn, featAn, p.id);
         const importData = (s.postImports && s.postImports[p.id]) || null;
         const importedPosts = Array.isArray(importData && importData.posts) ? importData.posts : [];
 
@@ -2185,7 +2196,7 @@
 
           ${statusMeta.note ? `
             <div class="lx-card" style="padding:10px 14px;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;border-color:${statusMeta.cls === 'warn' ? '#F59E0B' : 'var(--lx-border)'};">
-              <span style="font-size:12.5px;color:var(--lx-text);">${esc(statusMeta.note)}</span>
+              <span style="font-size:12.5px;color:var(--text);">${esc(statusMeta.note)}</span>
               ${statusMeta.canEnable && accBackendId
                 ? `<button type="button" class="btn btn-primary btn-sm" data-enable-analytics="${esc(accBackendId)}" data-enable-plat="${p.id}" style="flex-shrink:0;">Enable Analytics</button>`
                 : (statusMeta.needsReconnect
@@ -2459,7 +2470,7 @@
           const accAn = getPlatformAccountAnalytics(an, p.id);
           const pContent = getPlatformContentAnalytics(an, p.id);
           const featAn = (s.accountFeatures && s.accountFeatures[p.id] && s.accountFeatures[p.id].analytics) || null;
-        const statusMeta = getPlatformStatusMeta(accAn, isConn, featAn);
+        const statusMeta = getPlatformStatusMeta(accAn, isConn, featAn, p.id);
           const followers = Number(accAn && accAn.metrics && accAn.metrics.followers) || 0;
           const pEng = pContent.reduce((sum, c) => sum + (Number(c.engagement) || 0), 0);
           const pImpCount = (s.postImports && s.postImports[p.id] && Array.isArray(s.postImports[p.id].posts)) ? s.postImports[p.id].posts.length : 0;
@@ -2541,7 +2552,7 @@
           `}
           ${disabledAnalyticsIds.length ? `
             <div class="lx-card" style="padding:10px 14px;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;border-color:#2563EB;">
-              <span style="font-size:12.5px;color:var(--lx-text);">Live analytics is turned off on ${disabledAnalyticsIds.length} connected account${disabledAnalyticsIds.length > 1 ? 's' : ''}. Turn it on to pull your real followers &amp; engagement.</span>
+              <span style="font-size:12.5px;color:var(--text);">Live analytics is turned off on ${disabledAnalyticsIds.length} connected account${disabledAnalyticsIds.length > 1 ? 's' : ''}. Turn it on to pull your real followers &amp; engagement.</span>
               <button type="button" class="btn btn-primary btn-sm" id="enable-all-analytics-btn">Enable Live Analytics</button>
             </div>
           ` : ''}
@@ -3991,6 +4002,10 @@
             if (overTarget) { A.toast('Character limit exceeded on ' + ((A.PLATFORMS.find(p => p.id === overTarget) || {}).name || overTarget) + '.', true); return; }
             if (isSchedule && !draft.scheduledFor) { A.toast('Pick a date/time or AI Slot', true); return; }
             const st = A.getState();
+            if (st.globalPause) {
+              A.toast('Global Publishing Pause is active — resume publishing before sending or scheduling.', true);
+              return;
+            }
             const normText = (v) => String(v || '').trim().toLowerCase().replace(/\s+/g, ' ');
             const curSig = normText((draft.headline || '') + ' ' + (isThreadNow ? draft.threadPosts.join(' ') : (draft.body || draft.storyText || '')));
             const dupItem = curSig.length >= 12 && (st.queue || []).find(q => {
@@ -4280,7 +4295,7 @@
           document.querySelectorAll('[data-delete-pub]').forEach(btn => {
             btn.onclick = async () => {
               if (!window.confirm('Remove this record from LIFTX? Already-published posts on LinkedIn, Instagram, Facebook, or Threads will remain live.')) return;
-              try { await A.deletePublication(btn.dataset.deletePub, Number(btn.dataset.rev) || 1); await A.syncBackendPublications(); render(); } catch (e) {}
+              try { await A.deletePublication(btn.dataset.deletePub, Number(btn.dataset.rev) || 1); await A.syncBackendPublications(); A.toast('Record removed from LIFTX'); render(); } catch (e) { console.error('[LIFTX deletePublication]', e); A.toast((e && e.message) || 'Could not remove record. Please retry.', true); }
             };
           });
         }
@@ -4314,7 +4329,7 @@
               const ach = A.getState().achievements.find(a => a.id === el.dataset.previewAch);
               if (!ach) return;
               const mediaHtml = (ach.photos && ach.photos.length)
-                ? `<div class="photo-thumb-grid" style="margin-top:8px;">${ach.photos.map(ph => `<div class="photo-thumb"><img src="${esc(ph.url)}" alt="${esc(ph.name || '')}"></div>`).join('')}</div>`
+                ? `<div class="photo-thumb-grid" style="margin-top:8px;">${ach.photos.map(ph => `<div class="photo-thumb"><img src="${safeMediaUrl(ph.url)}" alt="${esc(ph.name || '')}"></div>`).join('')}</div>`
                 : '';
               A.openModal({
                 title: esc(ach.headline || 'Draft Preview'),

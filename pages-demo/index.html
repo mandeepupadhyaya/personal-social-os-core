@@ -40,7 +40,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=20261223e">
+  <link rel="stylesheet" href="styles.css?v=20261223g">
 </head>
 <body class="landing-page">
   <a href="#main-content" class="skip-link">Skip to content</a>
@@ -113,11 +113,11 @@
             <textarea id="lp-live-input" class="textarea" rows="5" style="margin-bottom:12px;min-height:112px;">We just unified our publishing studio: write once, check Instagram aspect ratios automatically, drag-reorder carousel slides, and track growth per network.</textarea>
             <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-top:10px;border-top:1px solid #E2E8F0;">
               <span class="small muted">Instant preview across all 5 channels</span>
-              <a href="workspace.html" class="lp-btn-blue" style="height:34px;padding:0 15px;font-size:12.5px;">Launch Studio →</a>
+              <a href="workspace.html" class="lp-btn-blue lp-launch-btn" style="height:34px;padding:0 15px;font-size:12.5px;">Launch Studio →</a>
             </div>
           </div>
 
-          <div class="lp-demo-card" id="lp-preview-output"><noscript><p class="small muted">Enable JavaScript to interact with the live platform preview, or open <a href="workspace.html">LIFTX Workspace</a> directly.</p></noscript></div>
+          <div class="lp-demo-card" id="lp-preview-output" role="tabpanel" aria-live="polite"><noscript><p class="small muted">Enable JavaScript to interact with the live platform preview, or open <a href="workspace.html">LIFTX Workspace</a> directly.</p></noscript></div>
         </div>
       </section>
 
@@ -354,7 +354,7 @@
           var boxW = igRatio === '191-1' ? '240px' : (igRatio === '1-1' ? '200px' : '196px');
           output.innerHTML =
             '<div class="native-preview-frame">' +
-              '<div class="native-preview-chrome">' +
+              '<div class="native-preview-chrome lp-ig-chrome">' +
                 '<span><span class="plat-dot ig" style="margin-right:6px;"></span>Instagram Crop Check</span>' +
                 '<div class="segmented-control" style="padding:2px;">' +
                   '<button type="button" class="seg-btn ' + (igRatio === '1-1' ? 'active' : '') + '" data-lp-ratio="1-1" style="min-height:44px;padding:0 11px;font-size:12px;">1:1</button>' +

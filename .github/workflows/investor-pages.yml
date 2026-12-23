@@ -23,6 +23,91 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+      - name: Verify pages-demo syntax and hydrated workspace smoke render
+        run: |
+          node - <<'JS'
+          const fs = require('fs');
+          const path = require('path');
+          const vm = require('vm');
+          const dir = 'pages-demo';
+          const appSrc = fs.readFileSync(path.join(dir, 'app.js'), 'utf8');
+          new Function(appSrc);
+          for (const f of fs.readdirSync(dir).filter(x => x.endsWith('.html'))) {
+            const html = fs.readFileSync(path.join(dir, f), 'utf8');
+            const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)].filter(m => !/src=|ld\+json/i.test(m[1]));
+            scripts.forEach((m, i) => {
+              try { new Function(m[2]); } catch (e) { throw new Error(f + ' script[' + i + '] syntax error: ' + e.message); }
+            });
+          }
+          const wsHtml = fs.readFileSync(path.join(dir, 'workspace.html'), 'utf8');
+          const wsScripts = [...wsHtml.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)].filter(m => !/src=/i.test(m[1]));
+          const wsCode = wsScripts[wsScripts.length - 1][2];
+          const testCode = wsCode.replace(/\}\)\(\);\s*$/, `
+            window.__ciSmoke = () => {
+              for (const sp of ['dashboard', 'write', 'schedule', 'library']) {
+                space = sp;
+                renderApp();
+                const out = document.getElementById('workspace-app');
+                if (!out.innerHTML || out.textContent.includes('could not be rendered')) {
+                  throw new Error('Workspace render failed on ' + sp);
+                }
+              }
+            };
+          })();`);
+          for (const [label, initial] of [
+            ['signed-out', {}],
+            ['hydrated-signed-in', {
+              social_media_agent_v2: JSON.stringify({
+                theme: 'light', globalPause: false, backendQueueSynced: true,
+                auth: { signedIn: true, email: 'smoke@liftx.me' },
+                backend: { token: 'smoke', workspaceId: 'w1', apiBase: 'https://example.invalid' },
+                profile: { name: 'Smoke', username: 'smoke', email: 'smoke@liftx.me', role: 'creator' },
+                accounts: {
+                  li: { connected: true, handle: '@smoke', displayName: 'Smoke', rules: {} },
+                  x: { connected: true, handle: '@smoke', rules: {} },
+                  ig: { connected: true, handle: '@smoke', rules: {} },
+                  th: { connected: true, handle: '@smoke', rules: {} },
+                  fb: { connected: true, handle: '@smoke', rules: {} }
+                },
+                accountFeatures: {
+                  li: { analytics: { availability: 'unsupported', stored_enabled: false } },
+                  x: { analytics: { availability: 'unsupported', stored_enabled: false } }
+                },
+                analytics: {
+                  accounts: [
+                    { platformId: 'li', platform: 'linkedin', status: 'unsupported', error_code: 'feature_disabled', metrics: { followers: 0 } },
+                    { platformId: 'x', platform: 'x', status: 'unsupported', error_code: 'feature_disabled', metrics: { followers: 0 } },
+                    { platformId: 'ig', platform: 'instagram', status: 'ok', metrics: { followers: 802 } },
+                    { platformId: 'th', platform: 'threads', status: 'ok', metrics: { followers: 1 } },
+                    { platformId: 'fb', platform: 'facebook', status: 'ok', metrics: { followers: 0 } }
+                  ],
+                  content: []
+                },
+                queue: [
+                  { id: '1', status: 'published', headline: 'Smoke Pub', destinations: [{ platformId: 'li', status: 'published' }] },
+                  { id: '2', status: 'failed', headline: 'Smoke Uncertain', destinations: [{ platformId: 'th', status: 'failed', error: 'may have accepted this publish' }] }
+                ],
+                achievements: [{ id: 'a1', category: 'Update', headline: 'Smoke', body: 'Body', photos: [] }],
+                notifications: []
+              })
+            }]
+          ]) {
+            const store = Object.assign({}, initial);
+            const el = () => ({ innerHTML: '', textContent: '', value: '', style: {}, dataset: {}, classList: { add(){}, remove(){}, toggle(){}, contains(){ return false; } }, setAttribute(){}, getAttribute(){ return null; }, addEventListener(){}, removeEventListener(){}, querySelector(){ return null; }, querySelectorAll(){ return []; }, appendChild(){}, remove(){}, focus(){}, click(){}, closest(){ return null; }, getBoundingClientRect(){ return { left:0, top:0, right:0, bottom:0, width:0, height:0 }; } });
+            const nodes = { 'workspace-app': el() };
+            const doc = { documentElement: el(), body: el(), head: el(), getElementById: id => nodes[id] || (nodes[id] = el()), querySelector: () => null, querySelectorAll: () => [], createElement: el, createTextNode: el, addEventListener(){}, removeEventListener(){}, cookie: '' };
+            const win = { location: { href: 'https://liftx.me/workspace.html', pathname: '/workspace.html', search: '', hash: '', hostname: 'liftx.me', origin: 'https://liftx.me', replace(){}, assign(){} }, history: { replaceState(){}, pushState(){} }, localStorage: { getItem: k => store[k] ?? null, setItem: (k,v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; }, clear(){} }, sessionStorage: { getItem: () => null, setItem(){}, removeItem(){} }, navigator: { userAgent: 'CI', clipboard: { writeText: async()=>{} } }, innerWidth: 1440, innerHeight: 900, scrollY: 0, scrollTo(){}, matchMedia: () => ({ matches: false, addEventListener(){} }), addEventListener(){}, removeEventListener(){}, setTimeout: () => 0, clearTimeout(){}, setInterval: () => 0, clearInterval(){}, requestAnimationFrame: () => 0, fetch: async () => ({ ok: false, status: 500, headers: { get: () => null }, json: async () => ({}), text: async () => '' }), Intl, Date, Math, JSON, Array, Object, String, Number, Boolean, RegExp, Map, Set, Error, Promise, URL, URLSearchParams, encodeURIComponent, decodeURIComponent, parseInt, parseFloat, isNaN, isFinite, console: { log(){}, warn(){}, error(...a) { if (String(a[0]).includes('[LIFTX render]')) throw new Error(label + ' render error: ' + a.join(' ')); } }, document: doc };
+            win.window = win;
+            const ctx = vm.createContext(win);
+            vm.runInContext(appSrc, ctx);
+            vm.runInContext(testCode, ctx);
+            win.__ciSmoke();
+          }
+          console.log('pages-demo syntax and hydrated workspace smoke render passed');
+          JS
       - name: Assemble static preview
         run: |
          mkdir -p dist/investor-pages
@@ -32,7 +117,7 @@ jobs:
           path: dist/investor-pages
 
   deploy:
-    if: github.ref == 'refs/heads/docs/reader-feedback-and-agent-prompts' || github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/docs/reader-feedback-and-agent-prompts' || github.ref == 'refs/heads/mandeepupadhyaya-social-os-project-foundation' || github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 10
