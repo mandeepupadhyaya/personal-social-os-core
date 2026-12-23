@@ -5196,21 +5196,32 @@
             const matches = (st.queue || []).filter(q => scope === 'id' && targetId ? q.id === targetId : isScheduled(q));
             if (!matches.length) { A.toast('No scheduled posts found to cancel'); return true; }
             let canceled = 0;
+            const canceledIds = new Set();
+            let firstErr = null;
             for (const q of matches) {
               try {
-                if (!q.dryRun && A.cancelPublication && q.id) await A.cancelPublication(q.id);
+                if (!q.dryRun && A.cancelPublication && q.id) await A.cancelPublication(q.id, q.revision || 1);
+                canceledIds.add(q.id);
                 canceled++;
-              } catch (err) {}
+              } catch (err) {
+                console.error('[LIFTX Alex] cancelPublication failed', q && q.id, err);
+                if (!firstErr) firstErr = err;
+              }
             }
-            const ids = new Set(matches.map(m => m.id));
-            const latest = A.getState();
-            latest.queue = (latest.queue || []).filter(q => !ids.has(q.id));
-            A.saveState(latest);
+            if (canceledIds.size) {
+              const latest = A.getState();
+              latest.queue = (latest.queue || []).filter(q => !canceledIds.has(q.id));
+              A.saveState(latest);
+            }
             if (A.syncBackendPublications) await A.syncBackendPublications().catch(() => {});
-            A.toast('Canceled ' + canceled + ' scheduled post' + (canceled === 1 ? '' : 's'));
+            if (firstErr && !canceled) {
+              A.toast((firstErr && firstErr.message) || 'Could not cancel scheduled posts', true);
+              return false;
+            }
+            A.toast('Canceled ' + canceled + ' scheduled post' + (canceled === 1 ? '' : 's') + (firstErr ? ' (some failed)' : ''));
             space = 'schedule';
             render();
-            return true;
+            return !firstErr;
           }
           case 'delete_posts': {
             const st = A.getState();
@@ -5224,28 +5235,57 @@
               render();
               return true;
             }
+            const targetPlatform = String(p.platform || '').trim().toLowerCase();
+            const isDestMatch = (d) => {
+              const s = String((d && d.status) || '').toLowerCase();
+              const isStatusOk = scope === 'all' || s === scope || (scope === 'failed' && (s === 'failed' || s === 'error'));
+              if (!isStatusOk) return false;
+              if (!targetPlatform) return true;
+              const dp = String((d && (d.platform || d.platformId || d.provider)) || '').toLowerCase();
+              return dp === targetPlatform || dp.includes(targetPlatform);
+            };
             const matches = (st.queue || []).filter(q => {
               if (scope === 'id' && targetId) return q.id === targetId;
               const ds = Array.isArray(q.destinations) ? q.destinations : [];
-              const st0 = String((ds[0] && ds[0].status) || q.status || '').toLowerCase();
-              return st0 === scope;
+              if (ds.length) return ds.some(isDestMatch);
+              const qStatus = String(q.status || '').toLowerCase();
+              const isStatusOk = scope === 'all' || qStatus === scope || (scope === 'failed' && (qStatus === 'failed' || qStatus === 'error'));
+              if (!isStatusOk) return false;
+              if (!targetPlatform) return true;
+              const qp = String(q.platform || '').toLowerCase();
+              return qp === targetPlatform || qp.includes(targetPlatform);
             });
-            if (!matches.length) { A.toast('No matching posts found to delete'); return true; }
+            if (!matches.length) {
+              A.toast('No matching ' + (targetPlatform ? targetPlatform + ' ' : '') + 'posts found to delete');
+              return false;
+            }
             let deleted = 0;
+            const deletedIds = new Set();
+            let firstErr = null;
             for (const q of matches) {
               try {
-                if (!q.dryRun && A.deletePublication && q.id) await A.deletePublication(q.id);
+                if (!q.dryRun && A.deletePublication && q.id) await A.deletePublication(q.id, q.revision || 1);
+                deletedIds.add(q.id);
                 deleted++;
-              } catch (err) {}
+              } catch (err) {
+                console.error('[LIFTX Alex] deletePublication failed', q && q.id, err);
+                if (!firstErr) firstErr = err;
+              }
             }
-            const ids = new Set(matches.map(m => m.id));
-            const latest = A.getState();
-            latest.queue = (latest.queue || []).filter(q => !ids.has(q.id));
-            A.saveState(latest);
+            if (deletedIds.size) {
+              const latest = A.getState();
+              latest.queue = (latest.queue || []).filter(q => !deletedIds.has(q.id));
+              A.saveState(latest);
+            }
             if (A.syncBackendPublications) await A.syncBackendPublications().catch(() => {});
-            A.toast('Deleted ' + deleted + ' post' + (deleted === 1 ? '' : 's'));
+            if (firstErr && !deleted) {
+              A.toast((firstErr && firstErr.message) || 'Could not delete matching posts', true);
+              render();
+              return false;
+            }
+            A.toast('Deleted ' + deleted + ' post' + (deleted === 1 ? '' : 's') + (firstErr ? ' (some failed)' : ''));
             render();
-            return true;
+            return !firstErr;
           }
           case 'retry_failed_posts': {
             const st = A.getState();
@@ -5753,8 +5793,8 @@
             <div class="alex-action-card">
               <span>${esc(act.label || act.type)}</span>
               ${act.requires_approval && !act.done
-                ? `<button type="button" class="alex-approve-btn" data-alex-approve="${mi}:${ai}">Confirm</button>`
-                : `<span style="color:var(--lx-accent);font-weight:600;">${act.done ? '✓ Done' : 'Ready'}</span>`}
+                ? `<button type="button" class="alex-approve-btn" data-alex-approve="${mi}:${ai}">${act.failed ? 'Retry' : 'Confirm'}</button>`
+                : `<span style="color:${act.failed ? '#dc2626' : 'var(--lx-accent)'};font-weight:600;">${act.done ? '✓ Done' : (act.failed ? 'Failed' : 'Ready')}</span>`}
             </div>
           `).join('');
           return `<div class="alex-msg ${m.role === 'user' ? 'user' : 'bot'}">${esc(m.text)}${actionsHtml}</div>`;
@@ -5855,8 +5895,9 @@
             const act = alexState.messages[mi] && alexState.messages[mi].actions && alexState.messages[mi].actions[ai];
             if (!act || act.done) return;
             btn.disabled = true;
-            await runAlexAction(act);
-            act.done = true;
+            const ok = await runAlexAction(act);
+            if (ok) act.done = true;
+            else act.failed = true;
             renderAlex();
           };
         });
