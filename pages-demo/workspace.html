@@ -28,7 +28,7 @@
   </script>
   <meta name="description" content="LIFTX Workspace — compose, adapt, schedule, and measure content across LinkedIn, X, Instagram, Threads, and Facebook.">
   <link rel="apple-touch-icon" href="liftx-favicon.png">
-  <link rel="stylesheet" href="styles.css?v=20261223q">
+  <link rel="stylesheet" href="styles.css?v=20261223r">
   <style>
     /* LIFTX v2 — Collapsible Slim-Rail Shell + Graph-First Portfolio Dashboard */
     :root {
@@ -394,7 +394,7 @@
 <body>
   <div id="workspace-app"></div>
   <div id="alex-root" class="alex-dock"></div>
-  <script src="app.js?v=20261223q"></script>
+  <script src="app.js?v=20261223r"></script>
   <script>
     (function () {
       const A = window.App;
@@ -565,6 +565,16 @@
       }
       function clearPersistedDraft() {
         try { localStorage.removeItem(ACTIVE_DRAFT_KEY); } catch (e) {}
+      }
+      function resetDraftLinkPreview(clearUrl) {
+        if (clearUrl) {
+          draft.linkUrl = '';
+          draft.linkInFirstComment = false;
+        }
+        draft.linkPreview = null;
+        draft.linkPreviewUrl = '';
+        draft.linkPreviewLoading = false;
+        draft.linkPreviewError = '';
       }
       try {
         const savedDraft = JSON.parse(localStorage.getItem(ACTIVE_DRAFT_KEY) || 'null');
@@ -4942,6 +4952,7 @@
                 scheduledFor: schedISO || new Date().toISOString(), dryRun: false, photosCount: draft.photos.length,
                 destinations: connectedTargets.map(pid => ({ platformId: pid, status: isSchedule ? 'scheduled' : 'publishing', caption: getCaption(pid), checkedStatus: false }))
               });
+              resetDraftLinkPreview(true);
               clearPersistedDraft();
               lastMomentumBanner = { title: (isSchedule ? 'Scheduled for ' : 'Published to ') + connectedTargets.length + ' channel' + (connectedTargets.length === 1 ? '' : 's') };
               A.saveState(st); A.toast(isSchedule ? 'Scheduled' : 'Publishing…'); space = 'schedule'; render();
@@ -5703,7 +5714,10 @@
             if (typeof p.scheduled_for === 'string' && p.scheduled_for) draft.scheduledFor = p.scheduled_for;
             if (typeof p.dry_run === 'boolean') draft.dryRun = p.dry_run;
             if (typeof p.ai_adapt === 'boolean') draft.aiAdapt = p.ai_adapt;
-            if (typeof p.link_url === 'string') draft.linkUrl = p.link_url;
+            if (typeof p.link_url === 'string') {
+              if (p.link_url !== draft.linkUrl) resetDraftLinkPreview(false);
+              draft.linkUrl = p.link_url;
+            }
             if (typeof p.link_in_first_comment === 'boolean') draft.linkInFirstComment = p.link_in_first_comment;
             if (typeof p.auto_comment === 'string') { draft.autoComment = p.auto_comment; if (p.auto_comment.trim()) draft.showAutoComment = true; }
             if (typeof p.show_auto_comment === 'boolean') draft.showAutoComment = p.show_auto_comment;
@@ -5867,7 +5881,7 @@
             draft.body = '';
             draft.captions = {};
             draft.skipped = {};
-            draft.linkUrl = '';
+            resetDraftLinkPreview(true);
             draft.autoComment = '';
             draft.showAutoComment = false;
             draft.storyText = '';
