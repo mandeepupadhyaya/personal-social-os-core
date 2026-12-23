@@ -1944,14 +1944,14 @@ body.landing-page {
 
 /* Cobalt Gradient Statement Band (Minmin "The shift" section) */
 .lp-blue-band {
-  background: linear-gradient(180deg, #74B4FA 0%, #3B82F6 32%, #245CE0 100%);
+  background: linear-gradient(180deg, #2563EB 0%, #1D4ED8 55%, #1E3A8A 100%);
   color: #FFFFFF;
   padding: 72px 0;
 }
 .lp-band-eyebrow {
   font-size: 13px;
   font-weight: 600;
-  color: rgba(255, 255, 255, 0.8);
+  color: #DBEAFE;
   margin-bottom: 14px;
 }
 .lp-band-statement {
@@ -1962,15 +1962,15 @@ body.landing-page {
   max-width: 820px;
   margin: 0 0 38px;
 }
-.lp-band-statement span { color: rgba(255, 255, 255, 0.68); }
+.lp-band-statement span { color: #DBEAFE; }
 .lp-stat-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 14px;
 }
 .lp-stat-tile {
-  background: rgba(255, 255, 255, 0.13);
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(15, 23, 42, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.24);
   backdrop-filter: blur(10px);
   border-radius: 18px;
   padding: 22px 20px;
@@ -1983,7 +1983,7 @@ body.landing-page {
 }
 .lp-stat-lbl {
   font-size: 13.5px;
-  color: rgba(255, 255, 255, 0.84);
+  color: #EFF6FF;
   line-height: 1.4;
 }
 
