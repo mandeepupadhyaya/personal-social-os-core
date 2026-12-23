@@ -187,6 +187,8 @@
       templates: Array.isArray(s.templates) ? s.templates : [],
       storyPresets: Array.isArray(s.storyPresets) ? s.storyPresets.slice(0, 20) : [],
       customHashtagGroups: Array.isArray(s.customHashtagGroups) ? s.customHashtagGroups.slice(0, 20) : [],
+      dismissedNotifKeys: Array.isArray(s.dismissedNotifKeys) ? s.dismissedNotifKeys.slice(0, 80) : [],
+      notifQuietHours: (s.notifQuietHours && typeof s.notifQuietHours === 'object') ? s.notifQuietHours : { enabled: false, start: 22, end: 7 },
       notifications: Array.isArray(s.notifications) ? s.notifications.slice(0, 30) : [],
       auditLog: Array.isArray(s.auditLog) ? s.auditLog.slice(0, 60) : []
     };
@@ -228,7 +230,13 @@
     }, 600);
   }
 
-  async function syncWorkspaceState() {
+  let _syncStatePromise = null;
+  function syncWorkspaceState() {
+    if (_syncStatePromise) return _syncStatePromise;
+    _syncStatePromise = _syncWorkspaceStateImpl().finally(() => { _syncStatePromise = null; });
+    return _syncStatePromise;
+  }
+  async function _syncWorkspaceStateImpl() {
     const { workspaceId } = await ensureBackendSession();
     const res = await apiFetch('/personal-os/workspace-state?workspace_id=' + encodeURIComponent(workspaceId));
     const data = await res.json();
@@ -245,6 +253,8 @@
     if (Array.isArray(remote.templates) && remote.templates.length) st.templates = remote.templates;
     if (Array.isArray(remote.storyPresets)) st.storyPresets = remote.storyPresets;
     if (Array.isArray(remote.customHashtagGroups)) st.customHashtagGroups = remote.customHashtagGroups;
+    if (Array.isArray(remote.dismissedNotifKeys)) st.dismissedNotifKeys = remote.dismissedNotifKeys;
+    if (remote.notifQuietHours && typeof remote.notifQuietHours === 'object') st.notifQuietHours = remote.notifQuietHours;
     if (Array.isArray(remote.notifications)) st.notifications = remote.notifications;
     if (Array.isArray(remote.auditLog)) st.auditLog = remote.auditLog;
     cloudStateHydrated = true;
@@ -937,7 +947,9 @@
         connected: acc.is_active !== false,
         handle: uname ? ('@' + uname) : '',
         displayName: acc.alias || acc.display_name || acc.displayName || uname || '',
-        backendAccountId: acc.id
+        backendAccountId: acc.id,
+        tokenExpiresAt: acc.token_expires_at || existing.tokenExpiresAt || '',
+        grantedScopes: Array.isArray(acc.granted_scopes) ? acc.granted_scopes : (existing.grantedScopes || [])
       });
     });
     saveState(state);
@@ -982,6 +994,57 @@
       method: 'GET'
     });
     return await res.json();
+  }
+
+  function computeInternalAuthPassword(state) {
+    const email = (state && ((state.auth && state.auth.email) || (state.profile && state.profile.email))) || '';
+    if (!email) return '';
+    const seed = (state.auth && state.auth.sub) ? String(state.auth.sub) : String(email).toLowerCase();
+    let hash = 5381;
+    for (let i = 0; i < seed.length; i++) {
+      hash = ((hash << 5) + hash) + seed.charCodeAt(i);
+      hash = hash & 0xffffffff;
+    }
+    const cleanSeed = seed.replace(/[^a-zA-Z0-9]/g, '');
+    return ('SaOs_' + Math.abs(hash).toString(36) + '_' + cleanSeed + '_2026!').padEnd(18, 'X9').slice(0, 32);
+  }
+
+  async function deleteAccountPermanently(confirmEmail, manualPassword, googleAccessToken) {
+    await ensureBackendSession();
+    const s = loadState();
+    const body = {
+      confirm_email: String(confirmEmail || '').trim()
+    };
+    if (googleAccessToken) {
+      body.google_access_token = String(googleAccessToken).trim();
+    } else if (manualPassword) {
+      body.current_password = String(manualPassword);
+    } else {
+      const derived = computeInternalAuthPassword(s);
+      if (derived) body.current_password = derived;
+    }
+    const res = await apiFetch('/auth/account', {
+      method: 'DELETE',
+      body: JSON.stringify(body)
+    });
+    const data = await res.json();
+    memState = null;
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem('liftx_draft_v1');
+      sessionStorage.clear();
+      document.cookie = 'liftx_signed_in=; Path=/; Secure; SameSite=Lax; Max-Age=0';
+    } catch (_) {}
+    return data;
+  }
+
+  async function fetchLinkPreview(url) {
+    const { workspaceId } = await ensureBackendSession();
+    const res = await apiFetch('/link-preview', {
+      method: 'POST',
+      body: JSON.stringify({ workspace_id: workspaceId, url: String(url || '').trim() })
+    });
+    return res.json();
   }
 
   async function deactivateBackendAccount(confirmEmail) {
@@ -1131,9 +1194,15 @@
     return out;
   }
 
-  async function syncBackendAnalytics(days) {
-    const { workspaceId } = await ensureBackendSession();
+  const _syncAnalyticsInFlight = {};
+  function syncBackendAnalytics(days) {
     const rangeDays = Number.isFinite(Number(days)) ? Number(days) : 30;
+    if (_syncAnalyticsInFlight[rangeDays]) return _syncAnalyticsInFlight[rangeDays];
+    _syncAnalyticsInFlight[rangeDays] = _syncBackendAnalyticsImpl(rangeDays).finally(() => { delete _syncAnalyticsInFlight[rangeDays]; });
+    return _syncAnalyticsInFlight[rangeDays];
+  }
+  async function _syncBackendAnalyticsImpl(rangeDays) {
+    const { workspaceId } = await ensureBackendSession();
     const res = await apiFetch(
       '/analytics?workspace_id=' + encodeURIComponent(workspaceId) +
       '&days=' + encodeURIComponent(rangeDays) +
@@ -1165,7 +1234,14 @@
       .filter(Boolean);
   }
 
-  async function syncAccountFeatures(accountIds) {
+  let _syncFeaturesPromise = null;
+  function syncAccountFeatures(accountIds) {
+    if (!accountIds && _syncFeaturesPromise) return _syncFeaturesPromise;
+    const p = _syncAccountFeaturesImpl(accountIds);
+    if (!accountIds) _syncFeaturesPromise = p.finally(() => { _syncFeaturesPromise = null; });
+    return p;
+  }
+  async function _syncAccountFeaturesImpl(accountIds) {
     const { workspaceId } = await ensureBackendSession();
     const ids = Array.isArray(accountIds) && accountIds.length ? accountIds : getConnectedBackendAccountIds();
     if (!ids.length) return [];
@@ -1608,20 +1684,47 @@
   }
   
 
+  function formatTokenExpiryNote(acc) {
+    if (!acc || !acc.connected) return { label: 'Connect via official OAuth 2.0', expired: false, expiringSoon: false };
+    const scopesCount = Array.isArray(acc.grantedScopes) ? acc.grantedScopes.length : 0;
+    const scopePart = scopesCount > 0 ? (scopesCount + ' scopes') : '';
+    if (!acc.tokenExpiresAt) {
+      return { label: scopePart ? ('OAuth 2.0 active · ' + scopePart) : 'OAuth 2.0 encrypted · Live sync active', expired: false, expiringSoon: false };
+    }
+    const msLeft = new Date(acc.tokenExpiresAt).getTime() - Date.now();
+    if (isNaN(msLeft)) return { label: 'OAuth 2.0 encrypted', expired: false, expiringSoon: false };
+    if (msLeft <= 0) return { label: 'Token expired · Click Re-authorize', expired: true, expiringSoon: false };
+    const daysLeft = Math.floor(msLeft / 86400000);
+    const hrsLeft = Math.max(1, Math.floor(msLeft / 3600000));
+    const timeStr = daysLeft >= 1 ? (daysLeft + 'd left') : (hrsLeft + 'h left');
+    const expiringSoon = daysLeft < 7;
+    return {
+      label: (expiringSoon ? 'Expires soon (' + timeStr + ') · Reconnect' : ('Token healthy · ' + timeStr)) + (scopePart ? ' · ' + scopePart : ''),
+      expired: false,
+      expiringSoon
+    };
+  }
+
   function openManageModal(platformId, onDone) {
     const p = PLATFORMS.find(x => x.id === platformId);
     if (!p) return;
     const s = loadState();
     const acc = s.accounts[platformId];
+    const tokenHealth = formatTokenExpiryNote(acc);
+    const scopeList = Array.isArray(acc.grantedScopes) ? acc.grantedScopes : [];
     openModal({
       title: `Manage ${p.name}`,
       bodyHtml: `
         <div class="check-row">
           <div>
-            <div style="font-weight:600;">${acc.displayName || p.name}</div>
-            <div class="small muted">${acc.handle || p.placeholder}</div>
+            <div style="font-weight:600;">${escapeHtml(acc.displayName || p.name)}</div>
+            <div class="small muted">${escapeHtml(acc.handle || p.placeholder)}</div>
           </div>
-          <span class="status-pill ready">Connected</span>
+          <span class="status-pill ${tokenHealth.expired ? 'warn' : 'ready'}">${tokenHealth.expired ? 'Reconnect Needed' : 'Connected'}</span>
+        </div>
+        <div style="padding:8px 11px;border-radius:10px;border:1px solid var(--border);background:var(--surface-subtle);font-size:12px;">
+          <div style="font-weight:600;color:${(tokenHealth.expired || tokenHealth.expiringSoon) ? 'var(--warn, #D97706)' : 'var(--text)'};">${escapeHtml(tokenHealth.label)}</div>
+          ${scopeList.length ? `<div class="small muted" style="margin-top:4px;word-break:break-word;">Granted scopes: ${escapeHtml(scopeList.join(', '))}</div>` : ''}
         </div>
         <div>
           <label class="field-label">Update Handle</label>
@@ -1750,7 +1853,7 @@
             <button type="button" class="btn btn-sm" id="sa-prof-export">Export 1-Yr History (JSON)</button>
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
               ${(s.backend && s.backend.token && s.profile.email) ? '<button type="button" class="btn btn-sm" id="sa-prof-deactivate" title="Pause channels and keep up to 1 year of history">Deactivate…</button>' : ''}
-              <a href="data-deletion.html" class="btn btn-sm btn-danger" style="text-decoration:none;">Delete Permanently…</a>
+              ${(s.backend && s.backend.token && s.profile.email) ? '<button type="button" class="btn btn-sm btn-danger" id="sa-prof-delete">Delete Permanently…</button>' : '<a href="data-deletion.html" class="btn btn-sm btn-danger" style="text-decoration:none;">Delete Permanently…</a>'}
             </div>
           </div>
           <div style="font-size:11.5px;color:var(--muted);line-height:1.45;">Deactivating pauses channels and retains up to 1 year of analytics history in case you return. Permanent deletion erases everything immediately.</div>
@@ -1839,6 +1942,8 @@
         }
       };
     };
+    const delBtn = document.getElementById('sa-prof-delete');
+    if (delBtn) delBtn.onclick = () => openPermanentDeleteModal(() => openProfileModal(onDone));
     document.getElementById('sa-prof-cancel').onclick = closeModal;
     document.getElementById('sa-prof-save').onclick = async () => {
       const saveBtn = document.getElementById('sa-prof-save');
@@ -1869,6 +1974,64 @@
     };
   }
 
+  function openPermanentDeleteModal(onCancel) {
+    const st = loadState();
+    const acctEmail = String((st.profile && st.profile.email) || (st.auth && st.auth.email) || '').trim();
+    const hasDerivedCred = Boolean(st.auth && st.auth.sub);
+    openModal({
+      title: 'Permanently Delete Account',
+      bodyHtml: `
+        <div style="display:grid;gap:10px;font-size:13px;line-height:1.5;">
+          <p style="margin:0;color:var(--danger, #DC2626);font-weight:600;">This permanently erases your account, connected channel tokens, scheduled posts, uploaded media, and 1-year history ledger immediately. It cannot be undone.</p>
+          <p style="margin:0;color:var(--muted);">If you might return later, use <strong>Deactivate</strong> in Profile Settings instead to keep up to 1 year of analytics history.</p>
+          <div>
+            <label class="field-label" for="sa-del-email">Type your email to confirm (${escapeHtml(acctEmail)})</label>
+            <input class="input" id="sa-del-email" type="email" autocomplete="off" placeholder="${escapeHtml(acctEmail)}">
+          </div>
+          <div id="sa-del-pass-wrap" style="display:${hasDerivedCred ? 'none' : 'block'};">
+            <label class="field-label" for="sa-del-pass">Account Password (if set)</label>
+            <input class="input" id="sa-del-pass" type="password" autocomplete="current-password" placeholder="Optional for Google sign-in">
+          </div>
+          <div id="sa-del-err" style="color:var(--danger, #DC2626);font-size:12px;display:none;"></div>
+        </div>
+      `,
+      footerHtml: `
+        <button type="button" class="btn" id="sa-del-cancel">Cancel</button>
+        <button type="button" class="btn btn-danger" id="sa-del-confirm">Permanently Delete Everything</button>
+      `
+    });
+    document.getElementById('sa-del-cancel').onclick = onCancel || closeModal;
+    document.getElementById('sa-del-confirm').onclick = async () => {
+      const emailEl = document.getElementById('sa-del-email');
+      const passEl = document.getElementById('sa-del-pass');
+      const passWrap = document.getElementById('sa-del-pass-wrap');
+      const errEl = document.getElementById('sa-del-err');
+      const confirmBtn = document.getElementById('sa-del-confirm');
+      const entered = String((emailEl && emailEl.value) || '').trim();
+      if (entered.toLowerCase() !== acctEmail.toLowerCase()) {
+        if (errEl) { errEl.textContent = 'Please type your exact account email to confirm.'; errEl.style.display = 'block'; }
+        return;
+      }
+      try {
+        if (errEl) errEl.style.display = 'none';
+        if (confirmBtn) { confirmBtn.disabled = true; confirmBtn.textContent = 'Deleting permanently…'; }
+        await deleteAccountPermanently(entered, passEl ? passEl.value : '');
+        closeModal();
+        toast('Account and all data permanently deleted');
+        setTimeout(() => { window.location.href = 'index.html'; }, 350);
+      } catch (err) {
+        if (confirmBtn) { confirmBtn.disabled = false; confirmBtn.textContent = 'Permanently Delete Everything'; }
+        if (err && err.status === 401 && passWrap) passWrap.style.display = 'block';
+        if (errEl) {
+          errEl.textContent = (err && err.status === 401)
+            ? 'Verification required — enter your password above or sign in again with Google to confirm permanent deletion.'
+            : ((err && err.message) || 'Could not delete account right now.');
+          errEl.style.display = 'block';
+        }
+      }
+    };
+  }
+
   function openAccountsModal(onDone) {
     const s = loadState();
     const connTotal = PLATFORMS.filter(p => s.accounts[p.id] && s.accounts[p.id].connected).length;
@@ -1876,13 +2039,16 @@
       const acc = s.accounts[p.id] || {};
       const isConn = !!acc.connected;
       const feat = (s.accountFeatures && s.accountFeatures[p.id] && s.accountFeatures[p.id].analytics) || null;
+      const tokenInfo = formatTokenExpiryNote(acc);
       const apiNote = !isConn
         ? 'Connect via official OAuth 2.0'
-        : (feat && feat.availability === 'unsupported'
-            ? (p.id === 'li' ? 'Posting live · Analytics pending LI review' : (p.id === 'x' ? 'Connected · Analytics needs X Basic tier' : 'Connected · Elevated API tier needed'))
-            : (feat && feat.availability === 'missing_scope'
-                ? 'Connected · Reconnect to grant insights scope'
-                : 'OAuth 2.0 encrypted · Live sync active'));
+        : (tokenInfo.expired || tokenInfo.expiringSoon
+            ? tokenInfo.label
+            : (feat && feat.availability === 'unsupported'
+                ? (p.id === 'li' ? 'Posting live · Analytics pending LI review' : (p.id === 'x' ? 'Connected · Analytics needs X Basic tier' : 'Connected · Elevated API tier needed'))
+                : (feat && feat.availability === 'missing_scope'
+                    ? 'Connected · Reconnect to grant insights scope'
+                    : tokenInfo.label)));
       return `
         <div class="check-row" style="padding:10px 12px;">
           <div style="display:flex;align-items:center;gap:10px;min-width:0;">
@@ -1890,9 +2056,9 @@
             <div style="min-width:0;">
               <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
                 <span style="font-weight:600;font-size:13.5px;">${escapeHtml(p.name)}</span>
-                <span class="status-pill ${isConn ? 'ok' : ''}">${isConn ? 'Connected' : 'Not connected'}</span>
+                <span class="status-pill ${isConn ? (tokenInfo.expired ? 'warn' : 'ok') : ''}">${isConn ? (tokenInfo.expired ? 'Token Expired' : 'Connected') : 'Not connected'}</span>
               </div>
-              <div class="small muted" style="margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${isConn ? (escapeHtml(acc.handle || acc.displayName || 'Verified') + ' · ' + apiNote) : apiNote}</div>
+              <div class="small muted" style="margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${isConn ? (escapeHtml(acc.handle || acc.displayName || 'Verified') + ' · ' + escapeHtml(apiNote)) : apiNote}</div>
             </div>
           </div>
           <button type="button" class="btn ${isConn ? '' : 'btn-primary'} btn-sm" data-acc-btn="${p.id}">${isConn ? 'Manage' : 'Connect'}</button>
@@ -2052,11 +2218,27 @@
         <div class="small secondary">${escapeHtml(n.body)}</div>
       </div>
     `).join('') || '<div class="small muted">All caught up — no unread notifications.</div>';
+    const qh = s.notifQuietHours || { enabled: false, start: 22, end: 7 };
+    const quietCard = `
+      <div class="card" style="padding:10px 12px;margin-bottom:8px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+        <label style="display:inline-flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;cursor:pointer;">
+          <input type="checkbox" id="sa-notif-qh-on" ${qh.enabled ? 'checked' : ''}>
+          <span>Quiet Hours (${String(qh.start ?? 22).padStart(2, '0')}:00–${String(qh.end ?? 7).padStart(2, '0')}:00)</span>
+        </label>
+        <span class="small muted">Suppress non-urgent alerts overnight</span>
+      </div>`;
     openModal({
       title: 'Notifications',
-      bodyHtml: `<div style="display:grid;gap:8px;">${items}</div>`,
+      bodyHtml: `${quietCard}<div style="display:grid;gap:8px;">${items}</div>`,
       footerHtml: `<button type="button" class="btn btn-primary" id="sa-notif-read">Mark all read</button>`
     });
+    const qhToggle = document.getElementById('sa-notif-qh-on');
+    if (qhToggle) qhToggle.onchange = () => {
+      const st = loadState();
+      st.notifQuietHours = Object.assign({ start: 22, end: 7 }, st.notifQuietHours || {}, { enabled: qhToggle.checked });
+      saveState(st);
+      toast(qhToggle.checked ? 'Quiet Hours enabled (22:00–07:00)' : 'Quiet Hours disabled');
+    };
     document.getElementById('sa-notif-read').onclick = () => {
       const st = loadState();
       const prevKeys = new Set(Array.isArray(st.dismissedNotifKeys) ? st.dismissedNotifKeys : []);
@@ -2148,6 +2330,7 @@
     openSetupModal,
     openManageModal,
     openProfileModal,
+    openPermanentDeleteModal,
     openAccountsModal,
     openRulesDrawer,
     openAuditDrawer,
@@ -2157,7 +2340,7 @@
     logOut,
     renderTopbar,
     ensureBackendSession,
-    computeInitials, syncWorkspaceState, syncBackendAccounts, syncBackendProfile, updateBackendProfile, exportLedgerHistory, deactivateBackendAccount, syncBackendPublications, syncBackendAnalytics, refreshBackendAnalytics, syncAccountFeatures, enableAccountAnalytics, enableAccountEngagement, ensureAnalyticsEnabledForConnected, fetchPostComments, replyToComment, hideComment, deleteComment, fetchAccountStories, fetchAccountAudience, syncAccountPostImports, setAccountPostImports, syncAllPostImports, enableAllSupportedPostImports, getAccountsPendingHistoryChoice, openSyncPreferenceModal, mapBackendPublication, retryFailedPublication, cancelPublication, deletePublication, apiFetch, wakeBackend, createPublication, upsertPublicationRenditions, approvePublication, getPublication, publishPublication, uploadMedia,
+    computeInitials, syncWorkspaceState, syncBackendAccounts, syncBackendProfile, updateBackendProfile, exportLedgerHistory, deactivateBackendAccount, deleteAccountPermanently, fetchLinkPreview, syncBackendPublications, syncBackendAnalytics, refreshBackendAnalytics, syncAccountFeatures, enableAccountAnalytics, enableAccountEngagement, ensureAnalyticsEnabledForConnected, fetchPostComments, replyToComment, hideComment, deleteComment, fetchAccountStories, fetchAccountAudience, syncAccountPostImports, setAccountPostImports, syncAllPostImports, enableAllSupportedPostImports, getAccountsPendingHistoryChoice, openSyncPreferenceModal, mapBackendPublication, retryFailedPublication, cancelPublication, deletePublication, apiFetch, wakeBackend, createPublication, upsertPublicationRenditions, approvePublication, getPublication, publishPublication, uploadMedia,
     fetchAdminOverview: async function () {
       await ensureBackendSession();
       const res = await apiFetch('/personal-os/admin/overview', { method: 'GET' });

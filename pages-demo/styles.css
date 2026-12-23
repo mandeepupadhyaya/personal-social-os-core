@@ -2560,11 +2560,34 @@ button, a, input, select, textarea, [role="button"] {
   .lp-ig-chrome .segmented-control {
     max-width: 100%;
   }
+  @media (max-width: 540px) {
+    .lp-ig-chrome {
+      flex-direction: column;
+      align-items: stretch;
+    }
+    .lp-ig-chrome .segmented-control {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      width: 100%;
+      overflow: visible;
+    }
+    .lp-ig-chrome .seg-btn {
+      justify-content: center;
+      padding: 0 6px !important;
+    }
+  }
   .lp-mobile-drawer a {
     min-height: 44px;
     display: flex;
     align-items: center;
   }
+}
+
+/* Desktop Launch Studio sizing + Mobile WCAG 44px overrides handled cleanly above */
+.lp-launch-btn {
+  height: 36px;
+  padding: 0 15px;
+  font-size: 12.5px;
 }
 
 /* Round 2 Section 4B Landing Page Responsive, Contrast & Touch-Target Fixes */

@@ -28,7 +28,7 @@
   </script>
   <meta name="description" content="LIFTX Workspace — compose, adapt, schedule, and measure content across LinkedIn, X, Instagram, Threads, and Facebook.">
   <link rel="apple-touch-icon" href="liftx-favicon.png">
-  <link rel="stylesheet" href="styles.css?v=20261223k">
+  <link rel="stylesheet" href="styles.css?v=20261223q">
   <style>
     /* LIFTX v2 — Collapsible Slim-Rail Shell + Graph-First Portfolio Dashboard */
     :root {
@@ -219,13 +219,13 @@
     }
 
     /* Dashboard Grid & Cards */
-    .workspace-content { max-width: 1380px !important; width: 100%; margin: 0 auto; padding: 14px 24px 104px !important; }
-    .lx-kpi-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+    .workspace-content { max-width: 1380px !important; width: 100%; margin: 0 auto; padding: 12px 24px 88px !important; }
+    .lx-kpi-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
     .lx-card {
       background: var(--lx-surface); border: 1px solid var(--lx-border);
       border-radius: 14px; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
     }
-    .lx-kpi { padding: 13px 16px; display: flex; flex-direction: column; gap: 4px; }
+    .lx-kpi { padding: 11px 16px; display: flex; flex-direction: column; gap: 4px; }
     .lx-kpi-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; font-weight: 600; color: var(--lx-muted); }
     .lx-kpi-val { font-size: 25px; font-weight: 700; line-height: 1.15; letter-spacing: -0.03em; color: var(--lx-ink); font-variant-numeric: tabular-nums; }
     .lx-kpi-sub { font-size: 11.5px; font-weight: 500; color: var(--lx-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -245,7 +245,7 @@
       display: grid;
       grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr);
       gap: 14px;
-      margin-bottom: 14px;
+      margin-bottom: 12px;
       align-items: stretch;
     }
     .lx-panel { padding: 16px 18px; display: flex; flex-direction: column; }
@@ -255,8 +255,8 @@
     .lx-perf-controls .seg-btn { height: 24px; padding: 0 8px; font-size: 11px; }
     .lx-perf-controls .segmented-control { padding: 2px; }
     .lx-panel-title { font-size: 14px; font-weight: 700; letter-spacing: -0.015em; margin: 0; white-space: nowrap; }
-    .lx-tall-chart { position: relative; flex: 1; min-height: 290px; display: flex; align-items: center; touch-action: pan-y; }
-    .lx-tall-chart svg { width: 100%; height: 100%; min-height: 280px; display: block; cursor: crosshair; user-select: none; font-variant-numeric: tabular-nums; }
+    .lx-tall-chart { position: relative; flex: 1; min-height: 252px; display: flex; align-items: center; touch-action: pan-y; }
+    .lx-tall-chart svg { width: 100%; height: 100%; min-height: 244px; display: block; cursor: crosshair; user-select: none; font-variant-numeric: tabular-nums; }
     .lx-chart-tooltip { position: absolute; top: 10px; left: 0; pointer-events: none; z-index: 15; min-width: 156px; padding: 9px 12px; border-radius: 11px; background: rgba(255,255,255,0.95); border: 1px solid var(--lx-border); box-shadow: 0 10px 26px rgba(15,23,42,0.14); backdrop-filter: blur(8px); opacity: 0; transform: translate(-50%, 4px); transition: opacity 0.14s ease, transform 0.14s ease; font-size: 12px; }
     [data-theme="dark"] .lx-chart-tooltip { background: rgba(30,41,59,0.95); box-shadow: 0 10px 26px rgba(0,0,0,0.42); }
     .lx-chart-tooltip.visible { opacity: 1; transform: translate(-50%, 0); }
@@ -297,6 +297,7 @@
 
     /* Bottom 5-Platform Smooth Curve Dock */
     .lx-plat-dock { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+    @media (min-width: 769px) { .lx-plat-dock { padding-right: 54px; } }
     .lx-plat-card {
       padding: 14px; cursor: pointer; display: flex; flex-direction: column; gap: 8px;
       text-align: left; font-family: inherit; transition: all 0.18s ease; min-width: 0;
@@ -393,7 +394,7 @@
 <body>
   <div id="workspace-app"></div>
   <div id="alex-root" class="alex-dock"></div>
-  <script src="app.js?v=20261223p"></script>
+  <script src="app.js?v=20261223q"></script>
   <script>
     (function () {
       const A = window.App;
@@ -488,7 +489,8 @@
       let selectedCalDate = toLocalDateKey(nowDate);
       let weekStartDate = startOfWeek(nowDate);
 
-      if (A.wakeBackend) A.wakeBackend();
+      const TEMPLATE_PLACEHOLDER_RE = /(?:\{\{[^}\n]+\}\}|\[(?:[^\]\n]*[\s/][^\]\n]*|(?:insert|tbd|todo|placeholder|your|number|unit)[^\]]*)\])/i;
+      let linkPreviewTimer = null;
       const initState = A.getState();
       initState.profile = Object.assign({ name: '', initials: '', role: '' }, initState.profile || {});
       initState.accounts = initState.accounts || {};
@@ -526,6 +528,11 @@
         storyLinkLabel: '',
         storyLinkUrl: '',
         linkUrl: '',
+        linkInFirstComment: false,
+        linkPreview: null,
+        linkPreviewUrl: '',
+        linkPreviewLoading: false,
+        linkPreviewError: '',
         approved: false
       };
 
@@ -550,7 +557,9 @@
             storyLinkLabel: draft.storyLinkLabel,
             storyLinkUrl: draft.storyLinkUrl,
             autoComment: draft.autoComment,
-            showAutoComment: draft.showAutoComment
+            showAutoComment: draft.showAutoComment,
+            linkUrl: draft.linkUrl,
+            linkInFirstComment: !!draft.linkInFirstComment
           }));
         } catch (e) {}
       }
@@ -560,7 +569,7 @@
       try {
         const savedDraft = JSON.parse(localStorage.getItem(ACTIVE_DRAFT_KEY) || 'null');
         if (savedDraft && typeof savedDraft === 'object') {
-          ['category','composerMode','aiAdapt','headline','body','threadPosts','targetPlatforms','previewPlatform','captions','skipped','scheduledFor','storyText','storyFont','storyTheme','storyLinkLabel','storyLinkUrl','autoComment','showAutoComment'].forEach(k => {
+          ['category','composerMode','aiAdapt','headline','body','threadPosts','targetPlatforms','previewPlatform','captions','skipped','scheduledFor','storyText','storyFont','storyTheme','storyLinkLabel','storyLinkUrl','autoComment','showAutoComment','linkUrl','linkInFirstComment'].forEach(k => {
             if (savedDraft[k] !== undefined && savedDraft[k] !== null) draft[k] = savedDraft[k];
           });
         }
@@ -937,6 +946,111 @@
         `;
       }
 
+      function renderLinkPreviewBox(preview, opts) {
+        const o = opts || {};
+        if (o.loading) {
+          return '<div style="border:1px solid var(--lx-border);border-radius:10px;padding:10px 12px;background:var(--lx-canvas);font-size:12px;color:var(--lx-muted);">Fetching link preview…</div>';
+        }
+        if (o.error) {
+          return `<div style="border:1px solid var(--lx-border);border-radius:10px;padding:9px 12px;background:var(--lx-canvas);font-size:12px;color:var(--lx-muted);">Link preview unavailable (${esc(o.error)}) — URL will still attach to your post.</div>`;
+        }
+        if (!preview || !preview.url) return '';
+        const safeHref = safeMediaUrl(preview.url);
+        if (!safeHref) return '';
+        const safeImg = safeMediaUrl(preview.image_url);
+        let host = '';
+        try { host = new URL(preview.url).hostname.replace(/^www\./, ''); } catch (_) {}
+        const siteLabel = String(preview.site_name || host || '').trim();
+        const title = String(preview.title || host || preview.url).trim();
+        const desc = String(preview.description || '').trim();
+        return `
+          <a href="${safeHref}" target="_blank" rel="noopener noreferrer" style="display:flex;align-items:stretch;gap:12px;border:1px solid var(--lx-border);border-radius:11px;overflow:hidden;background:var(--lx-canvas);text-decoration:none;color:inherit;margin-top:${o.compact ? '10px' : '0'};">
+            ${safeImg ? `<div style="width:${o.compact ? '88px' : '96px'};min-height:76px;flex-shrink:0;background:var(--lx-subtle);overflow:hidden;"><img src="${safeImg}" alt="" style="width:100%;height:100%;object-fit:cover;display:block;"></div>` : ''}
+            <div style="padding:10px 12px;min-width:0;flex:1;display:flex;flex-direction:column;justify-content:center;gap:3px;">
+              ${siteLabel ? `<div style="font-size:10.5px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;color:var(--lx-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(siteLabel)}</div>` : ''}
+              <div style="font-size:13px;font-weight:600;color:var(--lx-ink);line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">${esc(title)}</div>
+              ${desc ? `<div style="font-size:11.5px;color:var(--lx-muted);line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">${esc(desc)}</div>` : ''}
+            </div>
+          </a>
+        `;
+      }
+
+      function applyTemplateWithVariablePrompt(tpl, onDone) {
+        if (!tpl) return;
+        const tplTags = Array.isArray(tpl.hashtags) ? tpl.hashtags.map(h => String(h).startsWith('#') ? h : '#' + h).join(' ') : String(tpl.hashtags || '').trim();
+        const rawHeadline = String(tpl.headline || tpl.title || '');
+        const rawBody = String(tpl.body || '');
+        const globalRe = new RegExp(TEMPLATE_PLACEHOLDER_RE.source, 'gi');
+        const tokens = [];
+        const seen = new Set();
+        [rawHeadline, rawBody].forEach(txt => {
+          let m;
+          globalRe.lastIndex = 0;
+          while ((m = globalRe.exec(txt)) !== null) {
+            const tok = m[0];
+            if (!seen.has(tok)) { seen.add(tok); tokens.push(tok); }
+          }
+        });
+
+        function applyValues(replacements, filledAny) {
+          let nextHeadline = rawHeadline;
+          let nextBody = rawBody;
+          Object.keys(replacements || {}).forEach(tok => {
+            const val = String(replacements[tok] || '').trim();
+            if (!val) return;
+            nextHeadline = nextHeadline.split(tok).join(val);
+            nextBody = nextBody.split(tok).join(val);
+          });
+          if (tpl.category && A.AUTONOMY_CATEGORIES.includes(tpl.category)) draft.category = tpl.category;
+          draft.headline = nextHeadline;
+          draft.body = tplTags ? (nextBody.trim() + '\n\n' + tplTags) : nextBody;
+          draft.captions = {};
+          draft.approved = false;
+          space = 'write';
+          markSaved();
+          render();
+          A.toast(filledAny ? 'Template loaded with your custom values!' : 'Template loaded — replace bracketed [placeholders] before publishing.');
+          if (onDone) onDone();
+        }
+
+        if (!tokens.length || typeof A.openModal !== 'function') {
+          applyValues({}, false);
+          return;
+        }
+
+        const fieldsHtml = tokens.map((tok, i) => `
+          <div style="display:grid;gap:5px;">
+            <label class="field-label" for="tpl-var-${i}">${esc(tok)}</label>
+            <input type="text" class="input" id="tpl-var-${i}" data-tpl-tok="${esc(tok)}" placeholder="Value for ${esc(tok)}…">
+          </div>
+        `).join('');
+
+        A.openModal({
+          title: 'Fill Template Placeholders — ' + esc(tpl.title || tpl.headline || 'Template'),
+          bodyHtml: `<div style="display:grid;gap:12px;"><div class="small muted">Fill any placeholders below before loading into Write, or leave blank to edit them inline in the composer.</div>${fieldsHtml}</div>`,
+          footerHtml: `
+            <button type="button" class="btn btn-secondary" id="tpl-var-raw">Load Raw</button>
+            <button type="button" class="btn btn-primary" id="tpl-var-apply">Apply to Composer</button>
+          `
+        });
+
+        const firstEl = document.getElementById('tpl-var-0');
+        if (firstEl) setTimeout(() => firstEl.focus(), 20);
+        const rawBtn = document.getElementById('tpl-var-raw');
+        if (rawBtn) rawBtn.onclick = () => { if (A.closeModal) A.closeModal(); applyValues({}, false); };
+        const applyBtn = document.getElementById('tpl-var-apply');
+        if (applyBtn) applyBtn.onclick = () => {
+          const map = {};
+          let filledAny = false;
+          document.querySelectorAll('[data-tpl-tok]').forEach(inp => {
+            const val = String(inp.value || '').trim();
+            if (val) { map[inp.dataset.tplTok] = val; filledAny = true; }
+          });
+          if (A.closeModal) A.closeModal();
+          applyValues(map, filledAny);
+        };
+      }
+
       function renderNativePreviewCard(s, previewPid, previewPlat, previewAcc, caption, isSkipped) {
         const avatarHtml = `<span class="avatar-chip" style="overflow:hidden;width:32px;height:32px;font-size:12px;">${s.profile.avatarUrl ? `<img src="${esc(s.profile.avatarUrl)}" alt="" style="width:100%;height:100%;object-fit:cover;">` : esc(s.profile.initials || 'LX')}</span>`;
         const _rawProfName = String(s.profile.name || '').trim();
@@ -1087,6 +1201,7 @@
               </div>
               <textarea class="preview-caption-input" id="preview-caption-input" aria-label="${esc(previewPlat.name)} caption preview" rows="5">${esc(caption)}</textarea>
               ${mediaMosaic}
+              <div id="native-preview-link-slot">${(draft.category === 'Link' && String(draft.linkUrl || '').trim() && draft.linkPreview && String(draft.linkPreviewUrl || '').trim() === String(draft.linkUrl || '').trim() && ['li', 'x', 'fb'].includes(previewPid)) ? renderLinkPreviewBox(draft.linkPreview, { compact: true }) : ''}</div>
             </div>
             <div class="native-action-bar">${actionBarHtml}</div>
           </div>
@@ -1177,7 +1292,11 @@
             ${draft.category === 'Link' ? `
             <div>
               <label class="field-label" for="w-link-url">Link URL</label>
-              <input type="url" class="input" id="w-link-url" value="${esc(draft.linkUrl || '')}" placeholder="Enter URL...">
+              <div style="display:flex;gap:8px;align-items:center;">
+                <input type="url" class="input" id="w-link-url" value="${esc(draft.linkUrl || '')}" placeholder="https://example.com/post" style="flex:1;">
+                <button type="button" class="btn btn-secondary btn-sm" id="fetch-link-preview-btn" style="height:38px;white-space:nowrap;">${draft.linkPreviewLoading ? 'Fetching…' : 'Preview Link'}</button>
+              </div>
+              <div id="w-link-preview-slot" style="margin-top:8px;">${renderLinkPreviewBox(draft.linkPreviewUrl === String(draft.linkUrl || '').trim() ? draft.linkPreview : null, { loading: draft.linkPreviewLoading, error: draft.linkPreviewError })}</div>
               <label style="display:inline-flex;align-items:center;gap:8px;margin-top:8px;font-size:12.5px;color:var(--lx-muted);cursor:pointer;">
                 <input type="checkbox" id="w-link-first-comment" ${draft.linkInFirstComment ? 'checked' : ''}>
                 <span>Put link in First Comment on LinkedIn, Instagram &amp; Facebook (better organic reach)</span>
@@ -1214,7 +1333,7 @@
           return getCaption(pid).length > (A.PLATFORM_LIMITS[pid] || 3000);
         });
         const liveReady = activeTargets.filter(id => s.accounts[id] && s.accounts[id].connected);
-        const placeholderMatch = (sourceJoined + ' ' + activeTargets.map(pid => getCaption(pid)).join(' ')).match(/\[(?:[^\]\n]*[\s/][^\]\n]*|(?:insert|tbd|todo|placeholder|your)[^\]]*)\]/i);
+        const placeholderMatch = (sourceJoined + ' ' + activeTargets.map(pid => getCaption(pid)).join(' ')).match(TEMPLATE_PLACEHOLDER_RE);
         const preflightBlockers = [];
         if (!hasContent) preflightBlockers.push('Write a headline or body first');
         if (placeholderMatch) preflightBlockers.push('Replace template placeholder ' + placeholderMatch[0] + ' before publishing');
@@ -4336,15 +4455,72 @@
           const addThreadBtn = document.getElementById('add-thread-post-btn');
           if (addThreadBtn) addThreadBtn.onclick = () => { draft.threadPosts.push(''); render(); };
 
-          document.querySelectorAll('[data-cat]').forEach(btn => { btn.onclick = () => { draft.category = btn.dataset.cat; render(); }; });
-          const linkUrlEl = document.getElementById('w-link-url');
-          if (linkUrlEl) linkUrlEl.oninput = () => {
-            draft.linkUrl = linkUrlEl.value;
-            if (draft.linkInFirstComment && draft.linkUrl.trim()) {
-              draft.showAutoComment = true;
-              draft.autoComment = draft.linkUrl.trim();
+          async function runLinkPreviewFetch(force) {
+            const rawUrl = String(draft.linkUrl || '').trim();
+            if (!/^https?:\/\/\S+/i.test(rawUrl)) {
+              draft.linkPreviewLoading = false;
+              draft.linkPreviewError = force ? 'Enter a valid http(s) URL first' : '';
+              draft.linkPreview = null;
+              draft.linkPreviewUrl = '';
+              const slot = document.getElementById('w-link-preview-slot');
+              if (slot) slot.innerHTML = renderLinkPreviewBox(null, { error: draft.linkPreviewError });
+              return;
             }
-            markSaved();
+            if (!force && draft.linkPreviewUrl === rawUrl && (draft.linkPreview || draft.linkPreviewLoading)) return;
+            if (typeof A.fetchLinkPreview !== 'function') return;
+            draft.linkPreviewLoading = true;
+            draft.linkPreviewError = '';
+            const slot = document.getElementById('w-link-preview-slot');
+            if (slot) slot.innerHTML = renderLinkPreviewBox(null, { loading: true });
+            try {
+              const res = await A.fetchLinkPreview(rawUrl);
+              if (String(draft.linkUrl || '').trim() !== rawUrl) return;
+              const previewObj = (res && res.preview) ? res.preview : (res && res.url ? res : null);
+              draft.linkPreview = previewObj;
+              draft.linkPreviewUrl = rawUrl;
+              draft.linkPreviewError = previewObj ? '' : 'No preview metadata returned';
+            } catch (e) {
+              if (String(draft.linkUrl || '').trim() !== rawUrl) return;
+              draft.linkPreview = null;
+              draft.linkPreviewUrl = rawUrl;
+              draft.linkPreviewError = (e && e.message) ? e.message : 'Preview request failed';
+            } finally {
+              draft.linkPreviewLoading = false;
+              const curSlot = document.getElementById('w-link-preview-slot');
+              if (curSlot) curSlot.innerHTML = renderLinkPreviewBox(draft.linkPreviewUrl === String(draft.linkUrl || '').trim() ? draft.linkPreview : null, { error: draft.linkPreviewError });
+              const navSlot = document.getElementById('native-preview-link-slot');
+              if (navSlot) navSlot.innerHTML = (draft.category === 'Link' && ['li', 'x', 'fb'].includes(draft.previewPlatform) && draft.linkPreview && draft.linkPreviewUrl === String(draft.linkUrl || '').trim()) ? renderLinkPreviewBox(draft.linkPreview, { compact: true }) : '';
+              if (document.activeElement && document.activeElement.id !== 'w-link-url') render();
+            }
+          }
+
+          document.querySelectorAll('[data-cat]').forEach(btn => {
+            btn.onclick = () => {
+              draft.category = btn.dataset.cat;
+              render();
+              if (draft.category === 'Link' && String(draft.linkUrl || '').trim()) runLinkPreviewFetch(false);
+            };
+          });
+          const linkUrlEl = document.getElementById('w-link-url');
+          if (linkUrlEl) {
+            linkUrlEl.oninput = () => {
+              draft.linkUrl = linkUrlEl.value;
+              draft.linkPreviewError = '';
+              if (draft.linkInFirstComment && draft.linkUrl.trim()) {
+                draft.showAutoComment = true;
+                draft.autoComment = draft.linkUrl.trim();
+              }
+              markSaved();
+              if (linkPreviewTimer) clearTimeout(linkPreviewTimer);
+              if (/^https?:\/\/[^/\s]+\.[^/\s]+/i.test(draft.linkUrl.trim())) {
+                linkPreviewTimer = setTimeout(() => runLinkPreviewFetch(false), 650);
+              }
+            };
+          }
+          const fetchPreviewBtn = document.getElementById('fetch-link-preview-btn');
+          if (fetchPreviewBtn) fetchPreviewBtn.onclick = () => {
+            if (linkPreviewTimer) clearTimeout(linkPreviewTimer);
+            runLinkPreviewFetch(true);
           };
           const linkFcEl = document.getElementById('w-link-first-comment');
           if (linkFcEl) linkFcEl.onchange = () => {
@@ -4863,11 +5039,27 @@
           document.querySelectorAll('[data-retry-failed]').forEach(btn => {
             btn.onclick = async () => {
               if (!window.confirm('Retry only the failed destination(s) for this post?')) return;
-              try { await A.retryFailedPublication(btn.dataset.retryFailed); await A.syncBackendPublications(); render(); } catch (e) {}
+              try {
+                await A.retryFailedPublication(btn.dataset.retryFailed);
+                await A.syncBackendPublications();
+                render();
+              } catch (e) {
+                console.error('[LIFTX retryFailed]', e);
+                A.toast((e && e.message) || 'Could not retry failed destinations.', true);
+              }
             };
           });
           document.querySelectorAll('[data-cancel-pub]').forEach(btn => {
-            btn.onclick = async () => { try { await A.cancelPublication(btn.dataset.cancelPub, Number(btn.dataset.rev) || 1); await A.syncBackendPublications(); render(); } catch (e) {} };
+            btn.onclick = async () => {
+              try {
+                await A.cancelPublication(btn.dataset.cancelPub, Number(btn.dataset.rev) || 1);
+                await A.syncBackendPublications();
+                render();
+              } catch (e) {
+                console.error('[LIFTX cancelPub]', e);
+                A.toast((e && e.message) || 'Could not cancel scheduled post.', true);
+              }
+            };
           });
           document.querySelectorAll('[data-approve-q]').forEach(btn => {
             btn.onclick = () => {
@@ -5004,11 +5196,8 @@
           });
           document.querySelectorAll('[data-use-tpl]').forEach(btn => {
             btn.onclick = () => {
-              const tpl = A.getState().templates.find(t => t.id === btn.dataset.useTpl); if (!tpl) return;
-              const tplTags = Array.isArray(tpl.hashtags) ? tpl.hashtags.map(h => String(h).startsWith('#') ? h : '#' + h).join(' ') : String(tpl.hashtags || '').trim();
-              draft.headline = tpl.headline;
-              draft.body = tplTags ? (String(tpl.body || '').trim() + '\n\n' + tplTags) : (tpl.body || '');
-              draft.captions = {}; draft.approved = false; space = 'write'; A.toast('Template loaded — replace bracketed [placeholders] before publishing.'); render();
+              const tpl = A.getState().templates.find(t => t.id === btn.dataset.useTpl);
+              applyTemplateWithVariablePrompt(tpl);
             };
           });
         }
@@ -5750,15 +5939,7 @@
             const list = Array.isArray(st.templates) ? st.templates : [];
             const tpl = findLibraryDraft(list.map(t => ({ ...t, headline: t.title || t.headline })), p) || list[0];
             if (!tpl) { A.toast('Template not found', true); act.statusNote = 'Not found'; return false; }
-            const tplTags = Array.isArray(tpl.hashtags) ? tpl.hashtags.map(h => String(h).startsWith('#') ? h : '#' + h).join(' ') : String(tpl.hashtags || '').trim();
-            draft.headline = tpl.headline || tpl.title || '';
-            draft.body = tplTags ? (String(tpl.body || '').trim() + '\n\n' + tplTags) : (tpl.body || '');
-            draft.captions = {};
-            draft.approved = false;
-            space = 'write';
-            markSaved();
-            A.toast('Template loaded — edit [placeholders] before publishing.');
-            render();
+            applyTemplateWithVariablePrompt(tpl);
             act.statusNote = 'Template loaded';
             return true;
           }
