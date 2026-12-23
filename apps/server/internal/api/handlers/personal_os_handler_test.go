@@ -10,12 +10,16 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/ai"
+	"github.com/openpost/backend/internal/api/middleware"
+	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/personalos"
 )
 
@@ -1189,5 +1193,92 @@ func TestPersonalOSHandler_PillarSlotSkipUpdatesInMemoryCache(t *testing.T) {
 	}
 	if queuedList.Total != 0 || len(queuedList.Slots) != 0 {
 		t.Fatalf("expected 0 draft_queued slots after skip, got %+v", queuedList)
+	}
+}
+
+func TestLinkPreviewSecurityAndHTMLParser(t *testing.T) {
+	blockedIPs := []string{
+		"127.0.0.1", "10.0.0.1", "172.16.5.10", "192.168.1.1",
+		"169.254.169.254", "100.64.0.1", "0.0.0.0", "::1", "fc00::1", "fe80::1", "::ffff:127.0.0.1",
+	}
+	for _, raw := range blockedIPs {
+		addr := netip.MustParseAddr(raw)
+		if isPublicPreviewIP(addr) {
+			t.Fatalf("expected non-public IP %s to be blocked", raw)
+		}
+	}
+	if !isPublicPreviewIP(netip.MustParseAddr("93.184.216.34")) {
+		t.Fatal("expected public IPv4 93.184.216.34 to be allowed")
+	}
+
+	blockedURLs := []string{
+		"",
+		"file:///etc/passwd",
+		"javascript:alert(1)",
+		"http://localhost/admin",
+		"https://internal.service.local/secret",
+		"https://user:pass@example.com/private",
+		"http://169.254.169.254/latest/meta-data",
+	}
+	for _, raw := range blockedURLs {
+		if _, err := validatePublicPreviewURL(raw); err == nil {
+			t.Fatalf("expected URL %q to be rejected", raw)
+		}
+	}
+
+	base, err := url.Parse("https://example.com/posts/launch")
+	if err != nil {
+		t.Fatal(err)
+	}
+	htmlDoc := `<!doctype html><html><head>
+		<title>Fallback Title</title>
+		<meta property="og:title" content="  LIFTX  Launch Story ">
+		<meta name="description" content="Write once and publish calmly.">
+		<meta property="og:image" content="/assets/card.png">
+		<meta property="og:site_name" content="Example Blog">
+	</head><body></body></html>`
+	title, desc, img, site := parseLinkPreviewHTML(base, strings.NewReader(htmlDoc))
+	if title != "LIFTX Launch Story" || desc != "Write once and publish calmly." || img != "https://example.com/assets/card.png" || site != "Example Blog" {
+		t.Fatalf("unexpected parsed metadata: title=%q desc=%q img=%q site=%q", title, desc, img, site)
+	}
+}
+
+func TestPersonalOSHandler_WorkspaceAccessEnforced(t *testing.T) {
+	db := newHandlerSchemaTestDB(t)
+	now := time.Now().UTC()
+	for _, rec := range []any{
+		&models.User{ID: "user-a", Email: "a@example.com", PasswordHash: "hash", CreatedAt: now},
+		&models.User{ID: "user-b", Email: "b@example.com", PasswordHash: "hash", CreatedAt: now},
+		&models.Organization{ID: "org-a", Name: "Org A", CreatedByID: "user-a", CreatedAt: now, UpdatedAt: now},
+		&models.OrganizationMember{OrganizationID: "org-a", UserID: "user-a", Role: models.OrganizationRoleOwner, CreatedAt: now},
+		&models.Workspace{ID: "ws-a", OrganizationID: "org-a", Name: "Workspace A", CreatedAt: now},
+		&models.WorkspaceMember{WorkspaceID: "ws-a", UserID: "user-a", Role: models.WorkspaceRoleAdmin, Status: models.WorkspaceMemberStatusActive, CreatedAt: now},
+	} {
+		if _, err := db.NewInsert().Model(rec).Exec(context.Background()); err != nil {
+			t.Fatalf("seed record: %v", err)
+		}
+	}
+
+	h := NewPersonalOSHandler(nil, nil)
+	h.SetDB(db)
+
+	ctxA := context.WithValue(context.Background(), middleware.UserIDKey, "user-a")
+	ctxB := context.WithValue(context.Background(), middleware.UserIDKey, "user-b")
+
+	putIn := &WorkspaceStatePutInput{}
+	putIn.Body.WorkspaceID = "ws-a"
+	putIn.Body.State = map[string]any{"theme": "dark"}
+	if _, err := h.handlePutWorkspaceState(ctxB, putIn); err == nil {
+		t.Fatal("expected cross-tenant PUT /workspace-state to be denied for user-b")
+	}
+	if _, err := h.handleGetWorkspaceState(ctxB, &WorkspaceStateGetInput{WorkspaceID: "ws-a"}); err == nil {
+		t.Fatal("expected cross-tenant GET /workspace-state to be denied for user-b")
+	}
+	if _, err := h.handlePutWorkspaceState(ctxA, putIn); err != nil {
+		t.Fatalf("expected owner PUT /workspace-state to succeed for user-a, got %v", err)
+	}
+	got, err := h.handleGetWorkspaceState(ctxA, &WorkspaceStateGetInput{WorkspaceID: "ws-a"})
+	if err != nil || got.Body.State["theme"] != "dark" {
+		t.Fatalf("expected owner GET /workspace-state to return saved state, got %+v err=%v", got, err)
 	}
 }

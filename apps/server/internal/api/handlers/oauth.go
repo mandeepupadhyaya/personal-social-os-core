@@ -347,6 +347,8 @@ type AccountResponse struct {
 	AccountAvatarURL       string     `json:"account_avatar_url" doc:"Account avatar URL"`
 	InstanceURL            string     `json:"instance_url" doc:"Instance URL (Mastodon/Bluesky)"`
 	IsActive               bool       `json:"is_active" doc:"Whether the account is active"`
+	TokenExpiresAt         *time.Time `json:"token_expires_at,omitempty" doc:"When the current OAuth access token expires (metadata only)"`
+	GrantedScopes          []string   `json:"granted_scopes,omitempty" doc:"Granted OAuth scopes recorded for this account"`
 	LimitProfile           string     `json:"limit_profile,omitempty" enum:"standard,x-premium" doc:"Account-specific publishing limit profile"`
 	CapabilityCheckedAt    *time.Time `json:"capability_checked_at,omitempty" doc:"When account-specific publishing limits were last verified"`
 	ThreadRepliesSupported bool       `json:"thread_replies_supported" doc:"Whether this account supports thread replies in current server config"`

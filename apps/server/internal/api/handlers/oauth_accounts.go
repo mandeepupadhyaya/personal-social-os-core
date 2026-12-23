@@ -494,6 +494,15 @@ func accountResponse(acc models.SocialAccount, disableLinkedInThreadReplies bool
 		capabilityState["instagram_account_type"],
 		capabilityState["connection_type"],
 	)
+	var tokenExpiresAt *time.Time
+	if !acc.TokenExpiresAt.IsZero() {
+		exp := acc.TokenExpiresAt.UTC()
+		tokenExpiresAt = &exp
+	}
+	var grantedScopes []string
+	if fields := strings.Fields(strings.TrimSpace(acc.GrantedScopes)); len(fields) > 0 {
+		grantedScopes = fields
+	}
 
 	return AccountResponse{
 		ID:                     acc.ID,
@@ -505,6 +514,8 @@ func accountResponse(acc models.SocialAccount, disableLinkedInThreadReplies bool
 		AccountAvatarURL:       acc.AccountAvatarURL,
 		InstanceURL:            acc.InstanceURL,
 		IsActive:               acc.IsActive,
+		TokenExpiresAt:         tokenExpiresAt,
+		GrantedScopes:          grantedScopes,
 		LimitProfile:           accountLimitProfile(acc),
 		CapabilityCheckedAt:    capabilityCheckedAt,
 		ThreadRepliesSupported: threadRepliesSupported,
