@@ -203,6 +203,12 @@
         backend: s.backend || null
       };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(minimal));
+      if (typeof document !== 'undefined') {
+        const isSignedInFlag = Boolean(s && (s.sessionActive || (s.auth && s.auth.signedIn)));
+        document.cookie = isSignedInFlag
+          ? 'liftx_signed_in=1; Path=/; Secure; SameSite=Lax; Max-Age=2592000'
+          : 'liftx_signed_in=; Path=/; Secure; SameSite=Lax; Max-Age=0';
+      }
     } catch (e) {}
   }
 
