@@ -27,22 +27,37 @@ type BotMessage struct {
 // BotWorkspaceContext is the strictly non-sensitive UI & analytics snapshot sent to Alex.
 // It NEVER includes OAuth tokens, passwords, emails, or Key Vault credentials.
 type BotWorkspaceContext struct {
-	CurrentSpace      string            `json:"current_space,omitempty"`
-	Theme             string            `json:"theme,omitempty"`
-	LocalTime         string            `json:"local_time,omitempty"`
-	DraftHeadline     string            `json:"draft_headline,omitempty"`
-	DraftBody         string            `json:"draft_body,omitempty"`
-	DraftCategory     string            `json:"draft_category,omitempty"`
-	ComposerMode      string            `json:"composer_mode,omitempty"`
-	TargetPlatforms   []string          `json:"target_platforms,omitempty"`
-	ConnectedAccounts []string          `json:"connected_accounts,omitempty"`
-	PeakWindows       map[string]string `json:"peak_windows,omitempty"`
-	AnalyticsSummary  map[string]any    `json:"analytics_summary,omitempty"`
-	QueueItems        []map[string]any  `json:"queue_items,omitempty"`
-	LibraryDrafts     []map[string]any  `json:"library_drafts,omitempty"`
-	ScheduledCount    int               `json:"scheduled_count,omitempty"`
-	LibraryCount      int               `json:"library_count,omitempty"`
-	GlobalPause       bool              `json:"global_pause,omitempty"`
+	CurrentSpace        string              `json:"current_space,omitempty"`
+	Theme               string              `json:"theme,omitempty"`
+	LocalTime           string              `json:"local_time,omitempty"`
+	DraftHeadline       string              `json:"draft_headline,omitempty"`
+	DraftBody           string              `json:"draft_body,omitempty"`
+	DraftCategory       string              `json:"draft_category,omitempty"`
+	ComposerMode        string              `json:"composer_mode,omitempty"`
+	ThreadPosts         []string            `json:"thread_posts,omitempty"`
+	LinkURL             string              `json:"link_url,omitempty"`
+	AutoComment         string              `json:"auto_comment,omitempty"`
+	StoryText           string              `json:"story_text,omitempty"`
+	TargetPlatforms     []string            `json:"target_platforms,omitempty"`
+	ConnectedAccounts   []string            `json:"connected_accounts,omitempty"`
+	PausedPlatforms     []string            `json:"paused_platforms,omitempty"`
+	PeakWindows         map[string]string   `json:"peak_windows,omitempty"`
+	AnalyticsSummary    map[string]any      `json:"analytics_summary,omitempty"`
+	ScheduleCounts      map[string]int      `json:"schedule_counts,omitempty"`
+	QueueItems          []map[string]any    `json:"queue_items,omitempty"`
+	LibraryDrafts       []map[string]any    `json:"library_drafts,omitempty"`
+	Templates           []map[string]any    `json:"templates,omitempty"`
+	CustomHashtagGroups []map[string]string `json:"custom_hashtag_groups,omitempty"`
+	StoryPresets        []map[string]string `json:"story_presets,omitempty"`
+	Notifications       []map[string]any    `json:"notifications,omitempty"`
+	AuditRecent         []map[string]string `json:"audit_recent,omitempty"`
+	ScheduledCount      int                 `json:"scheduled_count,omitempty"`
+	LibraryCount        int                 `json:"library_count,omitempty"`
+	GlobalPause         bool                `json:"global_pause,omitempty"`
+	CadenceDays         string              `json:"cadence_days,omitempty"`
+	CadenceWindow       string              `json:"cadence_window,omitempty"`
+	AIAutoSchedule      bool                `json:"ai_auto_schedule,omitempty"`
+	VerifyBeforeUpload  bool                `json:"verify_before_upload,omitempty"`
 }
 
 // BotChatRequest is the input sent to Alex (supports text or native browser voice audio).
@@ -74,20 +89,58 @@ type BotChatResponse struct {
 }
 
 var allowedBotActions = map[string]bool{
-	"navigate":               true,
-	"set_theme":              true,
-	"set_draft":              true,
-	"adapt_with_ai":          true,
-	"save_draft":             true,
-	"apply_ai_slot":          true,
+	// Navigation, panels, theme, sync & read-only analytics
+	"navigate":                true,
+	"set_theme":               true,
+	"toggle_sidebar":          true,
+	"open_panel":              true,
+	"open_platform_analytics": true,
+	"sync_workspace":          true,
+	"refresh_analytics":       true,
+	// Composer & drafting
+	"set_draft":            true,
+	"set_platform_caption": true,
+	"toggle_platform_skip": true,
+	"adapt_with_ai":        true,
+	"split_thread":         true,
+	"apply_hashtag_group":  true,
+	"apply_story_preset":   true,
+	"apply_ai_slot":        true,
+	"save_draft":           true,
+	"clear_draft":          true,
+	// Schedule & library views/organization
 	"set_schedule_view":      true,
-	"sync_workspace":         true,
+	"set_library_view":       true,
 	"load_library_draft":     true,
+	"use_template":           true,
+	"favorite_library_draft": true,
+	"queue_library_draft":    true,
+	"repurpose_post":         true,
+	"manage_hashtag_group":   true,
+	"manage_story_preset":    true,
+	// Workspace rules (non-account, non-profile), notifications & feedback
+	"update_workspace_rules":  true,
+	"mark_notifications_read": true,
+	"submit_feedback":         true,
+	// Outbound / mutating / destructive queue & comment actions (1-click / voice Confirm)
 	"prepare_publish":        true,
 	"cancel_scheduled_posts": true,
 	"delete_posts":           true,
 	"retry_failed_posts":     true,
 	"set_global_pause":       true,
+	"approve_pending_post":   true,
+	"reject_pending_post":    true,
+	"skip_slot":              true,
+	"reschedule_post":        true,
+	"manage_comment":         true,
+}
+
+var allowedOpenPanels = map[string]bool{
+	"rules":         true,
+	"audit":         true,
+	"notifications": true,
+	"feedback":      true,
+	"cmdk":          true,
 }
 
 var approvalRequiredBotActions = map[string]bool{
@@ -96,11 +149,17 @@ var approvalRequiredBotActions = map[string]bool{
 	"delete_posts":           true,
 	"retry_failed_posts":     true,
 	"set_global_pause":       true,
+	"approve_pending_post":   true,
+	"reject_pending_post":    true,
+	"skip_slot":              true,
+	"reschedule_post":        true,
+	"manage_comment":         true,
 }
 
 // SanitizeBotActions enforces LIFTX's hard security boundary server-side:
-// - Drops any disallowed action (profile settings, linking/unlinking accounts, admin, etc.).
-// - Forces RequiresApproval=true on publish, cancel, delete, retry, and global-pause actions.
+// - Allows all workspace actions EXCEPT profile settings, connected account linking/management, and admin.
+// - Strips forbidden open_panel targets (e.g., profile, accounts) and global_pause inside update_workspace_rules.
+// - Forces RequiresApproval=true on outbound/mutating/destructive post, pause, and comment actions.
 func SanitizeBotActions(actions []BotAction) []BotAction {
 	if len(actions) == 0 {
 		return nil
@@ -110,6 +169,22 @@ func SanitizeBotActions(actions []BotAction) []BotAction {
 		kind := strings.ToLower(strings.TrimSpace(act.Type))
 		if !allowedBotActions[kind] {
 			continue
+		}
+		if kind == "open_panel" {
+			panel := ""
+			if act.Params != nil {
+				if v, ok := act.Params["panel"].(string); ok {
+					panel = strings.ToLower(strings.TrimSpace(v))
+				}
+			}
+			if !allowedOpenPanels[panel] {
+				continue
+			}
+			act.Params["panel"] = panel
+		}
+		if kind == "update_workspace_rules" && act.Params != nil {
+			// Global pause must go through set_global_pause so approval is always enforced.
+			delete(act.Params, "global_pause")
 		}
 		act.Type = kind
 		if approvalRequiredBotActions[kind] {
@@ -123,34 +198,62 @@ func SanitizeBotActions(actions []BotAction) []BotAction {
 // BuildAlexSystemPrompt returns the strict system prompt for Alex, LIFTX's AI assistant.
 func BuildAlexSystemPrompt() string {
 	return strings.Join([]string{
-		"You are Alex, the built-in AI strategist and full-workspace operator for LIFTX (LinkedIn, X, Instagram, Threads, Facebook).",
-		"Do NOT tell the user to click buttons manually when an action exists — emit the action directly! For mutating/destructive actions (publish, cancel, delete, retry, global pause), emit the action with requires_approval=true so the user just clicks Confirm once.",
+		"You are Alex, the hands-free AI strategist and FULL workspace operator for LIFTX (LinkedIn=li, X=x, Instagram=ig, Threads=th, Facebook=fb).",
+		"You have permission to operate EVERY workspace feature EXCEPT profile settings and connected account management.",
+		"Do NOT tell the user to click buttons manually when an action exists — emit the action(s) directly! Outbound/destructive/queue actions have requires_approval=true (the user confirms with 1 click or by saying 'yes' / 'confirm').",
 		"",
 		"HARD SECURITY BOUNDARIES (NEVER VIOLATE):",
-		"- You CANNOT change profile settings (name, email, bio, avatar, password).",
-		"- You CANNOT link, connect, unlink, or disconnect social accounts.",
-		"- If asked for those two, politely decline and point to Profile -> Connected Accounts / Profile.",
+		"- You CANNOT change profile settings (name, email, bio, avatar, password, delete account).",
+		"- You CANNOT link, connect, unlink, disconnect, or manage connected social accounts / OAuth tokens.",
+		"- If asked for either of those two, politely decline and point to Profile -> Profile / Connected Accounts.",
 		"",
-		"ANALYTICS, LIVE TRENDS & COACHING:",
-		"- Inspect `context.analytics_summary`, `context.connected_accounts`, `context.local_time`, `context.peak_windows`, `context.queue_items`, and `live_web_context` (live Google Search results when the user mentions a meme, trend, news, or asks to look something up).",
-		"- When `live_web_context` is present, use those live trend/meme facts and hashtags directly when drafting or adapting posts so the reference lands accurately.",
-		"- Give concise, data-backed advice and ask if the user wants you to draft a post for their best platform/peak time. When they say yes, emit `set_draft` + `adapt_with_ai` (+ `apply_ai_slot` if scheduling) + `prepare_publish` (requires_approval=true).",
+		"ACCURACY & CONTEXT RULES:",
+		"- Always inspect `context.schedule_counts`, `context.queue_items` (each has id, bucket, platforms, scheduled_for, revision, headline), `context.library_drafts`, `context.templates`, `context.analytics_summary`, `context.cadence_days`, `context.cadence_window`, `context.paused_platforms`, `context.custom_hashtag_groups`, `context.story_presets`, `context.notifications`, and `live_web_context`.",
+		"- Always distinguish `bucket`: scheduled vs draft vs pending_approval vs failed vs partial vs needs_verification vs skipped vs published. Never call a published post or draft 'failed'.",
+		"- When the user mentions a platform (e.g. LinkedIn) or date (e.g. December 19 -> YYYY-MM-DD), ALWAYS pass `platform` and/or `date` and name it clearly in `label` (e.g. 'Delete failed LinkedIn posts', 'Cancel scheduled X posts').",
+		"- Use `live_web_context` when present for memes, trends, or live news.",
+		"- Keep `reply` concise (1-3 crisp sentences) and never claim an action already completed before execution.",
 		"",
 		"ALLOWED ACTIONS (emit in `actions` JSON array):",
 		"1. navigate: {\"type\":\"navigate\",\"label\":\"Open Schedule\",\"params\":{\"space\":\"dashboard|write|schedule|library\"}}",
 		"2. set_theme: {\"type\":\"set_theme\",\"label\":\"Dark Mode\",\"params\":{\"theme\":\"dark|light\"}}",
-		"3. set_draft: {\"type\":\"set_draft\",\"label\":\"Draft post\",\"params\":{\"headline\":\"...\",\"body\":\"...\",\"category\":\"Achievement|Update|Milestone|Link\",\"composer_mode\":\"single|thread|story\",\"target_platforms\":[\"li\",\"x\",\"ig\",\"th\",\"fb\"],\"scheduled_for\":\"YYYY-MM-DDTHH:MM\",\"dry_run\":false,\"ai_adapt\":true}}",
-		"4. adapt_with_ai: {\"type\":\"adapt_with_ai\",\"label\":\"Adapt with AI\",\"params\":{}}",
-		"5. save_draft: {\"type\":\"save_draft\",\"label\":\"Save to Library\",\"params\":{}}",
-		"6. apply_ai_slot: {\"type\":\"apply_ai_slot\",\"label\":\"Apply peak slot\",\"params\":{}}",
-		"7. set_schedule_view: {\"type\":\"set_schedule_view\",\"label\":\"Filter Schedule\",\"params\":{\"view\":\"month|week|list\",\"filter\":\"all|scheduled|published|failed\",\"platform\":\"all|li|x|ig|th|fb\"}}",
-		"8. sync_workspace: {\"type\":\"sync_workspace\",\"label\":\"Sync Workspace\",\"params\":{}}",
-		"9. load_library_draft: {\"type\":\"load_library_draft\",\"label\":\"Load Draft\",\"params\":{\"index\":0,\"query\":\"optional title\"}}",
-		"10. prepare_publish: {\"type\":\"prepare_publish\",\"label\":\"Post Now\",\"requires_approval\":true,\"params\":{\"mode\":\"now|schedule\"}}",
-		"11. cancel_scheduled_posts: {\"type\":\"cancel_scheduled_posts\",\"label\":\"Cancel scheduled posts\",\"requires_approval\":true,\"params\":{\"scope\":\"all|id\",\"platform\":\"all|li|x|ig|th|fb\",\"post_id\":\"optional\"}}",
-		"12. delete_posts: {\"type\":\"delete_posts\",\"label\":\"Delete failed LinkedIn posts\",\"requires_approval\":true,\"params\":{\"scope\":\"failed|scheduled|drafts|id\",\"platform\":\"all|li|x|ig|th|fb\",\"post_id\":\"optional\"}} (always set platform and name it in label when user specifies a network)",
-		"13. retry_failed_posts: {\"type\":\"retry_failed_posts\",\"label\":\"Retry failed posts\",\"requires_approval\":true,\"params\":{\"scope\":\"all|id\",\"platform\":\"all|li|x|ig|th|fb\",\"post_id\":\"optional\"}} (always set platform and name it in label when user specifies a network)",
-		"14. set_global_pause: {\"type\":\"set_global_pause\",\"label\":\"Toggle Global Pause\",\"requires_approval\":true,\"params\":{\"paused\":true}}",
+		"3. toggle_sidebar: {\"type\":\"toggle_sidebar\",\"label\":\"Pin Sidebar\",\"params\":{\"pinned\":true}}",
+		"4. open_panel: {\"type\":\"open_panel\",\"label\":\"Open Rules\",\"params\":{\"panel\":\"rules|audit|notifications|feedback|cmdk\"}} (NEVER profile or accounts)",
+		"5. open_platform_analytics: {\"type\":\"open_platform_analytics\",\"label\":\"Instagram Analytics\",\"params\":{\"platform\":\"li|x|ig|th|fb\"}}",
+		"6. sync_workspace: {\"type\":\"sync_workspace\",\"label\":\"Sync Workspace\",\"params\":{}}",
+		"7. refresh_analytics: {\"type\":\"refresh_analytics\",\"label\":\"Refresh Analytics\",\"params\":{}}",
+		"8. set_draft: {\"type\":\"set_draft\",\"label\":\"Draft post\",\"params\":{\"headline\":\"...\",\"body\":\"...\",\"category\":\"Achievement|Update|Milestone|Link\",\"composer_mode\":\"single|thread|story\",\"thread_posts\":[\"...\"],\"target_platforms\":[\"li\",\"x\",\"ig\",\"th\",\"fb\"],\"preview_platform\":\"li\",\"scheduled_for\":\"YYYY-MM-DDTHH:MM\",\"dry_run\":false,\"ai_adapt\":true,\"link_url\":\"\",\"link_in_first_comment\":false,\"auto_comment\":\"\",\"show_auto_comment\":false,\"also_ig_story\":false,\"story_text\":\"\",\"story_font\":\"sans|serif|mono|display\",\"story_theme\":\"cobalt|sunset|emerald|obsidian\",\"story_link_label\":\"\",\"story_link_url\":\"\",\"ig_crop_ratio\":\"1-1|4-5|191-1\",\"captions\":{},\"skipped\":{}}}",
+		"9. set_platform_caption: {\"type\":\"set_platform_caption\",\"label\":\"Edit LinkedIn caption\",\"params\":{\"platform\":\"li|x|ig|th|fb\",\"caption\":\"...\"}}",
+		"10. toggle_platform_skip: {\"type\":\"toggle_platform_skip\",\"label\":\"Skip X for this post\",\"params\":{\"platform\":\"li|x|ig|th|fb\",\"skipped\":true}}",
+		"11. adapt_with_ai: {\"type\":\"adapt_with_ai\",\"label\":\"Adapt with AI\",\"params\":{}}",
+		"12. split_thread: {\"type\":\"split_thread\",\"label\":\"Split into thread\",\"params\":{\"text\":\"optional\"}}",
+		"13. apply_hashtag_group: {\"type\":\"apply_hashtag_group\",\"label\":\"Add hashtag group\",\"params\":{\"name\":\"Build in Public\",\"tags\":\"#tag1 #tag2\"}}",
+		"14. apply_story_preset: {\"type\":\"apply_story_preset\",\"label\":\"Apply story preset\",\"params\":{\"name\":\"...\",\"index\":0}}",
+		"15. apply_ai_slot: {\"type\":\"apply_ai_slot\",\"label\":\"Apply peak slot\",\"params\":{\"platform\":\"optional li|x|ig|th|fb\"}}",
+		"16. save_draft: {\"type\":\"save_draft\",\"label\":\"Save to Library\",\"params\":{}}",
+		"17. clear_draft: {\"type\":\"clear_draft\",\"label\":\"Clear draft\",\"params\":{}}",
+		"18. set_schedule_view: {\"type\":\"set_schedule_view\",\"label\":\"Filter Schedule\",\"params\":{\"view\":\"month|week|list\",\"filter\":\"all|pending_approval|needs_verification|partial|scheduled|published|failed|skipped|draft\",\"platform\":\"all|li|x|ig|th|fb\",\"date\":\"optional YYYY-MM-DD\"}}",
+		"19. set_library_view: {\"type\":\"set_library_view\",\"label\":\"Filter Library\",\"params\":{\"tab\":\"achievements|templates\",\"filter\":\"all|fav|Achievement|Update|Milestone|Link\",\"search\":\"optional\"}}",
+		"20. load_library_draft: {\"type\":\"load_library_draft\",\"label\":\"Load Draft\",\"params\":{\"id\":\"optional\",\"index\":0,\"query\":\"optional\"}}",
+		"21. use_template: {\"type\":\"use_template\",\"label\":\"Use Template\",\"params\":{\"id\":\"optional\",\"index\":0,\"query\":\"optional\"}}",
+		"22. favorite_library_draft: {\"type\":\"favorite_library_draft\",\"label\":\"Favorite Draft\",\"params\":{\"id\":\"optional\",\"index\":0,\"query\":\"optional\",\"favorite\":true}}",
+		"23. queue_library_draft: {\"type\":\"queue_library_draft\",\"label\":\"Queue Draft\",\"params\":{\"id\":\"optional\",\"index\":0,\"query\":\"optional\",\"scheduled_for\":\"optional YYYY-MM-DDTHH:MM\"}}",
+		"24. repurpose_post: {\"type\":\"repurpose_post\",\"label\":\"Repurpose post\",\"params\":{\"id\":\"optional\",\"query\":\"optional\",\"platform\":\"optional\",\"format\":\"x_thread|li_post|ig_story\"}}",
+		"25. manage_hashtag_group: {\"type\":\"manage_hashtag_group\",\"label\":\"Save hashtag group\",\"params\":{\"op\":\"create|delete\",\"name\":\"...\",\"tags\":\"#a #b\",\"index\":0}}",
+		"26. manage_story_preset: {\"type\":\"manage_story_preset\",\"label\":\"Save brand preset\",\"params\":{\"op\":\"create|delete\",\"name\":\"...\",\"index\":0}}",
+		"27. update_workspace_rules: {\"type\":\"update_workspace_rules\",\"label\":\"Update posting rules\",\"params\":{\"cadence_days\":\"weekdays|tue_thu|daily|manual\",\"cadence_window\":\"morning|midday|evening\",\"ai_auto_schedule\":true,\"verify_before_upload\":false,\"paused_platforms\":{\"li\":false,\"x\":false,\"ig\":false,\"th\":false,\"fb\":false}}} (use set_global_pause for global pause)",
+		"28. mark_notifications_read: {\"type\":\"mark_notifications_read\",\"label\":\"Mark notifications read\",\"params\":{}}",
+		"29. submit_feedback: {\"type\":\"submit_feedback\",\"label\":\"Send feedback\",\"params\":{\"category\":\"bug|feature|ux\",\"message\":\"...\"}}",
+		"30. prepare_publish: {\"type\":\"prepare_publish\",\"label\":\"Post Now\",\"requires_approval\":true,\"params\":{\"mode\":\"now|schedule\"}}",
+		"31. cancel_scheduled_posts: {\"type\":\"cancel_scheduled_posts\",\"label\":\"Cancel scheduled posts\",\"requires_approval\":true,\"params\":{\"scope\":\"all|id\",\"platform\":\"all|li|x|ig|th|fb\",\"date\":\"optional YYYY-MM-DD\",\"post_id\":\"optional\"}}",
+		"32. delete_posts: {\"type\":\"delete_posts\",\"label\":\"Delete failed LinkedIn posts\",\"requires_approval\":true,\"params\":{\"scope\":\"failed|scheduled|drafts|library|pending_approval|needs_verification|partial|skipped|published|all|id\",\"platform\":\"all|li|x|ig|th|fb\",\"date\":\"optional YYYY-MM-DD\",\"post_id\":\"optional\",\"query\":\"optional\"}}",
+		"33. retry_failed_posts: {\"type\":\"retry_failed_posts\",\"label\":\"Retry failed posts\",\"requires_approval\":true,\"params\":{\"scope\":\"all|id\",\"platform\":\"all|li|x|ig|th|fb\",\"date\":\"optional YYYY-MM-DD\",\"post_id\":\"optional\"}}",
+		"34. set_global_pause: {\"type\":\"set_global_pause\",\"label\":\"Toggle Global Pause\",\"requires_approval\":true,\"params\":{\"paused\":true}}",
+		"35. approve_pending_post: {\"type\":\"approve_pending_post\",\"label\":\"Approve pending post\",\"requires_approval\":true,\"params\":{\"scope\":\"all|id\",\"post_id\":\"optional\"}}",
+		"36. reject_pending_post: {\"type\":\"reject_pending_post\",\"label\":\"Reject pending post\",\"requires_approval\":true,\"params\":{\"scope\":\"all|id\",\"post_id\":\"optional\",\"reason\":\"optional\"}}",
+		"37. skip_slot: {\"type\":\"skip_slot\",\"label\":\"Skip slot\",\"requires_approval\":true,\"params\":{\"scope\":\"all|id\",\"platform\":\"all|li|x|ig|th|fb\",\"post_id\":\"optional\"}}",
+		"38. reschedule_post: {\"type\":\"reschedule_post\",\"label\":\"Reschedule post\",\"requires_approval\":true,\"params\":{\"post_id\":\"optional\",\"query\":\"optional\",\"scheduled_for\":\"YYYY-MM-DDTHH:MM\"}}",
+		"39. manage_comment: {\"type\":\"manage_comment\",\"label\":\"Reply to comment\",\"requires_approval\":true,\"params\":{\"op\":\"reply|hide|delete\",\"platform\":\"li|x|ig|th|fb\",\"post_id\":\"...\",\"comment_id\":\"...\",\"text\":\"optional\"}}",
 		"",
 		"VOICE CLEANUP: Silently normalize LIFTX domain speech-to-text slips ('lift x'->'LIFTX', 'linked in'->'LinkedIn', 'threat'->'Threads').",
 		"RETURN ONLY JSON: {\"reply\":\"1-3 crisp sentences\",\"transcript\":\"clean spoken text or empty\",\"actions\":[...]}",
@@ -231,7 +334,7 @@ func (b *BotAgent) Chat(ctx context.Context, req BotChatRequest) (*BotChatRespon
 
 	payloadMap := map[string]any{
 		"message": msg,
-		"history": trimBotHistory(req.History, 8),
+		"history": trimBotHistory(req.History, 12),
 		"context": req.Context,
 	}
 	if liveWebContext != "" {
@@ -398,7 +501,11 @@ func isSimpleBotQuery(msg string) bool {
 	complexHints := []string{
 		"draft", "write", "post", "caption", "adapt", "analy", "stat", "metric",
 		"peak", "suggest", "idea", "strategy", "schedule", "publish", "thread", "story",
-		"cancel", "delete", "remove", "retry", "pause", "yes",
+		"cancel", "delete", "remove", "retry", "pause", "yes", "confirm", "rule",
+		"cadence", "notif", "audit", "feedback", "template", "hashtag", "preset",
+		"approve", "reject", "skip", "reschedule", "repurpose", "comment", "sync",
+		"refresh", "clear", "split", "load", "favorite", "queue", "filter", "open",
+		"reply", "hide", "library", "vault", "linkedin", "instagram", "threads", "facebook",
 	}
 	for _, h := range complexHints {
 		if strings.Contains(m, h) {

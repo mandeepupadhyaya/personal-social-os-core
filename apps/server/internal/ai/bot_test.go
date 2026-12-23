@@ -87,3 +87,60 @@ func TestBotAgent_UsesHeliumMediumThinking(t *testing.T) {
 		t.Fatalf("expected minimal thinkingLevel on fast lane, got %+v", fastTC)
 	}
 }
+
+
+func TestSanitizeBotActions_FullPermissionsExceptProfileAndAccounts(t *testing.T) {
+	raw := []BotAction{
+		// Must stay blocked
+		{Type: "update_profile", Label: "Edit bio"},
+		{Type: "change_email", Label: "Change email"},
+		{Type: "delete_account", Label: "Wipe account"},
+		{Type: "connect_account", Label: "Connect IG"},
+		{Type: "disconnect_account", Label: "Disconnect LI"},
+		{Type: "open_panel", Label: "Open Profile", Params: map[string]any{"panel": "profile"}},
+		{Type: "open_panel", Label: "Open Accounts", Params: map[string]any{"panel": "accounts"}},
+		// Must be allowed hands-free
+		{Type: "open_panel", Label: "Open Rules", Params: map[string]any{"panel": "rules"}},
+		{Type: "set_library_view", Label: "Show Templates", Params: map[string]any{"tab": "templates"}},
+		{Type: "update_workspace_rules", Label: "Update cadence", Params: map[string]any{"cadence_days": "daily", "global_pause": true}},
+		{Type: "mark_notifications_read", Label: "Mark read"},
+		// Must force RequiresApproval=true
+		{Type: "cancel_scheduled_posts", Label: "Cancel scheduled LI", RequiresApproval: false, Params: map[string]any{"scope": "all", "platform": "li"}},
+		{Type: "delete_posts", Label: "Delete Dec 19 drafts", RequiresApproval: false, Params: map[string]any{"scope": "drafts", "date": "2026-12-19"}},
+		{Type: "approve_pending_post", Label: "Approve post", RequiresApproval: false, Params: map[string]any{"scope": "all"}},
+		{Type: "reschedule_post", Label: "Move post", RequiresApproval: false, Params: map[string]any{"scheduled_for": "2026-12-24T10:00"}},
+		{Type: "manage_comment", Label: "Delete comment", RequiresApproval: false, Params: map[string]any{"op": "delete"}},
+	}
+	got := SanitizeBotActions(raw)
+	if len(got) != 9 {
+		t.Fatalf("expected 9 allowed actions, got %d (%+v)", len(got), got)
+	}
+	if _, leaked := got[2].Params["global_pause"]; leaked {
+		t.Fatalf("expected update_workspace_rules to strip global_pause, got %+v", got[2].Params)
+	}
+	for _, act := range got[4:] {
+		if !act.RequiresApproval {
+			t.Fatalf("expected RequiresApproval=true on %s, got false", act.Type)
+		}
+	}
+}
+
+func TestIsSimpleBotQuery_RoutesActionCommandsToSmartLane(t *testing.T) {
+	smart := []string{
+		"cancel all scheduled posts",
+		"delete failed LinkedIn posts",
+		"reschedule tomorrow's post",
+		"approve pending post",
+		"update cadence to daily",
+		"mark notifications read",
+		"reply to comment",
+	}
+	for _, q := range smart {
+		if isSimpleBotQuery(q) {
+			t.Fatalf("expected smart lane for %q", q)
+		}
+	}
+	if !isSimpleBotQuery("hello Alex") {
+		t.Fatalf("expected fast lane for greeting")
+	}
+}

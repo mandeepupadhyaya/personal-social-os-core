@@ -4919,41 +4919,154 @@
       let alexRecognition = null;
 
       const ALEX_ALLOWED_ACTIONS = new Set([
-        'navigate', 'set_theme', 'set_draft', 'adapt_with_ai',
-        'save_draft', 'apply_ai_slot', 'set_schedule_view', 'sync_workspace',
-        'load_library_draft', 'prepare_publish', 'cancel_scheduled_posts',
-        'delete_posts', 'retry_failed_posts', 'set_global_pause'
+        'navigate', 'set_theme', 'toggle_sidebar', 'open_panel', 'open_platform_analytics',
+        'sync_workspace', 'refresh_analytics',
+        'set_draft', 'set_platform_caption', 'toggle_platform_skip', 'adapt_with_ai',
+        'split_thread', 'apply_hashtag_group', 'apply_story_preset', 'apply_ai_slot',
+        'save_draft', 'clear_draft',
+        'set_schedule_view', 'set_library_view', 'load_library_draft', 'use_template',
+        'favorite_library_draft', 'queue_library_draft', 'repurpose_post',
+        'manage_hashtag_group', 'manage_story_preset',
+        'update_workspace_rules', 'mark_notifications_read', 'submit_feedback',
+        'prepare_publish', 'cancel_scheduled_posts', 'delete_posts', 'retry_failed_posts',
+        'set_global_pause', 'approve_pending_post', 'reject_pending_post', 'skip_slot',
+        'reschedule_post', 'manage_comment'
       ]);
+
+      const ALEX_PRESET_HASHTAGS = {
+        'build in public': '#buildinpublic #indiehackers #founders',
+        'engineering': '#softwareengineering #architecture #devops',
+        'product launch': '#productlaunch #saas #shipping',
+        'ai & builders': '#ai #builders #productivity',
+        'ai': '#ai #builders #productivity'
+      };
+
+      function normalizeAlexPlatform(v) {
+        const s = String(v || '').trim().toLowerCase();
+        if (!s || s === 'all') return '';
+        if (s === 'li' || s.startsWith('linked')) return 'li';
+        if (s === 'x' || s.startsWith('twit')) return 'x';
+        if (s === 'ig' || s.startsWith('insta')) return 'ig';
+        if (s === 'th' || s.startsWith('thread')) return 'th';
+        if (s === 'fb' || s.startsWith('face')) return 'fb';
+        return s;
+      }
+
+      function alexDateKey(raw) {
+        if (!raw) return '';
+        const str = String(raw).trim();
+        if (/^\d{4}-\d{2}-\d{2}/.test(str)) {
+          const dt = new Date(str);
+          if (!isNaN(dt.getTime())) return toLocalDateKey(dt);
+          return str.slice(0, 10);
+        }
+        const dt = new Date(str);
+        return isNaN(dt.getTime()) ? '' : toLocalDateKey(dt);
+      }
+
+      function isLocalOnlyQueueItem(q) {
+        if (!q || q.dryRun) return true;
+        if (q.backend === true || q.backendPublicationId) return false;
+        return /^(pa-|q-|draft-|local-)/.test(String(q.id || ''));
+      }
+
+      function queueItemMatchesPlatform(q, targetPlat) {
+        if (!targetPlat) return true;
+        const ds = Array.isArray(q.destinations) ? q.destinations : [];
+        if (ds.length) return ds.some(d => normalizeAlexPlatform(d && (d.platformId || d.platform || d.provider)) === targetPlat);
+        if (Array.isArray(q.targetPlatforms) && q.targetPlatforms.length) return q.targetPlatforms.some(pid => normalizeAlexPlatform(pid) === targetPlat);
+        return normalizeAlexPlatform(q.platform) === targetPlat;
+      }
+
+      async function withRevisionRetry(fn, q) {
+        let rev = Number(q && q.revision) || 1;
+        try {
+          return await fn(rev);
+        } catch (err) {
+          const msg = String((err && err.message) || '');
+          const status = Number(err && (err.status || err.statusCode)) || 0;
+          if ((status === 409 || /revision|conflict/i.test(msg)) && A.getPublication && q && q.id) {
+            try {
+              const fresh = await A.getPublication(q.id);
+              const freshRev = Number(fresh && (fresh.revision || (fresh.body && fresh.body.revision))) || (rev + 1);
+              if (freshRev && freshRev !== rev) return await fn(freshRev);
+            } catch (e2) {}
+          }
+          throw err;
+        }
+      }
+
+      function findLibraryDraft(list, p) {
+        if (!Array.isArray(list) || !list.length) return null;
+        if (p.id) {
+          const byId = list.find(a => String(a.id) === String(p.id));
+          if (byId) return byId;
+        }
+        if (typeof p.query === 'string' && p.query.trim()) {
+          const q = p.query.trim().toLowerCase();
+          const byQ = list.find(a => String(a.headline || '').toLowerCase().includes(q) || String(a.body || '').toLowerCase().includes(q));
+          if (byQ) return byQ;
+        }
+        if (p.index !== undefined && Number.isFinite(Number(p.index)) && list[Number(p.index)]) return list[Number(p.index)];
+        return null;
+      }
 
       function buildAlexContext() {
         const st = A.getState();
         const connected = A.PLATFORMS.filter(p => st.accounts[p.id] && st.accounts[p.id].connected).map(p => p.id);
+        const pausedPlats = A.PLATFORMS.filter(p => st.accounts[p.id] && st.accounts[p.id].rules && st.accounts[p.id].rules.paused).map(p => p.id);
         const peakWindows = {};
         A.PLATFORMS.forEach(p => {
           const slot = A.AI_OPTIMAL_SLOTS && A.AI_OPTIMAL_SLOTS[p.id];
           if (slot && slot.label) peakWindows[p.id] = slot.label;
         });
         const an = st.analytics || {};
-        const posts = Array.isArray(an.posts) ? an.posts : [];
+        // Backend stores per-post analytics in `st.analytics.content` (fallback to `posts` for safety).
+        const posts = Array.isArray(an.content) ? an.content : (Array.isArray(an.posts) ? an.posts : []);
+        const anAccounts = Array.isArray(an.accounts) ? an.accounts : [];
         const byPlatform = {};
         posts.forEach(pt => {
-          const pid = pt.platform || 'other';
+          const pid = normalizeAlexPlatform(pt.platformId || pt.platform) || 'other';
           if (!byPlatform[pid]) byPlatform[pid] = { posts: 0, impressions: 0, engagements: 0 };
           byPlatform[pid].posts += 1;
-          byPlatform[pid].impressions += Number(pt.impressions || pt.views || 0);
-          byPlatform[pid].engagements += Number(pt.likes || 0) + Number(pt.comments || 0) + Number(pt.shares || pt.reposts || 0);
+          const m = pt.metrics || pt;
+          byPlatform[pid].impressions += Number(m.impressions || m.views || m.reach || 0);
+          byPlatform[pid].engagements += Number(m.engagement || (Number(m.likes || 0) + Number(m.comments || 0) + Number(m.shares || m.reposts || 0)));
         });
+        let totalFollowers = 0, totalVis = 0, totalEng = 0;
+        anAccounts.forEach(ac => {
+          const m = ac && ac.metrics ? ac.metrics : {};
+          totalFollowers += Number(m.followers || 0);
+          totalVis += Number(m.impressions || m.views || m.reach || 0);
+          totalEng += Number(m.engagement || 0);
+        });
+        if (!totalEng) totalEng = posts.reduce((sum, pt) => { const m = pt.metrics || pt; return sum + Number(m.engagement || (Number(m.likes || 0) + Number(m.comments || 0) + Number(m.shares || m.reposts || 0))); }, 0);
+        if (!totalVis) totalVis = posts.reduce((sum, pt) => { const m = pt.metrics || pt; return sum + Number(m.impressions || m.views || m.reach || 0); }, 0);
         const topPosts = posts
           .slice()
-          .sort((a, b) => (Number(b.likes || 0) + Number(b.comments || 0) + Number(b.shares || 0)) - (Number(a.likes || 0) + Number(a.comments || 0) + Number(a.shares || 0)))
-          .slice(0, 3)
-          .map(pt => ({
-            platform: pt.platform || '',
-            snippet: String(pt.text || pt.title || '').trim().slice(0, 140),
-            likes: Number(pt.likes || 0),
-            comments: Number(pt.comments || 0),
-            impressions: Number(pt.impressions || pt.views || 0)
-          }));
+          .sort((a, b) => {
+            const am = a.metrics || a, bm = b.metrics || b;
+            return (Number(bm.engagement || 0) + Number(bm.likes || 0) + Number(bm.comments || 0)) - (Number(am.engagement || 0) + Number(am.likes || 0) + Number(am.comments || 0));
+          })
+          .slice(0, 5)
+          .map(pt => {
+            const m = pt.metrics || pt;
+            return {
+              id: pt.id || pt.external_id || '',
+              platform: normalizeAlexPlatform(pt.platformId || pt.platform),
+              snippet: String(pt.title || pt.caption || pt.text || '').trim().slice(0, 140),
+              likes: Number(m.likes || 0),
+              comments: Number(m.comments || 0),
+              impressions: Number(m.impressions || m.views || m.reach || 0),
+              engagement: Number(m.engagement || 0)
+            };
+          });
+        const queueArr = Array.isArray(st.queue) ? st.queue : [];
+        const scheduleCounts = { scheduled: 0, published: 0, failed: 0, pending_approval: 0, needs_verification: 0, partial: 0, skipped: 0, draft: 0 };
+        queueArr.forEach(q => {
+          const b = queueItemBucket(q);
+          if (scheduleCounts[b] !== undefined) scheduleCounts[b] += 1;
+        });
         const localTime = new Date().toLocaleString(undefined, {
           weekday: 'long', year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'
         });
@@ -4965,43 +5078,78 @@
           draft_body: draft.body || '',
           draft_category: draft.category || 'Achievement',
           composer_mode: draft.composerMode || 'single',
+          thread_posts: Array.isArray(draft.threadPosts) ? draft.threadPosts.slice(0, 10) : [],
+          link_url: draft.linkUrl || '',
+          auto_comment: draft.autoComment || '',
+          story_text: draft.storyText || '',
           target_platforms: draft.targetPlatforms.slice(),
           connected_accounts: connected,
+          paused_platforms: pausedPlats,
           peak_windows: peakWindows,
           analytics_summary: {
             range_days: st.analyticsDays || 30,
             total_posts: posts.length,
+            total_followers: totalFollowers,
+            total_visibility: totalVis,
+            total_engagement: totalEng,
             by_platform: byPlatform,
             top_posts: topPosts
           },
-          queue_items: (Array.isArray(st.queue) ? st.queue : []).slice(0, 15).map(q => ({
+          schedule_counts: scheduleCounts,
+          queue_items: queueArr.slice(0, 40).map(q => ({
             id: q.id || '',
             headline: String(q.headline || '').slice(0, 80),
-            status: (q.destinations && q.destinations[0] && q.destinations[0].status) || q.status || 'scheduled',
-            scheduled_for: q.scheduledFor || ''
+            bucket: queueItemBucket(q),
+            status: q.status || '',
+            revision: Number(q.revision) || 1,
+            backend: !isLocalOnlyQueueItem(q),
+            scheduled_for: q.scheduledFor || '',
+            date_key: alexDateKey(q.scheduledFor || q.createdAt),
+            platforms: (Array.isArray(q.destinations) ? q.destinations : []).map(d => (normalizeAlexPlatform(d.platformId || d.platform) || 'other') + ':' + String(d.status || 'queued').toLowerCase())
           })),
-          library_drafts: (Array.isArray(st.achievements) ? st.achievements : []).slice(0, 10).map((a, idx) => ({
+          library_drafts: (Array.isArray(st.achievements) ? st.achievements : []).slice(0, 25).map((a, idx) => ({
+            id: a.id || '',
             index: idx,
             headline: String(a.headline || '').slice(0, 80),
-            category: a.category || ''
+            category: a.category || '',
+            status: a.status || '',
+            favorite: !!a.favorite,
+            date_key: alexDateKey(a.createdAt)
           })),
-          scheduled_count: Array.isArray(st.queue) ? st.queue.length : 0,
+          templates: (Array.isArray(st.templates) ? st.templates : []).slice(0, 15).map((t, idx) => ({
+            id: t.id || '',
+            index: idx,
+            title: t.title || t.headline || '',
+            category: t.category || ''
+          })),
+          custom_hashtag_groups: (Array.isArray(st.customHashtagGroups) ? st.customHashtagGroups : []).slice(0, 20).map(g => ({ name: String(g.name || ''), tags: String(g.tags || '') })),
+          story_presets: (Array.isArray(st.storyPresets) ? st.storyPresets : []).slice(0, 15).map(pr => ({ name: String(pr.name || ''), font: String(pr.font || ''), theme: String(pr.theme || '') })),
+          notifications: (Array.isArray(st.notifications) ? st.notifications : []).filter(n => !n.read).slice(0, 10).map(n => ({ title: n.title || '', body: String(n.body || '').slice(0, 100) })),
+          audit_recent: (Array.isArray(st.auditLog) ? st.auditLog : []).slice(0, 8).map(a => ({ action: String(a.action || ''), detail: String(a.detail || '').slice(0, 80) })),
+          scheduled_count: scheduleCounts.scheduled,
           library_count: Array.isArray(st.achievements) ? st.achievements.length : 0,
-          global_pause: !!st.globalPause
+          global_pause: !!st.globalPause,
+          cadence_days: st.cadenceDays || 'weekdays',
+          cadence_window: st.cadenceWindow || 'morning',
+          ai_auto_schedule: st.aiAutoSchedule !== false,
+          verify_before_upload: !!st.verifyBeforeUpload
         };
       }
 
       async function runAlexAction(act) {
         if (!act || !ALEX_ALLOWED_ACTIONS.has(act.type)) return false;
         const p = act.params || {};
+        act.statusNote = '';
         switch (act.type) {
           case 'navigate': {
             const target = String(p.space || 'dashboard').toLowerCase();
             if (['dashboard', 'write', 'schedule', 'library'].includes(target)) {
               space = target;
               render();
+              act.statusNote = 'Opened ' + target;
               return true;
             }
+            act.statusNote = 'Unknown page';
             return false;
           }
           case 'set_theme': {
@@ -5011,75 +5159,43 @@
             A.saveState(st);
             A.applyTheme(theme);
             render();
+            act.statusNote = theme === 'dark' ? 'Dark mode' : 'Light mode';
             return true;
           }
-          case 'set_draft': {
-            space = 'write';
-            if (typeof p.headline === 'string') { draft.headline = p.headline; draft.captions = {}; }
-            if (typeof p.body === 'string') { draft.body = p.body; draft.captions = {}; }
-            if (typeof p.category === 'string' && A.AUTONOMY_CATEGORIES.includes(p.category)) draft.category = p.category;
-            if (typeof p.composer_mode === 'string' && ['single', 'thread', 'story'].includes(p.composer_mode)) draft.composerMode = p.composer_mode;
-            if (Array.isArray(p.target_platforms) && p.target_platforms.length) {
-              const valid = p.target_platforms.filter(id => A.PLATFORMS.some(pl => pl.id === id));
-              if (valid.length) {
-                targetsTouched = true;
-                draft.targetPlatforms = valid;
-                if (!valid.includes(draft.previewPlatform)) draft.previewPlatform = valid[0];
-              }
+          case 'toggle_sidebar': {
+            sidebarPinned = typeof p.pinned === 'boolean' ? p.pinned : !sidebarPinned;
+            render();
+            act.statusNote = sidebarPinned ? 'Pinned' : 'Unpinned';
+            return true;
+          }
+          case 'open_panel': {
+            const panel = String(p.panel || '').toLowerCase().trim();
+            // Hard boundary: NEVER open Profile or Connected Accounts settings.
+            if (!['rules', 'audit', 'notifications', 'feedback', 'cmdk'].includes(panel)) {
+              act.statusNote = 'Blocked (restricted)';
+              return false;
             }
-            if (typeof p.scheduled_for === 'string' && p.scheduled_for) draft.scheduledFor = p.scheduled_for;
-            render();
+            if (panel === 'rules' && A.openRulesDrawer) A.openRulesDrawer(render);
+            else if (panel === 'audit' && A.openAuditDrawer) A.openAuditDrawer();
+            else if (panel === 'notifications' && A.openNotificationsModal) A.openNotificationsModal(render);
+            else if (panel === 'feedback') { const fb = document.getElementById('sidebar-feedback-btn'); if (fb) fb.click(); }
+            else if (panel === 'cmdk') openCommandPalette();
+            act.statusNote = 'Opened';
             return true;
           }
-          case 'adapt_with_ai': {
-            space = 'write';
+          case 'open_platform_analytics': {
+            const pid = normalizeAlexPlatform(p.platform);
+            if (!pid || !A.PLATFORMS.some(pl => pl.id === pid)) { act.statusNote = 'Unknown platform'; return false; }
+            space = 'dashboard';
+            selectedInsightPlatform = pid;
             render();
-            await new Promise(r => setTimeout(r, 40));
-            const btn = document.getElementById('adapt-ai-btn');
-            if (btn) btn.click();
-            return true;
-          }
-          case 'save_draft': {
-            if (!draft.headline.trim() && !draft.body.trim()) return false;
-            const st = A.getState();
-            st.achievements.unshift({
-              id: 'ach-' + Date.now(),
-              headline: draft.headline.trim() || draft.body.trim().slice(0, 80),
-              body: draft.body.trim(),
-              category: draft.category,
-              photos: draft.photos.slice(),
-              targetPlatforms: draft.targetPlatforms.slice(),
-              status: 'Ready for AI Auto-Upload',
-              createdAt: new Date().toISOString()
-            });
-            A.saveState(st);
-            A.toast('Saved to Library');
-            render();
-            return true;
-          }
-          case 'apply_ai_slot': {
-            const d = new Date(A.getNextOptimalSlotISO(draft.previewPlatform));
-            draft.scheduledFor = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-            space = 'write';
-            A.toast('AI slot applied');
-            render();
-            return true;
-          }
-          case 'prepare_publish': {
-            space = 'write';
-            draft.approved = true;
-            render();
-            const mode = String(p.mode || 'now').toLowerCase();
-            const targetBtn = document.getElementById(mode === 'schedule' ? 'approve-schedule-btn' : 'post-now-btn');
-            if (targetBtn) targetBtn.click();
-            return true;
-          }
-          case 'set_schedule_view': {
-            space = 'schedule';
-            if (typeof p.view === 'string' && ['month', 'week', 'list'].includes(p.view.toLowerCase())) scheduleView = p.view.toLowerCase();
-            if (typeof p.filter === 'string' && ['all', 'scheduled', 'published', 'failed'].includes(p.filter.toLowerCase())) queueFilter = p.filter.toLowerCase();
-            if (typeof p.platform === 'string') calPlatformFilter = p.platform.toLowerCase();
-            render();
+            if (pid === 'ig') {
+              const st = A.getState();
+              const igAccId = st.accounts && st.accounts.ig && st.accounts.ig.backendAccountId;
+              if (igAccId && A.fetchAccountStories) A.fetchAccountStories(igAccId, 'ig').then(render).catch(() => {});
+              if (igAccId && A.fetchAccountAudience) A.fetchAccountAudience(igAccId, 'ig').then(render).catch(() => {});
+            }
+            act.statusNote = 'Opened ' + pid.toUpperCase();
             return true;
           }
           case 'sync_workspace': {
@@ -5090,45 +5206,481 @@
             ]);
             A.toast('Workspace synced');
             render();
+            act.statusNote = 'Synced';
+            return true;
+          }
+          case 'refresh_analytics': {
+            A.toast('Refreshing analytics…');
+            if (A.refreshBackendAnalytics) await A.refreshBackendAnalytics().catch(() => {});
+            if (A.syncBackendAnalytics) await A.syncBackendAnalytics(analyticsDaysFromRange(insightsRange)).catch(() => {});
+            A.toast('Analytics refreshed');
+            render();
+            act.statusNote = 'Refreshed';
+            return true;
+          }
+          case 'set_draft': {
+            space = 'write';
+            if (typeof p.headline === 'string') { draft.headline = p.headline; draft.captions = {}; }
+            if (typeof p.body === 'string') { draft.body = p.body; draft.captions = {}; }
+            if (typeof p.category === 'string' && A.AUTONOMY_CATEGORIES.includes(p.category)) draft.category = p.category;
+            if (typeof p.composer_mode === 'string' && ['single', 'thread', 'story'].includes(p.composer_mode)) draft.composerMode = p.composer_mode;
+            if (Array.isArray(p.thread_posts) && p.thread_posts.length) draft.threadPosts = p.thread_posts.map(t => String(t || ''));
+            if (Array.isArray(p.target_platforms) && p.target_platforms.length) {
+              const valid = p.target_platforms.map(normalizeAlexPlatform).filter(id => A.PLATFORMS.some(pl => pl.id === id));
+              if (valid.length) {
+                targetsTouched = true;
+                draft.targetPlatforms = Array.from(new Set(valid));
+                if (!draft.targetPlatforms.includes(draft.previewPlatform)) draft.previewPlatform = draft.targetPlatforms[0];
+              }
+            }
+            if (typeof p.preview_platform === 'string') {
+              const pp = normalizeAlexPlatform(p.preview_platform);
+              if (A.PLATFORMS.some(pl => pl.id === pp)) draft.previewPlatform = pp;
+            }
+            if (typeof p.scheduled_for === 'string' && p.scheduled_for) draft.scheduledFor = p.scheduled_for;
+            if (typeof p.dry_run === 'boolean') draft.dryRun = p.dry_run;
+            if (typeof p.ai_adapt === 'boolean') draft.aiAdapt = p.ai_adapt;
+            if (typeof p.link_url === 'string') draft.linkUrl = p.link_url;
+            if (typeof p.link_in_first_comment === 'boolean') draft.linkInFirstComment = p.link_in_first_comment;
+            if (typeof p.auto_comment === 'string') { draft.autoComment = p.auto_comment; if (p.auto_comment.trim()) draft.showAutoComment = true; }
+            if (typeof p.show_auto_comment === 'boolean') draft.showAutoComment = p.show_auto_comment;
+            if (typeof p.also_ig_story === 'boolean') draft.alsoIgStory = p.also_ig_story;
+            if (typeof p.story_text === 'string') draft.storyText = p.story_text;
+            if (typeof p.story_font === 'string' && ['sans', 'serif', 'mono', 'display'].includes(p.story_font)) draft.storyFont = p.story_font;
+            if (typeof p.story_theme === 'string' && ['cobalt', 'sunset', 'emerald', 'obsidian'].includes(p.story_theme)) draft.storyTheme = p.story_theme;
+            if (typeof p.story_link_label === 'string') draft.storyLinkLabel = p.story_link_label;
+            if (typeof p.story_link_url === 'string') draft.storyLinkUrl = p.story_link_url;
+            if (typeof p.ig_crop_ratio === 'string' && ['1-1', '4-5', '191-1'].includes(p.ig_crop_ratio)) igCropRatio = p.ig_crop_ratio;
+            if (p.captions && typeof p.captions === 'object') {
+              Object.entries(p.captions).forEach(([k, v]) => {
+                const pid = normalizeAlexPlatform(k);
+                if (pid && typeof v === 'string') draft.captions[pid] = v;
+              });
+            }
+            if (p.skipped && typeof p.skipped === 'object') {
+              Object.entries(p.skipped).forEach(([k, v]) => {
+                const pid = normalizeAlexPlatform(k);
+                if (pid) draft.skipped[pid] = !!v;
+              });
+            }
+            draft.approved = false;
+            markSaved();
+            render();
+            act.statusNote = 'Draft updated';
+            return true;
+          }
+          case 'set_platform_caption': {
+            const pid = normalizeAlexPlatform(p.platform);
+            if (!pid || !A.PLATFORMS.some(pl => pl.id === pid) || typeof p.caption !== 'string') { act.statusNote = 'Invalid platform/caption'; return false; }
+            draft.captions[pid] = p.caption;
+            draft.previewPlatform = pid;
+            space = 'write';
+            markSaved();
+            render();
+            act.statusNote = 'Updated ' + pid.toUpperCase();
+            return true;
+          }
+          case 'toggle_platform_skip': {
+            const pid = normalizeAlexPlatform(p.platform);
+            if (!pid || !A.PLATFORMS.some(pl => pl.id === pid)) { act.statusNote = 'Invalid platform'; return false; }
+            draft.skipped[pid] = typeof p.skipped === 'boolean' ? p.skipped : !draft.skipped[pid];
+            space = 'write';
+            markSaved();
+            render();
+            act.statusNote = draft.skipped[pid] ? ('Skipped ' + pid.toUpperCase()) : ('Included ' + pid.toUpperCase());
+            return true;
+          }
+          case 'adapt_with_ai': {
+            space = 'write';
+            render();
+            await new Promise(r => setTimeout(r, 60));
+            const btn = document.getElementById('adapt-ai-btn');
+            if (!btn || btn.disabled) { act.statusNote = 'Add draft text first'; return false; }
+            btn.click();
+            act.statusNote = 'Adapting…';
+            return true;
+          }
+          case 'split_thread': {
+            const raw = String(p.text || (draft.composerMode === 'thread' ? draft.threadPosts.join('\n---\n') : draft.body) || '').trim();
+            if (!raw) { act.statusNote = 'No text to split'; return false; }
+            const out = [];
+            raw.split(/\n\s*---\s*\n/).forEach(seg => {
+              let rem = seg.trim();
+              while (rem.length > 275) {
+                const chunk = rem.slice(0, 275);
+                let cut = Math.max(chunk.lastIndexOf('. '), chunk.lastIndexOf('! '), chunk.lastIndexOf('? '));
+                if (cut >= 120) cut += 1;
+                else { const sp = chunk.lastIndexOf(' '); cut = sp >= 90 ? sp : 275; }
+                out.push(rem.slice(0, cut).trim());
+                rem = rem.slice(cut).trim();
+              }
+              if (rem) out.push(rem);
+            });
+            draft.composerMode = 'thread';
+            draft.threadPosts = out.length ? out : [''];
+            space = 'write';
+            markSaved();
+            render();
+            act.statusNote = out.length + ' posts';
+            return true;
+          }
+          case 'apply_hashtag_group': {
+            const st = A.getState();
+            const custom = Array.isArray(st.customHashtagGroups) ? st.customHashtagGroups : [];
+            const nameKey = String(p.name || '').trim().toLowerCase();
+            let tags = String(p.tags || '').trim();
+            if (!tags && nameKey) {
+              const found = custom.find(g => String(g.name || '').toLowerCase() === nameKey || String(g.name || '').toLowerCase().includes(nameKey));
+              tags = (found && found.tags) || ALEX_PRESET_HASHTAGS[nameKey] || '';
+            }
+            if (!tags) { act.statusNote = 'Group not found'; return false; }
+            if (draft.composerMode === 'thread' && draft.threadPosts.length) {
+              const last = draft.threadPosts.length - 1;
+              if (!draft.threadPosts[last].includes(tags)) draft.threadPosts[last] = (draft.threadPosts[last].trim() + '\n\n' + tags).trim();
+            } else {
+              if (!draft.body.includes(tags)) draft.body = (draft.body.trim() + '\n\n' + tags).trim();
+            }
+            draft.captions = {};
+            space = 'write';
+            markSaved();
+            render();
+            act.statusNote = 'Tags added';
+            return true;
+          }
+          case 'apply_story_preset': {
+            const st = A.getState();
+            const presets = Array.isArray(st.storyPresets) ? st.storyPresets : [];
+            let pr = null;
+            if (p.name) pr = presets.find(x => String(x.name || '').toLowerCase().includes(String(p.name).toLowerCase()));
+            if (!pr && Number.isFinite(Number(p.index))) pr = presets[Number(p.index)];
+            if (!pr) { act.statusNote = 'Preset not found'; return false; }
+            draft.composerMode = 'story';
+            if (pr.font) draft.storyFont = pr.font;
+            if (pr.theme) draft.storyTheme = pr.theme;
+            if (pr.linkLabel) draft.storyLinkLabel = pr.linkLabel;
+            if (pr.linkUrl) draft.storyLinkUrl = pr.linkUrl;
+            space = 'write';
+            markSaved();
+            render();
+            act.statusNote = 'Applied ' + (pr.name || 'preset');
+            return true;
+          }
+          case 'apply_ai_slot': {
+            const pid = normalizeAlexPlatform(p.platform) || draft.previewPlatform || 'li';
+            const d = new Date(A.getNextOptimalSlotISO(pid));
+            draft.scheduledFor = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+            space = 'write';
+            markSaved();
+            A.toast('AI slot applied');
+            render();
+            act.statusNote = draft.scheduledFor.replace('T', ' ');
+            return true;
+          }
+          case 'save_draft': {
+            if (!draft.headline.trim() && !draft.body.trim() && !(draft.composerMode === 'thread' && draft.threadPosts.some(t => t.trim()))) {
+              act.statusNote = 'Draft is empty';
+              return false;
+            }
+            const st = A.getState();
+            const bodyTxt = draft.composerMode === 'thread' ? draft.threadPosts.join('\n---\n') : draft.body.trim();
+            st.achievements.unshift({
+              id: 'ach-' + Date.now(),
+              headline: draft.headline.trim() || bodyTxt.slice(0, 80),
+              body: bodyTxt,
+              category: draft.category,
+              photos: draft.photos.slice(),
+              targetPlatforms: draft.targetPlatforms.slice(),
+              status: 'Ready for AI Auto-Upload',
+              createdAt: new Date().toISOString()
+            });
+            A.saveState(st);
+            A.toast('Saved to Library');
+            render();
+            act.statusNote = 'Saved';
+            return true;
+          }
+          case 'clear_draft': {
+            draft.headline = '';
+            draft.body = '';
+            draft.captions = {};
+            draft.skipped = {};
+            draft.linkUrl = '';
+            draft.autoComment = '';
+            draft.showAutoComment = false;
+            draft.storyText = '';
+            draft.scheduledFor = '';
+            draft.approved = false;
+            clearPersistedDraft();
+            render();
+            act.statusNote = 'Cleared';
+            return true;
+          }
+          case 'prepare_publish': {
+            const st = A.getState();
+            if (st.globalPause) { A.toast('Global Pause is ON — turn it off before publishing.', true); act.statusNote = 'Blocked: Global Pause ON'; return false; }
+            space = 'write';
+            draft.approved = true;
+            render();
+            await new Promise(r => setTimeout(r, 60));
+            const mode = String(p.mode || 'now').toLowerCase();
+            const targetBtn = document.getElementById(mode === 'schedule' ? 'approve-schedule-btn' : 'post-now-btn');
+            if (!targetBtn) { act.statusNote = 'Publish button unavailable'; return false; }
+            if (targetBtn.disabled) {
+              A.toast('Cannot publish yet — check empty text, placeholders, limits, or Instagram media.', true);
+              act.statusNote = 'Blocked: fix draft warnings';
+              return false;
+            }
+            targetBtn.click();
+            act.statusNote = mode === 'schedule' ? 'Scheduling…' : 'Publishing…';
+            return true;
+          }
+          case 'set_schedule_view': {
+            space = 'schedule';
+            if (typeof p.view === 'string' && ['month', 'week', 'list'].includes(p.view.toLowerCase())) scheduleView = p.view.toLowerCase();
+            const allowedFilters = ['all', 'pending_approval', 'needs_verification', 'partial', 'scheduled', 'published', 'failed', 'skipped', 'draft'];
+            if (typeof p.filter === 'string' && allowedFilters.includes(p.filter.toLowerCase())) queueFilter = p.filter.toLowerCase();
+            if (typeof p.platform === 'string') calPlatformFilter = normalizeAlexPlatform(p.platform) || 'all';
+            if (typeof p.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(p.date)) selectedCalDate = p.date;
+            render();
+            act.statusNote = 'Updated view';
+            return true;
+          }
+          case 'set_library_view': {
+            space = 'library';
+            if (typeof p.tab === 'string' && ['achievements', 'templates'].includes(p.tab.toLowerCase())) libraryTab = p.tab.toLowerCase();
+            if (typeof p.filter === 'string' && p.filter.trim()) libraryFilter = p.filter.trim();
+            if (typeof p.search === 'string') librarySearch = p.search;
+            render();
+            act.statusNote = 'Updated Library';
             return true;
           }
           case 'load_library_draft': {
             const st = A.getState();
-            const list = Array.isArray(st.achievements) ? st.achievements : [];
-            let item = null;
-            if (typeof p.query === 'string' && p.query.trim()) {
-              const q = p.query.trim().toLowerCase();
-              item = list.find(a => String(a.headline || '').toLowerCase().includes(q) || String(a.body || '').toLowerCase().includes(q));
-            }
-            if (!item && Number.isFinite(Number(p.index)) && list[Number(p.index)]) item = list[Number(p.index)];
-            if (!item && list[0]) item = list[0];
-            if (!item) { A.toast('No saved draft found in Library', true); return false; }
+            const item = findLibraryDraft(st.achievements, p) || (Array.isArray(st.achievements) && st.achievements[0]);
+            if (!item) { A.toast('No saved draft found in Library', true); act.statusNote = 'No draft found'; return false; }
             draft.headline = item.headline || '';
             draft.body = item.body || '';
             if (item.category) draft.category = item.category;
+            if (Array.isArray(item.targetPlatforms) && item.targetPlatforms.length) draft.targetPlatforms = item.targetPlatforms.slice();
             draft.captions = {};
+            draft.approved = false;
             space = 'write';
+            markSaved();
             A.toast('Loaded draft into Write');
             render();
+            act.statusNote = 'Loaded';
+            return true;
+          }
+          case 'use_template': {
+            const st = A.getState();
+            const list = Array.isArray(st.templates) ? st.templates : [];
+            const tpl = findLibraryDraft(list.map(t => ({ ...t, headline: t.title || t.headline })), p) || list[0];
+            if (!tpl) { A.toast('Template not found', true); act.statusNote = 'Not found'; return false; }
+            const tplTags = Array.isArray(tpl.hashtags) ? tpl.hashtags.map(h => String(h).startsWith('#') ? h : '#' + h).join(' ') : String(tpl.hashtags || '').trim();
+            draft.headline = tpl.headline || tpl.title || '';
+            draft.body = tplTags ? (String(tpl.body || '').trim() + '\n\n' + tplTags) : (tpl.body || '');
+            draft.captions = {};
+            draft.approved = false;
+            space = 'write';
+            markSaved();
+            A.toast('Template loaded — edit [placeholders] before publishing.');
+            render();
+            act.statusNote = 'Template loaded';
+            return true;
+          }
+          case 'favorite_library_draft': {
+            const st = A.getState();
+            const item = findLibraryDraft(st.achievements, p);
+            if (!item) { act.statusNote = 'Draft not found'; return false; }
+            item.favorite = typeof p.favorite === 'boolean' ? p.favorite : !item.favorite;
+            A.saveState(st);
+            render();
+            act.statusNote = item.favorite ? 'Favorited' : 'Unfavorited';
+            return true;
+          }
+          case 'queue_library_draft': {
+            const st = A.getState();
+            const item = findLibraryDraft(st.achievements, p);
+            if (!item) { act.statusNote = 'Draft not found'; return false; }
+            item.status = 'Scheduled';
+            const whenIso = (p.scheduled_for && !isNaN(new Date(p.scheduled_for).getTime())) ? new Date(p.scheduled_for).toISOString() : A.getNextOptimalSlotISO('li');
+            st.queue.unshift({
+              id: 'q-' + Date.now(),
+              headline: item.headline,
+              category: item.category || 'Achievement',
+              scheduledFor: whenIso,
+              status: 'scheduled',
+              destinations: (item.targetPlatforms || ['li', 'x']).map(pid => ({ platformId: pid, status: 'scheduled', caption: item.body || item.headline }))
+            });
+            A.saveState(st);
+            space = 'schedule';
+            A.toast('Draft queued');
+            render();
+            act.statusNote = 'Queued';
+            return true;
+          }
+          case 'repurpose_post': {
+            const st = A.getState();
+            const qItem = (st.queue || []).find(q => (p.id && String(q.id) === String(p.id)) || (p.query && String(q.headline || '').toLowerCase().includes(String(p.query).toLowerCase())));
+            const lItem = !qItem ? findLibraryDraft(st.achievements, p) : null;
+            const src = qItem || lItem || (st.queue && st.queue[0]);
+            if (!src) { act.statusNote = 'No post found'; return false; }
+            const bodyTxt = qItem ? ((qItem.destinations && qItem.destinations.find(d => d.caption) || {}).caption || qItem.sourceText || qItem.headline || '') : (src.body || src.headline || '');
+            const fmt = String(p.format || '').toLowerCase();
+            if (fmt === 'x_thread') {
+              draft.composerMode = 'thread';
+              draft.targetPlatforms = ['x', 'th'];
+              draft.threadPosts = splitForRepurposeThread(bodyTxt, 275);
+              draft.approved = false;
+              space = 'write';
+              markSaved();
+              render();
+              act.statusNote = 'Repurposed to thread';
+              return true;
+            } else if (fmt === 'li_post') {
+              draft.composerMode = 'single';
+              draft.targetPlatforms = ['li'];
+              draft.headline = src.headline || '';
+              draft.body = bodyTxt;
+              draft.approved = false;
+              space = 'write';
+              markSaved();
+              render();
+              act.statusNote = 'Repurposed to LinkedIn';
+              return true;
+            } else if (fmt === 'ig_story') {
+              draft.composerMode = 'story';
+              draft.storyText = String(src.headline || bodyTxt).slice(0, 140);
+              draft.approved = false;
+              space = 'write';
+              markSaved();
+              render();
+              act.statusNote = 'Repurposed to Story';
+              return true;
+            }
+            openRepurposeWinnerModal(src.headline || '', bodyTxt, normalizeAlexPlatform(p.platform) || 'LIFTX');
+            act.statusNote = 'Opened Repurpose';
+            return true;
+          }
+          case 'manage_hashtag_group': {
+            const st = A.getState();
+            st.customHashtagGroups = Array.isArray(st.customHashtagGroups) ? st.customHashtagGroups : [];
+            const op = String(p.op || 'create').toLowerCase();
+            if (op === 'delete') {
+              const idx = p.name ? st.customHashtagGroups.findIndex(g => String(g.name || '').toLowerCase() === String(p.name).toLowerCase()) : Number(p.index);
+              if (idx < 0 || idx >= st.customHashtagGroups.length) { act.statusNote = 'Group not found'; return false; }
+              st.customHashtagGroups.splice(idx, 1);
+              A.saveState(st);
+              render();
+              act.statusNote = 'Deleted group';
+              return true;
+            }
+            const name = String(p.name || '').trim().slice(0, 32);
+            const tags = String(p.tags || '').trim();
+            if (!name || !tags) { act.statusNote = 'Name & tags required'; return false; }
+            st.customHashtagGroups.push({ name, tags });
+            A.saveState(st);
+            render();
+            act.statusNote = 'Saved ' + name;
+            return true;
+          }
+          case 'manage_story_preset': {
+            const st = A.getState();
+            st.storyPresets = Array.isArray(st.storyPresets) ? st.storyPresets : [];
+            const op = String(p.op || 'create').toLowerCase();
+            if (op === 'delete') {
+              const idx = p.name ? st.storyPresets.findIndex(g => String(g.name || '').toLowerCase() === String(p.name).toLowerCase()) : Number(p.index);
+              if (idx < 0 || idx >= st.storyPresets.length) { act.statusNote = 'Preset not found'; return false; }
+              st.storyPresets.splice(idx, 1);
+              A.saveState(st);
+              render();
+              act.statusNote = 'Deleted preset';
+              return true;
+            }
+            const name = String(p.name || '').trim().slice(0, 32) || ('Preset ' + (st.storyPresets.length + 1));
+            st.storyPresets.push({ name, font: draft.storyFont, theme: draft.storyTheme, linkLabel: draft.storyLinkLabel || '', linkUrl: draft.storyLinkUrl || '' });
+            A.saveState(st);
+            render();
+            act.statusNote = 'Saved ' + name;
+            return true;
+          }
+          case 'update_workspace_rules': {
+            const st = A.getState();
+            const changes = [];
+            if (typeof p.cadence_days === 'string' && ['weekdays', 'tue_thu', 'daily', 'manual'].includes(p.cadence_days)) { st.cadenceDays = p.cadence_days; changes.push('cadence'); }
+            if (typeof p.cadence_window === 'string' && ['morning', 'midday', 'evening'].includes(p.cadence_window)) { st.cadenceWindow = p.cadence_window; changes.push('window'); }
+            if (typeof p.ai_auto_schedule === 'boolean') { st.aiAutoSchedule = p.ai_auto_schedule; changes.push('auto-schedule'); }
+            if (typeof p.verify_before_upload === 'boolean') { st.verifyBeforeUpload = p.verify_before_upload; changes.push('verify'); }
+            if (p.paused_platforms && typeof p.paused_platforms === 'object') {
+              Object.entries(p.paused_platforms).forEach(([k, v]) => {
+                const pid = normalizeAlexPlatform(k);
+                if (pid && st.accounts && st.accounts[pid]) {
+                  st.accounts[pid].rules = st.accounts[pid].rules || {};
+                  st.accounts[pid].rules.paused = !!v;
+                  changes.push(pid + (v ? ' paused' : ' resumed'));
+                }
+              });
+            }
+            if (!changes.length) { act.statusNote = 'No valid rule changes'; return false; }
+            A.saveState(st);
+            A.addAudit('Alex updated workspace rules', changes.join(', '));
+            A.toast('Rules updated');
+            render();
+            act.statusNote = 'Updated (' + changes.join(', ') + ')';
+            return true;
+          }
+          case 'mark_notifications_read': {
+            const st = A.getState();
+            const prevKeys = new Set(Array.isArray(st.dismissedNotifKeys) ? st.dismissedNotifKeys : []);
+            (Array.isArray(st.queue) ? st.queue : []).forEach(q => {
+              const b = queueItemBucket(q);
+              if (b === 'failed' || b === 'needs_verification' || b === 'partial') prevKeys.add('fail:' + String(q.id || q.headline));
+              if (b === 'pending_approval') prevKeys.add('appr:' + String(q.id || q.headline));
+            });
+            A.PLATFORMS.forEach(pl => { if (!(st.accounts && st.accounts[pl.id] && st.accounts[pl.id].connected)) prevKeys.add('disc:' + pl.id); });
+            st.dismissedNotifKeys = Array.from(prevKeys);
+            st.notifications = (st.notifications || []).map(n => Object.assign({}, n, { read: true }));
+            A.saveState(st);
+            A.toast('All notifications marked read');
+            render();
+            act.statusNote = 'All read';
+            return true;
+          }
+          case 'submit_feedback': {
+            const msg = String(p.message || '').trim();
+            if (!msg || !A.submitFeedback) { act.statusNote = 'Feedback message required'; return false; }
+            await A.submitFeedback({ category: String(p.category || 'bug'), page: space, message: msg, user_agent: navigator.userAgent });
+            A.toast('Feedback sent — thank you!');
+            act.statusNote = 'Sent';
             return true;
           }
           case 'cancel_scheduled_posts': {
             const st = A.getState();
             const scope = String(p.scope || 'all').toLowerCase();
             const targetId = String(p.post_id || '').trim();
-            const isScheduled = (q) => {
-              const ds = Array.isArray(q.destinations) ? q.destinations : [];
-              const st0 = String((ds[0] && ds[0].status) || q.status || '').toLowerCase();
-              return st0 === 'scheduled' || st0 === 'pending' || st0 === 'queued';
-            };
-            const matches = (st.queue || []).filter(q => scope === 'id' && targetId ? q.id === targetId : isScheduled(q));
-            if (!matches.length) { A.toast('No scheduled posts found to cancel'); return true; }
+            const targetPlat = normalizeAlexPlatform(p.platform);
+            const targetDate = String(p.date || '').trim();
+            const matches = (st.queue || []).filter(q => {
+              if (scope === 'id' && targetId) return String(q.id) === targetId;
+              const b = queueItemBucket(q);
+              if (b !== 'scheduled' && b !== 'pending_approval') return false;
+              if (!queueItemMatchesPlatform(q, targetPlat)) return false;
+              if (targetDate && alexDateKey(q.scheduledFor || q.createdAt) !== targetDate) return false;
+              return true;
+            });
+            if (!matches.length) {
+              A.toast('No matching scheduled posts to cancel');
+              act.statusNote = '0 matched';
+              return false;
+            }
             let canceled = 0;
             const canceledIds = new Set();
             let firstErr = null;
             for (const q of matches) {
               try {
-                if (!q.dryRun && A.cancelPublication && q.id) await A.cancelPublication(q.id, q.revision || 1);
+                if (!isLocalOnlyQueueItem(q) && A.cancelPublication && q.id) {
+                  await withRevisionRetry((rev) => A.cancelPublication(q.id, rev), q);
+                }
                 canceledIds.add(q.id);
                 canceled++;
               } catch (err) {
@@ -5143,10 +5695,14 @@
             }
             if (A.syncBackendPublications) await A.syncBackendPublications().catch(() => {});
             if (firstErr && !canceled) {
-              A.toast((firstErr && firstErr.message) || 'Could not cancel scheduled posts', true);
+              const msg = (firstErr && firstErr.message) || 'Could not cancel scheduled posts';
+              A.toast(msg, true);
+              act.statusNote = 'Failed: ' + msg.slice(0, 48);
+              render();
               return false;
             }
             A.toast('Canceled ' + canceled + ' scheduled post' + (canceled === 1 ? '' : 's') + (firstErr ? ' (some failed)' : ''));
+            act.statusNote = 'Canceled ' + canceled + (firstErr ? ' (partial)' : '');
             space = 'schedule';
             render();
             return !firstErr;
@@ -5155,44 +5711,46 @@
             const st = A.getState();
             const scope = String(p.scope || 'failed').toLowerCase();
             const targetId = String(p.post_id || '').trim();
-            if (scope === 'drafts') {
-              const count = (st.achievements || []).length;
-              st.achievements = [];
+            const targetPlat = normalizeAlexPlatform(p.platform);
+            const targetDate = String(p.date || '').trim();
+            const targetQuery = String(p.query || '').trim().toLowerCase();
+
+            // Delete Library drafts (all, by id, query, or date)
+            if (scope === 'drafts' || scope === 'library') {
+              const before = Array.isArray(st.achievements) ? st.achievements : [];
+              const keep = [];
+              let removed = 0;
+              before.forEach(a => {
+                const matchId = !targetId || String(a.id) === targetId;
+                const matchQ = !targetQuery || (String(a.headline || '') + ' ' + String(a.body || '')).toLowerCase().includes(targetQuery);
+                const matchD = !targetDate || alexDateKey(a.createdAt) === targetDate;
+                if (matchId && matchQ && matchD) removed++;
+                else keep.push(a);
+              });
+              if (!removed) { A.toast('No matching Library drafts found'); act.statusNote = '0 drafts matched'; return false; }
+              st.achievements = keep;
               A.saveState(st);
-              A.toast('Cleared ' + count + ' saved draft' + (count === 1 ? '' : 's'));
+              A.toast('Deleted ' + removed + ' draft' + (removed === 1 ? '' : 's'));
+              act.statusNote = 'Deleted ' + removed + ' draft' + (removed === 1 ? '' : 's');
               render();
               return true;
             }
-            const normPlat = (v) => {
-              const s = String(v || '').trim().toLowerCase();
-              if (!s || s === 'all') return '';
-              if (s === 'li' || s.startsWith('linked')) return 'li';
-              if (s === 'x' || s.startsWith('twit')) return 'x';
-              if (s === 'ig' || s.startsWith('insta')) return 'ig';
-              if (s === 'th' || s.startsWith('thread')) return 'th';
-              if (s === 'fb' || s.startsWith('face')) return 'fb';
-              return s;
-            };
-            const targetPlatform = normPlat(p.platform);
-            const isDestMatch = (d) => {
-              const s = String((d && d.status) || '').toLowerCase();
-              const isStatusOk = scope === 'all' || s === scope || (scope === 'failed' && (s === 'failed' || s === 'error'));
-              if (!isStatusOk) return false;
-              if (!targetPlatform) return true;
-              return normPlat(d && (d.platform || d.platformId || d.provider)) === targetPlatform;
-            };
+
             const matches = (st.queue || []).filter(q => {
-              if (scope === 'id' && targetId) return q.id === targetId;
-              const ds = Array.isArray(q.destinations) ? q.destinations : [];
-              if (ds.length) return ds.some(isDestMatch);
-              const qStatus = String(q.status || '').toLowerCase();
-              const isStatusOk = scope === 'all' || qStatus === scope || (scope === 'failed' && (qStatus === 'failed' || qStatus === 'error'));
-              if (!isStatusOk) return false;
-              if (!targetPlatform) return true;
-              return normPlat(q.platform) === targetPlatform;
+              if (scope === 'id' && targetId) return String(q.id) === targetId;
+              const b = queueItemBucket(q);
+              if (scope !== 'all') {
+                if (scope === 'failed' && b !== 'failed' && b !== 'partial' && b !== 'needs_verification') return false;
+                else if (scope !== 'failed' && b !== scope) return false;
+              }
+              if (!queueItemMatchesPlatform(q, targetPlat)) return false;
+              if (targetDate && alexDateKey(q.scheduledFor || q.createdAt) !== targetDate) return false;
+              if (targetQuery && !String(q.headline || '').toLowerCase().includes(targetQuery)) return false;
+              return true;
             });
             if (!matches.length) {
-              A.toast('No matching ' + (targetPlatform ? targetPlatform + ' ' : '') + 'posts found to delete');
+              A.toast('No matching ' + (targetPlat ? targetPlat.toUpperCase() + ' ' : '') + 'posts found');
+              act.statusNote = '0 matched';
               return false;
             }
             let deleted = 0;
@@ -5200,7 +5758,17 @@
             let firstErr = null;
             for (const q of matches) {
               try {
-                if (!q.dryRun && A.deletePublication && q.id) await A.deletePublication(q.id, q.revision || 1);
+                if (!isLocalOnlyQueueItem(q) && q.id) {
+                  let useRev = Number(q.revision) || 1;
+                  // Backend blocks DELETE on active scheduled/queued deliveries — cancel first!
+                  if (queueItemBucket(q) === 'scheduled' && A.cancelPublication) {
+                    const cancelRes = await withRevisionRetry((rev) => A.cancelPublication(q.id, rev), q);
+                    useRev = Number(cancelRes && (cancelRes.revision || (cancelRes.body && cancelRes.body.revision))) || (useRev + 1);
+                  }
+                  if (A.deletePublication) {
+                    await withRevisionRetry((rev) => A.deletePublication(q.id, rev), { ...q, revision: useRev });
+                  }
+                }
                 deletedIds.add(q.id);
                 deleted++;
               } catch (err) {
@@ -5215,11 +5783,14 @@
             }
             if (A.syncBackendPublications) await A.syncBackendPublications().catch(() => {});
             if (firstErr && !deleted) {
-              A.toast((firstErr && firstErr.message) || 'Could not delete matching posts', true);
+              const msg = (firstErr && firstErr.message) || 'Could not delete matching posts';
+              A.toast(msg, true);
+              act.statusNote = 'Failed: ' + msg.slice(0, 48);
               render();
               return false;
             }
             A.toast('Deleted ' + deleted + ' post' + (deleted === 1 ? '' : 's') + (firstErr ? ' (some failed)' : ''));
+            act.statusNote = 'Deleted ' + deleted + (firstErr ? ' (partial)' : '');
             render();
             return !firstErr;
           }
@@ -5227,38 +5798,208 @@
             const st = A.getState();
             const scope = String(p.scope || 'all').toLowerCase();
             const targetId = String(p.post_id || '').trim();
+            const targetPlat = normalizeAlexPlatform(p.platform);
+            const targetDate = String(p.date || '').trim();
             const matches = (st.queue || []).filter(q => {
-              if (scope === 'id' && targetId) return q.id === targetId;
-              const ds = Array.isArray(q.destinations) ? q.destinations : [];
-              return ds.some(d => String(d.status || '').toLowerCase() === 'failed') || String(q.status || '').toLowerCase() === 'failed';
+              if (scope === 'id' && targetId) return String(q.id) === targetId;
+              const b = queueItemBucket(q);
+              if (b !== 'failed' && b !== 'partial') return false;
+              if (!queueItemMatchesPlatform(q, targetPlat)) return false;
+              if (targetDate && alexDateKey(q.scheduledFor || q.createdAt) !== targetDate) return false;
+              return true;
             });
-            if (!matches.length) { A.toast('No failed posts to retry'); return true; }
+            if (!matches.length) { A.toast('No retryable failed posts found'); act.statusNote = '0 matched'; return false; }
             let retried = 0;
+            let firstErr = null;
             for (const q of matches) {
               try {
-                if (!q.dryRun && A.retryFailedPublication && q.id) { await A.retryFailedPublication(q.id); retried++; }
-              } catch (err) {}
+                if (!isLocalOnlyQueueItem(q) && A.retryFailedPublication && q.id) {
+                  await A.retryFailedPublication(q.id);
+                  retried++;
+                }
+              } catch (err) {
+                console.error('[LIFTX Alex] retryFailedPublication failed', q && q.id, err);
+                if (!firstErr) firstErr = err;
+              }
             }
             if (A.syncBackendPublications) await A.syncBackendPublications().catch(() => {});
+            if (firstErr && !retried) {
+              A.toast((firstErr && firstErr.message) || 'Could not retry failed posts', true);
+              act.statusNote = 'Failed';
+              render();
+              return false;
+            }
             A.toast('Retried ' + retried + ' failed post' + (retried === 1 ? '' : 's'));
+            act.statusNote = 'Retried ' + retried;
             render();
+            return !firstErr;
+          }
+          case 'approve_pending_post': {
+            const st = A.getState();
+            const scope = String(p.scope || 'all').toLowerCase();
+            const targetId = String(p.post_id || '').trim();
+            let approved = 0;
+            (st.queue || []).forEach(q => {
+              if (queueItemBucket(q) !== 'pending_approval') return;
+              if (scope === 'id' && targetId && String(q.id) !== targetId) return;
+              q.status = 'scheduled';
+              q.approved = true;
+              (q.destinations || []).forEach(d => { if (d.status === 'pending_approval') d.status = 'scheduled'; });
+              approved++;
+            });
+            if (!approved) { act.statusNote = '0 pending'; return false; }
+            A.addAudit('Alex approved ' + approved + ' pending post(s)');
+            A.saveState(st);
+            A.toast('Approved ' + approved + ' post' + (approved === 1 ? '' : 's'));
+            space = 'schedule';
+            render();
+            act.statusNote = 'Approved ' + approved;
             return true;
+          }
+          case 'reject_pending_post': {
+            const st = A.getState();
+            const scope = String(p.scope || 'all').toLowerCase();
+            const targetId = String(p.post_id || '').trim();
+            const reason = String(p.reason || '').trim();
+            let rejected = 0;
+            (st.queue || []).forEach(q => {
+              if (queueItemBucket(q) !== 'pending_approval') return;
+              if (scope === 'id' && targetId && String(q.id) !== targetId) return;
+              q.status = 'draft';
+              q.approved = false;
+              if (reason) q.rejectionReason = reason;
+              (q.destinations || []).forEach(d => { if (d.status === 'pending_approval') d.status = 'draft'; });
+              rejected++;
+            });
+            if (!rejected) { act.statusNote = '0 pending'; return false; }
+            A.addAudit('Alex moved ' + rejected + ' pending post(s) to Drafts' + (reason ? ' (' + reason + ')' : ''));
+            A.saveState(st);
+            A.toast('Moved ' + rejected + ' post(s) to Drafts');
+            space = 'schedule';
+            render();
+            act.statusNote = 'Moved ' + rejected + ' to Drafts';
+            return true;
+          }
+          case 'skip_slot': {
+            const st = A.getState();
+            const scope = String(p.scope || 'all').toLowerCase();
+            const targetId = String(p.post_id || '').trim();
+            const targetPlat = normalizeAlexPlatform(p.platform);
+            const matches = (st.queue || []).filter(q => {
+              if (scope === 'id' && targetId) return String(q.id) === targetId;
+              const b = queueItemBucket(q);
+              if (b !== 'scheduled' && b !== 'pending_approval') return false;
+              return queueItemMatchesPlatform(q, targetPlat);
+            });
+            if (!matches.length) { act.statusNote = '0 slots matched'; return false; }
+            let skipped = 0;
+            for (const q of matches) {
+              if (!isLocalOnlyQueueItem(q) && A.cancelPublication && q.id) {
+                try { await withRevisionRetry((rev) => A.cancelPublication(q.id, rev), q); } catch (e) {}
+              }
+              q.status = 'skipped';
+              (q.destinations || []).forEach(d => { if (d.status === 'scheduled' || d.status === 'pending_approval') d.status = 'skipped'; });
+              skipped++;
+            }
+            A.addAudit('Alex skipped ' + skipped + ' slot(s)', 'No penalty');
+            A.saveState(st);
+            A.toast('Skipped ' + skipped + ' slot' + (skipped === 1 ? '' : 's'));
+            space = 'schedule';
+            render();
+            act.statusNote = 'Skipped ' + skipped;
+            return true;
+          }
+          case 'reschedule_post': {
+            const st = A.getState();
+            const targetIso = p.scheduled_for ? new Date(p.scheduled_for) : null;
+            if (!targetIso || isNaN(targetIso.getTime())) { act.statusNote = 'Invalid date/time'; return false; }
+            const qItem = (st.queue || []).find(q => (p.post_id && String(q.id) === String(p.post_id)) || (p.query && String(q.headline || '').toLowerCase().includes(String(p.query).toLowerCase())));
+            if (!qItem) { act.statusNote = 'Post not found'; return false; }
+            qItem.scheduledFor = targetIso.toISOString();
+            A.saveState(st);
+            A.addAudit('Alex rescheduled post', (qItem.headline || 'Untitled') + ' → ' + p.scheduled_for);
+            A.toast('Rescheduled post');
+            space = 'schedule';
+            render();
+            act.statusNote = 'Moved to ' + String(p.scheduled_for).replace('T', ' ');
+            return true;
+          }
+          case 'manage_comment': {
+            const op = String(p.op || '').toLowerCase();
+            const pid = normalizeAlexPlatform(p.platform);
+            const postId = String(p.post_id || '').trim();
+            const commentId = String(p.comment_id || '').trim();
+            if (!pid || !commentId) { act.statusNote = 'Missing comment details'; return false; }
+            try {
+              if (op === 'reply' && A.replyToComment && p.text) {
+                await A.replyToComment(pid, postId, commentId, String(p.text));
+                act.statusNote = 'Replied';
+                return true;
+              }
+              if (op === 'hide' && A.hideComment) {
+                await A.hideComment(pid, postId, commentId);
+                act.statusNote = 'Hidden';
+                return true;
+              }
+              if (op === 'delete' && A.deleteComment) {
+                await A.deleteComment(pid, postId, commentId);
+                act.statusNote = 'Deleted';
+                return true;
+              }
+              act.statusNote = 'Unsupported comment op';
+              return false;
+            } catch (err) {
+              console.error('[LIFTX Alex] manage_comment failed', err);
+              act.statusNote = 'Failed: ' + String((err && err.message) || 'error').slice(0, 42);
+              return false;
+            }
           }
           case 'set_global_pause': {
             const st = A.getState();
             const want = typeof p.paused === 'boolean' ? p.paused : !st.globalPause;
             if (st.globalPause !== want && A.toggleGlobalPause) A.toggleGlobalPause();
             render();
+            act.statusNote = want ? 'Paused' : 'Resumed';
             return true;
           }
           default:
+            act.statusNote = 'Unknown action';
             return false;
         }
+      }
+
+      async function tryHandsFreeConfirmVoice(text) {
+        const clean = String(text || '').trim().toLowerCase().replace(/[.!?,]+/g, ' ').replace(/\s+/g, ' ').trim();
+        if (!/^(yes|yep|yeah|confirm|confirmed|go ahead|do it|proceed|approve|ok do it|yes please|yes confirm)$/.test(clean)) return false;
+        // Find most recent assistant message with pending requires_approval actions
+        for (let mi = alexState.messages.length - 1; mi >= 0; mi--) {
+          const m = alexState.messages[mi];
+          if (m.role !== 'assistant' || !Array.isArray(m.actions) || !m.actions.length) continue;
+          const pending = m.actions.filter(a => a && a.requires_approval && !a.done && !a.failed);
+          if (!pending.length) return false;
+          alexState.messages.push({ role: 'user', text, actions: [] });
+          alexState.input = '';
+          alexState.busy = true;
+          renderAlex();
+          const summary = [];
+          for (const act of pending) {
+            const ok = await runAlexAction(act);
+            if (ok) act.done = true;
+            else act.failed = true;
+            summary.push((act.label || act.type) + ': ' + (act.statusNote || (ok ? 'Done' : 'Failed')));
+          }
+          alexState.messages.push({ role: 'assistant', text: summary.join(' · '), actions: [] });
+          alexState.busy = false;
+          renderAlex();
+          return true;
+        }
+        return false;
       }
 
       async function sendAlexMessage(rawText) {
         const text = String(rawText || '').trim();
         if (!text || alexState.busy) return;
+        if (await tryHandsFreeConfirmVoice(text)) return;
         const st = A.getState();
         const isSignedIn = Boolean((st.auth && st.auth.signedIn) || (st.backend && st.backend.token));
         alexState.messages.push({ role: 'user', text, actions: [] });
@@ -5271,7 +6012,7 @@
         alexState.busy = true;
         renderAlex();
         try {
-          const history = alexState.messages.slice(-8, -1).map(m => ({ role: m.role, content: m.text }));
+          const history = alexState.messages.slice(-12, -1).map(m => ({ role: m.role, content: m.text }));
           const resp = await A.chatWithAlex({ message: text, history, context: buildAlexContext() });
           const actions = Array.isArray(resp && resp.actions)
             ? resp.actions.filter(a => a && ALEX_ALLOWED_ACTIONS.has(a.type)).map(a => Object.assign({}, a, { done: false }))
@@ -5292,7 +6033,6 @@
           renderAlex();
         }
       }
-
       const ALEX_SILENCE_FLUSH_MS = 12000; // Flush transcribed speech into conversation after ~12s pause while keeping mic continuously on
       let alexMediaRecorder = null;
       let alexMediaStream = null;
@@ -5419,18 +6159,15 @@
           });
           const base64 = String(dataUrl || '').split(',')[1] || '';
           const mime = (blob.type || 'audio/webm').split(';')[0];
-          const history = alexState.messages.slice(-8, -1).map(m => ({ role: m.role, content: m.text }));
+          const history = alexState.messages.slice(-12, -1).map(m => ({ role: m.role, content: m.text }));
           const resp = await A.chatWithAlex({
             audio_base64: base64,
             audio_mime_type: mime,
             history,
             context: buildAlexContext()
           });
-          if (resp && resp.transcript && resp.transcript.trim()) {
-            userPlaceholder.text = '🎙 ' + speaker + ': ' + resp.transcript.trim();
-          } else {
-            userPlaceholder.text = '🎙 ' + speaker + ' (voice)';
-          }
+          const spokenClean = (resp && resp.transcript && resp.transcript.trim()) ? resp.transcript.trim() : '';
+          userPlaceholder.text = spokenClean ? ('🎙 ' + speaker + ': ' + spokenClean) : ('🎙 ' + speaker + ' (voice)');
           const actions = Array.isArray(resp && resp.actions)
             ? resp.actions.filter(a => a && ALEX_ALLOWED_ACTIONS.has(a.type)).map(a => Object.assign({}, a, { done: false }))
             : [];
@@ -5736,8 +6473,8 @@
             <div class="alex-action-card">
               <span>${esc(act.label || act.type)}</span>
               ${act.requires_approval && !act.done
-                ? `<button type="button" class="alex-approve-btn" data-alex-approve="${mi}:${ai}">${act.failed ? 'Retry' : 'Confirm'}</button>`
-                : `<span style="color:${act.failed ? '#dc2626' : 'var(--lx-accent)'};font-weight:600;">${act.done ? '✓ Done' : (act.failed ? 'Failed' : 'Ready')}</span>`}
+                ? `<span style="display:inline-flex;align-items:center;gap:6px;flex-shrink:0;">${act.statusNote ? `<span style="font-size:11px;color:${act.failed ? '#dc2626' : 'var(--lx-muted)'};">${esc(act.statusNote)}</span>` : ''}<button type="button" class="alex-approve-btn" data-alex-approve="${mi}:${ai}">${act.failed ? 'Retry' : 'Confirm'}</button></span>`
+                : `<span style="color:${act.failed ? '#dc2626' : 'var(--lx-emerald, var(--lx-accent))'};font-weight:600;white-space:nowrap;">${act.done ? ('✓ ' + esc(act.statusNote || 'Done')) : (act.failed ? esc(act.statusNote || 'Failed') : 'Ready')}</span>`}
             </div>
           `).join('');
           return `<div class="alex-msg ${m.role === 'user' ? 'user' : 'bot'}">${esc(m.text)}${actionsHtml}</div>`;
@@ -5838,9 +6575,10 @@
             const act = alexState.messages[mi] && alexState.messages[mi].actions && alexState.messages[mi].actions[ai];
             if (!act || act.done) return;
             btn.disabled = true;
+            btn.textContent = 'Working…';
             const ok = await runAlexAction(act);
-            if (ok) act.done = true;
-            else act.failed = true;
+            if (ok) { act.done = true; act.failed = false; }
+            else { act.failed = true; }
             renderAlex();
           };
         });
