@@ -804,7 +804,7 @@ func (s *Service) loadManagedContent(
 	items := buildContentOverviews(renditions, publicationByID, accountByID, states, now, &unused)
 	seenURLs := make(map[string]struct{}, len(items))
 	for _, item := range items {
-		if u := strings.ToLower(strings.TrimSpace(item.ExternalURL)); u != "" {
+		if u := normalizeAnalyticsURL(item.ExternalURL); u != "" {
 			seenURLs[u] = struct{}{}
 		}
 	}
@@ -856,10 +856,11 @@ func (s *Service) loadImportedPostOverviews(
 	}
 	out := make([]ContentOverview, 0, len(posts))
 	for _, post := range posts {
-		if u := strings.ToLower(strings.TrimSpace(post.ExternalURL)); u != "" {
+		if u := normalizeAnalyticsURL(post.ExternalURL); u != "" {
 			if _, dup := seenURLs[u]; dup {
 				continue
 			}
+			seenURLs[u] = struct{}{}
 		}
 		account, ok := accountByID[post.SocialAccountID]
 		if !ok {
@@ -912,6 +913,22 @@ func (s *Service) loadImportedPostOverviews(
 	return out, nil
 }
 
+// normalizeAnalyticsURL canonicalizes external post URLs so minor variations
+// (www., http vs https, trailing slashes, ?igsh= query strings) deduplicate cleanly.
+func normalizeAnalyticsURL(raw string) string {
+	u := strings.ToLower(strings.TrimSpace(raw))
+	if u == "" {
+		return ""
+	}
+	u = strings.TrimPrefix(u, "https://")
+	u = strings.TrimPrefix(u, "http://")
+	u = strings.TrimPrefix(u, "www.")
+	if i := strings.IndexAny(u, "?#"); i >= 0 {
+		u = u[:i]
+	}
+	return strings.TrimRight(u, "/")
+}
+
 // summarizeWholeAccountContent sets Summary.Published to the number of
 // published destination outputs (len(content)), not the number of
 // publications. See loadManagedContent and Summary.Published.
@@ -920,8 +937,12 @@ func summarizeWholeAccountContent(content []ContentOverview) Summary {
 	for _, item := range content {
 		addVisibility(&summary.Visibility, projectedVisibility(item))
 		compatible := compatibleContentValues(item.Metrics, item.MetricMetadata)
-		summary.Engagement.Value += platform.EngagementTotal(compatible)
-		if platform.HasEngagementMetric(compatible) {
+		eng := item.Engagement
+		if eng == 0 {
+			eng = platform.EngagementTotal(compatible)
+		}
+		summary.Engagement.Value += eng
+		if eng > 0 || platform.HasEngagementMetric(compatible) {
 			summary.Engagement.Measured++
 		}
 		addMeasuredSummary(&summary.Views, compatible, platform.MetricViews)
