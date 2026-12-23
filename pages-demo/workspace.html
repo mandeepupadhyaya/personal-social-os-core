@@ -5235,14 +5235,23 @@
               render();
               return true;
             }
-            const targetPlatform = String(p.platform || '').trim().toLowerCase();
+            const normPlat = (v) => {
+              const s = String(v || '').trim().toLowerCase();
+              if (!s || s === 'all') return '';
+              if (s === 'li' || s.startsWith('linked')) return 'li';
+              if (s === 'x' || s.startsWith('twit')) return 'x';
+              if (s === 'ig' || s.startsWith('insta')) return 'ig';
+              if (s === 'th' || s.startsWith('thread')) return 'th';
+              if (s === 'fb' || s.startsWith('face')) return 'fb';
+              return s;
+            };
+            const targetPlatform = normPlat(p.platform);
             const isDestMatch = (d) => {
               const s = String((d && d.status) || '').toLowerCase();
               const isStatusOk = scope === 'all' || s === scope || (scope === 'failed' && (s === 'failed' || s === 'error'));
               if (!isStatusOk) return false;
               if (!targetPlatform) return true;
-              const dp = String((d && (d.platform || d.platformId || d.provider)) || '').toLowerCase();
-              return dp === targetPlatform || dp.includes(targetPlatform);
+              return normPlat(d && (d.platform || d.platformId || d.provider)) === targetPlatform;
             };
             const matches = (st.queue || []).filter(q => {
               if (scope === 'id' && targetId) return q.id === targetId;
@@ -5252,8 +5261,7 @@
               const isStatusOk = scope === 'all' || qStatus === scope || (scope === 'failed' && (qStatus === 'failed' || qStatus === 'error'));
               if (!isStatusOk) return false;
               if (!targetPlatform) return true;
-              const qp = String(q.platform || '').toLowerCase();
-              return qp === targetPlatform || qp.includes(targetPlatform);
+              return normPlat(q.platform) === targetPlatform;
             });
             if (!matches.length) {
               A.toast('No matching ' + (targetPlatform ? targetPlatform + ' ' : '') + 'posts found to delete');
@@ -5344,8 +5352,9 @@
           alexState.messages.push(botMsg);
           for (const act of actions) {
             if (!act.requires_approval) {
-              await runAlexAction(act);
-              act.done = true;
+              const ok = await runAlexAction(act);
+              if (ok !== false) act.done = true;
+              else act.failed = true;
             }
           }
         } catch (err) {
@@ -5501,8 +5510,9 @@
           alexState.messages.push(botMsg);
           for (const act of actions) {
             if (!act.requires_approval) {
-              await runAlexAction(act);
-              act.done = true;
+              const ok = await runAlexAction(act);
+              if (ok !== false) act.done = true;
+              else act.failed = true;
             }
           }
         } catch (err) {
