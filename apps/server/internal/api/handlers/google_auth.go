@@ -175,7 +175,7 @@ func (h *AuthHandler) GoogleReauth(api huma.API) {
 			return nil, huma.Error500InternalServerError("failed to create reauthentication grant")
 		}
 		out := &ReauthGrantOutput{}
-		out.Body.ReauthGrant = grant
+		out.Body.Grant = grant
 		out.Body.ExpiresIn = int(identity.ReauthGrantTTL.Seconds())
 		return out, nil
 	})
