@@ -2547,6 +2547,17 @@ button, a, input, select, textarea, [role="button"] {
     width: 44px !important;
     height: 44px !important;
   }
+  .lp-launch-btn {
+    min-height: 44px !important;
+    height: 44px !important;
+  }
+  .lp-ig-chrome {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .lp-ig-chrome .segmented-control {
+    max-width: 100%;
+  }
   .lp-mobile-drawer a {
     min-height: 44px;
     display: flex;
