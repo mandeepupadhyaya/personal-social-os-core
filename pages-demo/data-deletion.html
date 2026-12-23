@@ -18,7 +18,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=20261223e">
+  <link rel="stylesheet" href="styles.css?v=20261223q">
   <style>
     .legal-container { max-width: 760px; margin: 0 auto; padding: 36px 20px 64px; }
     .legal-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 32px 28px; box-shadow: var(--shadow-sm); }
@@ -71,12 +71,16 @@
         <li><strong>Threads, LinkedIn, or X:</strong> Open that platform's Connected Apps / Authorized Applications settings and revoke access for <strong>LIFTX</strong>.</li>
       </ol>
 
-      <h2>Option 3: Request Full Account, Database &amp; Media Deletion</h2>
-      <p>To permanently erase your LIFTX account, encrypted OAuth tokens, drafts, scheduled posts, analytics records (PostgreSQL), and all uploaded photos/videos (Cloudflare R2 storage), email <a href="mailto:privacy@liftx.me?subject=LIFTX%20Data%20Deletion%20Request" style="color:var(--accent-text);text-decoration:underline;">privacy@liftx.me</a> from your registered email address (or submit a request via <strong>Report Bug / Feedback</strong> inside LIFTX).</p>
+      <h2>Option 3: Instant Self-Service or Full Support Account Deletion</h2>
+      <p>To permanently erase your LIFTX account, encrypted OAuth tokens, drafts, scheduled posts, analytics records, 1-year history ledger, and all uploaded photos/videos immediately:</p>
       <ul>
-        <li>All live database records and Cloudflare R2 media objects associated with your account are permanently deleted within <strong>7 business days</strong>.</li>
-        <li>Any encrypted nightly database backup snapshots automatically expire and rotate out within <strong>30 days</strong>.</li>
+        <li><strong>Instant Self-Service (When Signed In):</strong> Open <strong>Profile Settings &rarr; Delete Permanently&hellip;</strong> inside your workspace, or use the button below while signed in. All live workspace records, tokens, ledger entries, and uploaded media are deleted immediately upon confirmation.</li>
+        <li><strong>Email Request:</strong> Email <a href="mailto:privacy@liftx.me?subject=LIFTX%20Data%20Deletion%20Request" style="color:var(--accent-text);text-decoration:underline;">privacy@liftx.me</a> from your registered email address (or submit a request via <strong>Report Bug / Feedback</strong> inside LIFTX). Requests are completed within <strong>7 business days</strong>.</li>
+        <li><strong>Automated Backup Expiry:</strong> Encrypted database backup snapshots automatically expire and rotate out within <strong>30 days</strong>.</li>
       </ul>
+      <div id="self-delete-action-wrap" style="margin:14px 0 4px;display:none;">
+        <button type="button" class="btn btn-danger" id="self-delete-now-btn">Delete My Account Permanently Now &rarr;</button>
+      </div>
 
       <footer>
         <nav class="legal-nav" aria-label="Legal navigation">
@@ -88,5 +92,22 @@
       </footer>
     </article>
   </main>
+  <script src="app.js?v=20261223q"></script>
+  <script>
+    (function () {
+      try {
+        var SA = window.SocialAgent;
+        var st = SA && SA.getState ? SA.getState() : null;
+        var wrap = document.getElementById('self-delete-action-wrap');
+        var btn = document.getElementById('self-delete-now-btn');
+        if (SA && st && st.backend && st.backend.token && wrap && btn) {
+          wrap.style.display = 'block';
+          btn.onclick = function () {
+            SA.openPermanentDeleteModal(function () { SA.closeModal(); });
+          };
+        }
+      } catch (e) {}
+    })();
+  </script>
 </body>
 </html>

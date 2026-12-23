@@ -35,12 +35,25 @@ jobs:
           const dir = 'pages-demo';
           const appSrc = fs.readFileSync(path.join(dir, 'app.js'), 'utf8');
           new Function(appSrc);
+          const expectedVersions = new Set();
           for (const f of fs.readdirSync(dir).filter(x => x.endsWith('.html'))) {
             const html = fs.readFileSync(path.join(dir, f), 'utf8');
+            for (const m of html.matchAll(/(?:styles\.css|app\.js)\?v=([a-zA-Z0-9_-]+)/g)) {
+              expectedVersions.add(m[1]);
+            }
+            if (/github\.io|OpenRouter|\bGroq\b/i.test(html)) {
+              throw new Error(f + ' contains forbidden legacy host or vendor reference');
+            }
             const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)].filter(m => !/src=|ld\+json/i.test(m[1]));
             scripts.forEach((m, i) => {
               try { new Function(m[2]); } catch (e) { throw new Error(f + ' script[' + i + '] syntax error: ' + e.message); }
             });
+          }
+          if (expectedVersions.size !== 1) {
+            throw new Error('Inconsistent ?v= cache-buster versions across pages-demo/*.html: ' + [...expectedVersions].join(', '));
+          }
+          if (/OpenRouter|\bGroq\b/i.test(appSrc)) {
+            throw new Error('app.js contains forbidden internal vendor reference');
           }
           const wsHtml = fs.readFileSync(path.join(dir, 'workspace.html'), 'utf8');
           const wsScripts = [...wsHtml.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)].filter(m => !/src=/i.test(m[1]));
@@ -55,6 +68,14 @@ jobs:
                   throw new Error('Workspace render failed on ' + sp);
                 }
               }
+              chartDataMode = 'published';
+              space = 'dashboard';
+              renderApp();
+              const pubOut = document.getElementById('workspace-app');
+              if (!pubOut.innerHTML || pubOut.textContent.includes('could not be rendered')) {
+                throw new Error('Workspace render failed on dashboard By Post mode');
+              }
+              chartDataMode = 'daily';
             };
           })();`);
           for (const [label, initial] of [
@@ -106,6 +127,19 @@ jobs:
             vm.runInContext(testCode, ctx);
             win.__ciSmoke();
           }
+          (() => {
+            const adminHtml = fs.readFileSync(path.join(dir, 'admin.html'), 'utf8');
+            const adminScripts = [...adminHtml.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)].filter(m => !/src=/i.test(m[1]));
+            const adminCode = adminScripts[adminScripts.length - 1][2];
+            const el = () => ({ innerHTML: '', textContent: '', value: '', style: {}, dataset: {}, classList: { add(){}, remove(){}, toggle(){}, contains(){ return false; } }, setAttribute(){}, getAttribute(){ return null; }, addEventListener(){}, removeEventListener(){}, querySelector(){ return null; }, querySelectorAll(){ return []; }, appendChild(){}, remove(){}, focus(){}, click(){}, closest(){ return null; } });
+            const nodes = {};
+            const doc = { documentElement: el(), body: el(), head: el(), getElementById: id => nodes[id] || (nodes[id] = el()), querySelector: () => null, querySelectorAll: () => [], createElement: el, addEventListener(){}, removeEventListener(){}, cookie: '' };
+            const win = { location: { href: 'https://liftx.me/admin.html', pathname: '/admin.html', search: '', hash: '', hostname: 'liftx.me', origin: 'https://liftx.me', replace(){}, assign(){} }, history: { replaceState(){}, pushState(){} }, localStorage: { getItem: () => null, setItem(){}, removeItem(){}, clear(){} }, sessionStorage: { getItem: () => null, setItem(){}, removeItem(){} }, navigator: { userAgent: 'CI' }, innerWidth: 1440, innerHeight: 900, matchMedia: () => ({ matches: false, addEventListener(){} }), addEventListener(){}, removeEventListener(){}, setTimeout: () => 0, clearTimeout(){}, fetch: async () => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => ({ total_users: 0, users: [] }), text: async () => '{}' }), Intl, Date, Math, JSON, Array, Object, String, Number, Boolean, RegExp, Map, Set, Error, Promise, URL, console: { log(){}, warn(){}, error(...a) { throw new Error('admin error: ' + a.join(' ')); } }, document: doc };
+            win.window = win;
+            const ctx = vm.createContext(win);
+            vm.runInContext(appSrc, ctx);
+            vm.runInContext(adminCode, ctx);
+          })();
           console.log('pages-demo syntax and hydrated workspace smoke render passed');
           JS
       - name: Assemble static preview
