@@ -3,13 +3,12 @@ main = "worker.js"
 compatibility_date = "2026-12-01"
 
 [vars]
-# Update if you switch your origin to a dedicated GitHub Pages / Cloudflare Pages URL.
-ORIGIN_BASE = "https://mandeepupadhyaya.github.io"
-ORIGIN_PATH_PREFIX = "/personal-social-os-core"
+# Fetches directly from the zone's GitHub Pages origin (avoids the github.io -> liftx.me 301).
+ORIGIN_BASE = "https://liftx.me"
+ORIGIN_PATH_PREFIX = ""
 # Set to "true" once all OAuth callbacks & external links use clean URLs (/signin, /privacy, etc.)
 REDIRECT_HTML_EXTENSIONS = "false"
 
-# Attach this route once liftx.me DNS is active on Cloudflare:
-# routes = [
-#   { pattern = "liftx.me/*", zone_name = "liftx.me" }
-# ]
+routes = [
+  { pattern = "liftx.me/*", zone_name = "liftx.me" }
+]

@@ -78,7 +78,7 @@ async function fetchOrigin(originBase, pathname, search, request) {
 
 export async function handleRequest(request, env = {}) {
   const url = new URL(request.url);
-  const originBase = (env.ORIGIN_BASE || 'https://mandeepupadhyaya.github.io').replace(/\/+$/, '');
+  const originBase = (env.ORIGIN_BASE || url.origin).replace(/\/+$/, '');
   const originPrefix = (env.ORIGIN_PATH_PREFIX || '').replace(/\/+$/, '');
   const pathname = url.pathname === '/' ? '/' : url.pathname.replace(/\/+$/, '');
   const signedIn = isSignedInRequest(request);
