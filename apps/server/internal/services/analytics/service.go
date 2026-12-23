@@ -37,8 +37,8 @@ const (
 	subjectRendition    = "rendition"
 	subjectImportedPost = "imported_post"
 
-	sweepInterval  = 15 * time.Minute
-	accountCadence = 24 * time.Hour
+	sweepInterval  = 2 * time.Minute
+	accountCadence = time.Hour
 )
 
 type TokenSource interface {
@@ -1206,15 +1206,17 @@ func stateID(subjectType, subjectID string) string {
 func contentCadence(age time.Duration) time.Duration {
 	switch {
 	case age < 0:
-		return time.Hour
+		return 2 * time.Minute
+	case age < 2*time.Hour:
+		return 2 * time.Minute
 	case age < 6*time.Hour:
-		return time.Hour
+		return 10 * time.Minute
 	case age < 24*time.Hour:
-		return 3 * time.Hour
+		return 30 * time.Minute
 	case age < 72*time.Hour:
-		return 12 * time.Hour
+		return 2 * time.Hour
 	case age < 7*24*time.Hour:
-		return 24 * time.Hour
+		return 6 * time.Hour
 	default:
 		return 0
 	}

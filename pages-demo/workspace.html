@@ -398,6 +398,64 @@
     (function () {
       const A = window.App;
       let space = 'dashboard';
+      let selectedInsightPlatform = null;
+      let isRestoringNav = false;
+      let lastNavKey = '';
+      (function hydrateInitialRoute() {
+        try {
+          const sp = new URLSearchParams(window.location.search || '');
+          const v = String(sp.get('view') || '').toLowerCase();
+          const pl = String(sp.get('plat') || '').toLowerCase();
+          if (['dashboard', 'write', 'schedule', 'library'].includes(v)) space = v;
+          if (['li', 'x', 'ig', 'th', 'fb'].includes(pl)) { space = 'dashboard'; selectedInsightPlatform = pl; }
+          lastNavKey = space + '|' + (selectedInsightPlatform || '');
+          if (window.history && window.history.replaceState) {
+            window.history.replaceState({ space, plat: selectedInsightPlatform }, document.title, window.location.pathname + window.location.search + window.location.hash);
+          }
+        } catch (e) {}
+      })();
+      function buildNavUrl(spName, platId) {
+        const sp = new URLSearchParams();
+        if (spName && spName !== 'dashboard') sp.set('view', spName);
+        if (spName === 'dashboard' && platId) sp.set('plat', platId);
+        const qs = sp.toString();
+        return '/' + (qs ? '?' + qs : '');
+      }
+      function syncNavHistory() {
+        const key = space + '|' + (selectedInsightPlatform || '');
+        if (isRestoringNav || key === lastNavKey) return;
+        lastNavKey = key;
+        try {
+          if (window.history && window.history.pushState) {
+            window.history.pushState({ space, plat: selectedInsightPlatform }, document.title, buildNavUrl(space, selectedInsightPlatform));
+          }
+        } catch (e) {}
+      }
+      window.addEventListener('popstate', (evt) => {
+        if (document.querySelector('.modal-backdrop.open')) {
+          if (A && typeof A.closeModal === 'function') A.closeModal();
+        }
+        isRestoringNav = true;
+        try {
+          const st = evt && evt.state;
+          if (st && typeof st.space === 'string') {
+            space = ['dashboard', 'write', 'schedule', 'library'].includes(st.space) ? st.space : 'dashboard';
+            selectedInsightPlatform = (space === 'dashboard' && ['li', 'x', 'ig', 'th', 'fb'].includes(st.plat)) ? st.plat : null;
+          } else {
+            const sp = new URLSearchParams(window.location.search || '');
+            const v = String(sp.get('view') || '').toLowerCase();
+            const pl = String(sp.get('plat') || '').toLowerCase();
+            space = ['dashboard', 'write', 'schedule', 'library'].includes(v) ? v : 'dashboard';
+            selectedInsightPlatform = (space === 'dashboard' && ['li', 'x', 'ig', 'th', 'fb'].includes(pl)) ? pl : null;
+          }
+          lastNavKey = space + '|' + (selectedInsightPlatform || '');
+          sidebarOpen = false;
+          popoverOpen = false;
+          render();
+        } finally {
+          isRestoringNav = false;
+        }
+      });
       let libraryTab = 'achievements';
       let librarySearch = '';
       let libraryFilter = 'all';
@@ -413,7 +471,6 @@
       let piePitch = 0.69;
       let lastPieSlices = [];
       let lastMomentumBanner = null;
-      let selectedInsightPlatform = null;
       let syncingQueue = false;
       let targetsTouched = false;
       let sidebarOpen = false;
@@ -2600,7 +2657,16 @@
           for (const k of keys) { if (Number(m[k]) > 0) return sum + Number(m[k]); }
           return sum;
         }, 0);
-        const totalVisNum = connectedCount === 0 ? 0 : (summary
+        const contentEngTotal = connectedCount === 0 ? 0 : anContent.reduce((sum, c) => {
+          const explicit = Number(c && c.engagement) || 0;
+          const parts = getContentMetric(c, 'likes') + getContentMetric(c, 'comments') + getContentMetric(c, 'shares') + getContentMetric(c, 'reposts') + getContentMetric(c, 'quotes') + getContentMetric(c, 'saves') + getContentMetric(c, 'clicks');
+          return sum + Math.max(explicit, parts);
+        }, 0);
+        const contentVisTotal = connectedCount === 0 ? 0 : Math.max(
+          anAccounts.reduce((acc, a) => acc + Number((a && a.metrics && (a.metrics.visibility || a.metrics.reach || a.metrics.views || a.metrics.impressions)) || 0), 0),
+          sumContentMetric(['visibility', 'views', 'reach', 'impressions'])
+        );
+        const summaryVisNum = summary
           ? Number(
               (summary.visibility && summary.visibility.value) ||
               (summary.reach && summary.reach.value) ||
@@ -2608,10 +2674,10 @@
               (summary.impressions && summary.impressions.value) ||
               0
             )
-          : (anAccounts.reduce((acc, a) => acc + Number((a && a.metrics && (a.metrics.visibility || a.metrics.reach || a.metrics.views || a.metrics.impressions)) || 0), 0) || sumContentMetric(['visibility', 'views', 'reach', 'impressions'])));
-        const totalEngNum = connectedCount === 0 ? 0 : (summary
-          ? Number((summary.engagement && summary.engagement.value) || 0)
-          : sumContentMetric(['engagement']));
+          : 0;
+        const summaryEngNum = summary ? Number((summary.engagement && summary.engagement.value) || 0) : 0;
+        const totalVisNum = connectedCount === 0 ? 0 : Math.max(summaryVisNum, contentVisTotal);
+        const totalEngNum = connectedCount === 0 ? 0 : Math.max(summaryEngNum, contentEngTotal);
         const totalFollowersNum = connectedCount === 0 ? 0 : (summary
           ? Number((summary.followers && summary.followers.value) || anAccounts.reduce((acc, a) => acc + (Number(a && a.metrics && a.metrics.followers) || 0), 0) || 0)
           : anAccounts.reduce((acc, a) => acc + (Number(a && a.metrics && a.metrics.followers) || 0), 0));
@@ -2619,7 +2685,6 @@
         const basePubTotal = (an && Number.isFinite(Number(an.publication_total)) && Number(an.publication_total) > 0)
           ? Number(an.publication_total)
           : items.filter(it => (it.destinations || []).some(d => connectedIds.has(d.platformId) && d.status === 'published')).length;
-        const pubTotal = connectedCount === 0 ? 0 : (basePubTotal + allImportedPosts.length);
 
         // Tall Portfolio Performance Chart (100% real connected-account trends — zero orphan spikes)
         const filterSeriesToConnected = (arr) => arr.map(pt => {
@@ -2639,21 +2704,49 @@
 
         let points = [];
         let primaryLabel = 'Visibility';
+        let trendSparseHistory = false;
         if (hasLiveTrendValues && (visSeries.length || engSeries.length)) {
-          const baseSeries = visSeries.length >= engSeries.length ? visSeries : engSeries;
           const engByDate = {};
           engSeries.forEach(pt => { if (pt && pt.date) engByDate[pt.date] = Number(pt.value) || 0; });
           const visByDate = {};
           visSeries.forEach(pt => { if (pt && pt.date) visByDate[pt.date] = Number(pt.value) || 0; });
-          const step = Math.max(1, Math.ceil(baseSeries.length / 10));
-          for (let i = 0; i < baseSeries.length; i += step) {
-            const slice = baseSeries.slice(i, i + step);
-            const lastDate = slice[slice.length - 1].date;
-            const dObj = new Date(lastDate + 'T00:00:00');
-            const lbl = isNaN(dObj.getTime()) ? String(lastDate) : dObj.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-            const vSum = slice.reduce((acc, pt) => acc + (visByDate[pt.date] || 0), 0);
-            const eSum = slice.reduce((acc, pt) => acc + (engByDate[pt.date] || 0), 0);
-            points.push({ label: lbl, primary: vSum, secondary: eSum });
+          const dateSet = new Set([...Object.keys(visByDate), ...Object.keys(engByDate)]);
+          const sortedDates = Array.from(dateSet).sort();
+          if (sortedDates.length < 4) {
+            // Avoid rendering a lone floating dot when accounts were freshly connected/reconnected:
+            // show the full selected window filled with 0 for days prior to snapshot capture.
+            trendSparseHistory = true;
+            const rangeDays = analyticsDaysFromRange(insightsRange);
+            const bucketCount = insightsRange === '7d' ? 7 : (insightsRange === '90d' ? 10 : 8);
+            const stepDays = Math.max(1, Math.floor(rangeDays / bucketCount));
+            const today = new Date();
+            const fmtIso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+            const usedDates = new Set();
+            for (let i = bucketCount - 1; i >= 0; i--) {
+              const endD = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i * stepDays);
+              const startD = new Date(endD.getFullYear(), endD.getMonth(), endD.getDate() - stepDays + 1);
+              let vSum = 0, eSum = 0;
+              sortedDates.forEach(ds => {
+                const dt = new Date(ds + 'T00:00:00');
+                if (i === 0 && !usedDates.has(ds) && dt <= new Date(today.getTime() + 86400000)) {
+                  vSum += visByDate[ds] || 0; eSum += engByDate[ds] || 0; usedDates.add(ds);
+                } else if (!usedDates.has(ds) && dt >= startD && dt <= endD) {
+                  vSum += visByDate[ds] || 0; eSum += engByDate[ds] || 0; usedDates.add(ds);
+                }
+              });
+              points.push({ label: endD.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }), primary: vSum, secondary: eSum });
+            }
+          } else {
+            const step = Math.max(1, Math.ceil(sortedDates.length / 10));
+            for (let i = 0; i < sortedDates.length; i += step) {
+              const slice = sortedDates.slice(i, i + step);
+              const lastDate = slice[slice.length - 1];
+              const dObj = new Date(lastDate + 'T00:00:00');
+              const lbl = isNaN(dObj.getTime()) ? String(lastDate) : dObj.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+              const vSum = slice.reduce((acc, ds) => acc + (visByDate[ds] || 0), 0);
+              const eSum = slice.reduce((acc, ds) => acc + (engByDate[ds] || 0), 0);
+              points.push({ label: lbl, primary: vSum, secondary: eSum });
+            }
           }
         } else {
           primaryLabel = 'Posts';
@@ -2739,22 +2832,32 @@
           th: { short: 'TH', color: '#7C3AED', side: '#5B21B6' },
           fb: { short: 'FB', color: '#0284C7', side: '#0369A1' }
         };
+        const normalizePostUrl = (raw) => String(raw || '').trim().toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
         const countUniquePublishedForPlatform = (pid) => {
           if (!connectedIds.has(pid)) return 0;
-          const seen = new Set();
-          const addKey = (item, fallbackPrefix, idx) => {
+          const groups = [];
+          const findGroup = (keys) => groups.find(g => keys.some(k => g.has(k)));
+          const register = (item, fallbackPrefix, idx) => {
             if (!item) return;
-            const extUrl = String(item.external_url || item.externalUrl || item.permalink || '').trim().toLowerCase();
+            const keys = [];
+            const extUrl = normalizePostUrl(item.external_url || item.externalUrl || item.permalink);
             const extId = String(item.external_id || item.externalId || item.platform_post_id || '').trim().toLowerCase();
-            const pubId = String(item.publication_id || item.pubId || item.id || '').trim().toLowerCase();
-            const key = extUrl || extId || pubId || (fallbackPrefix + ':' + idx);
-            seen.add(key);
+            const pubId = String(item.publication_id || item.pubId || '').trim().toLowerCase();
+            const rendId = String(item.rendition_id || item.id || '').trim().toLowerCase();
+            if (extUrl) keys.push('u:' + extUrl);
+            if (extId) keys.push('e:' + extId);
+            if (pubId) keys.push('p:' + pubId);
+            if (rendId) keys.push('r:' + rendId);
+            if (!keys.length) keys.push(fallbackPrefix + ':' + idx);
+            const existing = findGroup(keys);
+            if (existing) { keys.forEach(k => existing.add(k)); }
+            else { groups.push(new Set(keys)); }
           };
-          getPlatformContentAnalytics(an, pid).forEach((c, i) => addKey(c, 'an', i));
-          allDests.filter(d => d.platformId === pid && (d.status === 'published' || d.reconciledState === 'published')).forEach((d, i) => addKey(d, 'dest', i));
+          getPlatformContentAnalytics(an, pid).forEach((c, i) => register(c, 'an', i));
+          allDests.filter(d => d.platformId === pid && (d.status === 'published' || d.reconciledState === 'published')).forEach((d, i) => register(d, 'dest', i));
           const impPosts = (s.postImports && s.postImports[pid] && Array.isArray(s.postImports[pid].posts)) ? s.postImports[pid].posts : [];
-          impPosts.forEach((ip, i) => addKey(ip, 'imp', i));
-          return seen.size;
+          impPosts.forEach((ip, i) => register(ip, 'imp', i));
+          return groups.length;
         };
         const rawSliceCounts = A.PLATFORMS.map(p => ({
           p,
@@ -2773,6 +2876,7 @@
           })
           .filter(Boolean);
         const totalPiePosts = rawSliceCounts.reduce((acc, r) => acc + r.count, 0);
+        const pubTotal = connectedCount === 0 ? 0 : totalPiePosts;
         const pieSlices = lastPieSlices = totalPiePosts > 0
           ? rawSliceCounts.filter(r => r.count > 0).map(({ p, count }) => {
               const cfg = piePalette[p.id] || { short: p.code, color: '#2563EB', side: '#1D4ED8' };
@@ -2918,7 +3022,10 @@
           <section class="lx-dash-split">
             <div class="lx-card lx-panel">
               <div class="lx-perf-head">
-                <h2 class="lx-panel-title">Portfolio Performance</h2>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <h2 class="lx-panel-title">Portfolio Performance</h2>
+                  ${trendSparseHistory ? '<span class="lx-pill neutral" title="Daily trend lines fill in automatically as snapshots are captured each day">Daily history building</span>' : ''}
+                </div>
                 <div class="lx-perf-controls">
                   ${insightsTab === 'overview' && hasLiveTrendValues ? `
                   <div class="segmented-control">
@@ -3440,6 +3547,16 @@
                 A.syncBackendAnalytics(analyticsDaysFromRange(insightsRange)),
                 A.syncAllPostImports()
               ]);
+              // Follow up briefly so newly polled Meta/platform likes & comments populate once upstream responds.
+              [3500, 9000].forEach(delay => {
+                setTimeout(() => {
+                  if (document.hidden) return;
+                  Promise.allSettled([
+                    A.syncBackendAnalytics(analyticsDaysFromRange(insightsRange)),
+                    A.syncAllPostImports()
+                  ]).then(() => render()).catch(() => {});
+                }, delay);
+              });
               const igAccId = A.getState()?.accounts?.ig?.backendAccountId;
               if (igAccId) {
                 await Promise.allSettled([
@@ -4878,7 +4995,7 @@
       }
 
       function render() {
-        try { renderApp(); } catch (err) {
+        try { syncNavHistory(); renderApp(); } catch (err) {
           console.error('[LIFTX render]', err);
           const root = document.getElementById('workspace-app');
           if (root) root.textContent = 'Workspace could not be rendered. Please refresh.';
@@ -4964,6 +5081,27 @@
             }
           }
         });
+
+        // Fast live metric sync when returning from Instagram/Threads/Facebook tabs or while watching Dashboard.
+        let lastLiveSyncMs = Date.now();
+        const triggerFastLiveSync = () => {
+          const st = A.getState();
+          if (document.hidden || !(st.backend && st.backend.token)) return;
+          if (A.PLATFORMS.filter(p => st.accounts[p.id] && st.accounts[p.id].connected).length === 0) return;
+          if (Date.now() - lastLiveSyncMs < 20000) return;
+          lastLiveSyncMs = Date.now();
+          if (A.refreshBackendAnalytics) A.refreshBackendAnalytics().catch(() => {});
+          setTimeout(() => {
+            if (document.hidden) return;
+            Promise.allSettled([
+              A.syncBackendAnalytics(analyticsDaysFromRange(insightsRange)),
+              A.syncAllPostImports()
+            ]).then(() => { if (!suppressSubRender && space === 'dashboard') render(); }).catch(() => {});
+          }, 3000);
+        };
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) triggerFastLiveSync(); });
+        window.addEventListener('focus', triggerFastLiveSync);
+        setInterval(() => { if (!document.hidden && space === 'dashboard') triggerFastLiveSync(); }, 60000);
       }
 
       /* ===== Alex — Autonomous LIFTX AI Bot (Voice + Chat + Guardrailed Actions) ===== */
