@@ -1640,6 +1640,7 @@
               }).join('')}
               <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
                 ${isBackend ? `<button type="button" class="btn btn-sm" data-refresh-pub="${item.id}">Refresh Status</button>` : ''}
+                <button type="button" class="btn btn-sm" data-repurpose-pub="${item.id}">Repurpose →</button>
                 ${(isBackend && hasRetryableFailed && !hasUnreconciledUncertain) ? `<button type="button" class="btn btn-sm btn-primary" data-retry-failed="${item.id}">Retry Failed</button>` : ''}
                 ${(isBackend && hasUnreconciledUncertain) ? `<span class="small muted" style="font-weight:500;">Confirm remote status above before retrying to prevent duplicate posts.</span>` : ''}
                 ${item.status === 'pending_approval' ? `<span class="lx-pill" title="Stored in local approval queue until approved">Local queue</span><button type="button" class="btn btn-sm btn-primary" data-approve-q="${item.id}">Approve</button><button type="button" class="btn btn-sm" data-reject-q="${item.id}">Reject</button>` : ''}
@@ -2906,6 +2907,83 @@
         `;
       }
 
+      function splitForRepurposeThread(rawText, maxLen) {
+        const clean = String(rawText || '').trim();
+        if (!clean) return [''];
+        const out = [];
+        let rem = clean;
+        while (rem.length > maxLen) {
+          const chunk = rem.slice(0, maxLen);
+          let cut = Math.max(chunk.lastIndexOf('. '), chunk.lastIndexOf('! '), chunk.lastIndexOf('? '));
+          if (cut >= Math.floor(maxLen * 0.45)) cut += 1;
+          else {
+            const sp = chunk.lastIndexOf(' ');
+            cut = sp >= Math.floor(maxLen * 0.35) ? sp : maxLen;
+          }
+          out.push(rem.slice(0, cut).trim());
+          rem = rem.slice(cut).trim();
+        }
+        if (rem) out.push(rem);
+        return out;
+      }
+
+      function openRepurposeWinnerModal(srcTitle, srcBody, srcPlatform) {
+        const cleanBody = String(srcBody || '').trim();
+        const cleanTitle = String(srcTitle || '').trim();
+        const combined = cleanBody || cleanTitle;
+        if (!combined) { A.toast('No source text to repurpose', true); return; }
+        A.openModal({
+          title: 'Repurpose Winner',
+          bodyHtml: `
+            <div style="display:grid;gap:12px;">
+              <div class="small muted">Reuses only your own original copy${srcPlatform ? ' from ' + esc(srcPlatform) : ''} — never invents facts or synthetic images. Drafts always require your approval before scheduling.</div>
+              <div style="padding:10px 12px;border:1px solid var(--lx-border);border-radius:10px;background:var(--lx-subtle);font-size:12.5px;max-height:110px;overflow:auto;white-space:pre-wrap;">${esc(combined.slice(0, 420))}${combined.length > 420 ? '…' : ''}</div>
+              <div style="display:grid;gap:8px;">
+                <button type="button" class="btn" id="rep-to-thread" style="justify-content:space-between;text-align:left;min-height:44px;"><span><strong>X &amp; Threads Thread</strong><br><span class="small muted">Splits cleanly into ≤275-char thread posts</span></span><span>→</span></button>
+                <button type="button" class="btn" id="rep-to-li" style="justify-content:space-between;text-align:left;min-height:44px;"><span><strong>LinkedIn Reflection Post</strong><br><span class="small muted">Structured headline + body ready for editing</span></span><span>→</span></button>
+                <button type="button" class="btn" id="rep-to-story" style="justify-content:space-between;text-align:left;min-height:44px;"><span><strong>9:16 Instagram Story Card</strong><br><span class="small muted">Loads key line into Story Card Designer</span></span><span>→</span></button>
+              </div>
+            </div>
+          `,
+          footerHtml: `<button type="button" class="btn btn-sm" id="rep-cancel">Cancel</button>`
+        });
+        const cancel = document.getElementById('rep-cancel');
+        if (cancel) cancel.onclick = A.closeModal;
+        const apply = (mode) => {
+          draft.captions = {};
+          draft.approved = false;
+          if (mode === 'thread') {
+            draft.composerMode = 'thread';
+            draft.threadPosts = splitForRepurposeThread(combined, 275);
+            draft.targetPlatforms = ['x', 'th'].filter(id => A.getState().accounts[id]?.connected);
+            if (!draft.targetPlatforms.length) draft.targetPlatforms = ['x', 'th'];
+            draft.previewPlatform = draft.targetPlatforms[0];
+          } else if (mode === 'li') {
+            draft.composerMode = 'single';
+            draft.headline = cleanTitle || combined.split(/[.!?\n]/)[0].slice(0, 90);
+            draft.body = cleanBody || combined;
+            draft.targetPlatforms = ['li'];
+            draft.previewPlatform = 'li';
+          } else {
+            draft.composerMode = 'story';
+            draft.headline = cleanTitle || '';
+            draft.storyText = (cleanTitle || combined.split(/[.!?\n]/)[0]).slice(0, 120);
+            draft.targetPlatforms = ['ig'];
+            draft.previewPlatform = 'ig';
+            draft.alsoIgStory = true;
+          }
+          A.addAudit('Repurposed post', (cleanTitle || combined.slice(0, 50)) + ' → ' + mode);
+          A.closeModal();
+          space = 'write';
+          markSaved();
+          A.toast('Loaded into Write for review & approval');
+          render();
+        };
+        document.getElementById('rep-to-thread').onclick = () => apply('thread');
+        document.getElementById('rep-to-li').onclick = () => apply('li');
+        document.getElementById('rep-to-story').onclick = () => apply('story');
+      }
+
       function openCommandPalette() {
         const actions = [
           { id: 'go-dashboard', label: 'Portfolio Dashboard', hint: 'Dashboard' },
@@ -3368,11 +3446,14 @@
                 `,
                 footerHtml: `
                   ${item.url ? `<a href="${esc(item.url)}" target="_blank" rel="noopener noreferrer" class="btn">Open on ${esc(item.platformName)} ↗</a>` : ''}
+                  <button type="button" class="btn" id="lx-prev-repurpose">Repurpose →</button>
                   <button type="button" class="btn btn-primary" id="lx-prev-close">Done</button>
                 `
               });
               const closeBtn = document.getElementById('lx-prev-close');
               if (closeBtn) closeBtn.onclick = A.closeModal;
+              const repBtn = document.getElementById('lx-prev-repurpose');
+              if (repBtn) repBtn.onclick = () => openRepurposeWinnerModal('', item.caption || item.title || '', item.platformName);
               const cmTile = document.getElementById('lx-tile-comments');
               if (cmTile) cmTile.onclick = () => {
                 const bx = document.getElementById('lx-comments-box');
@@ -4497,6 +4578,15 @@
                 A.addAudit('Rejected post to Drafts' + (reason ? ' (' + reason + ')' : '') + ': ' + (it.headline || 'Untitled'));
                 A.saveState(st); A.closeModal(); A.toast('Moved back to Drafts'); render();
               };
+            };
+          });
+          document.querySelectorAll('[data-repurpose-pub]').forEach(btn => {
+            btn.onclick = () => {
+              const st = A.getState();
+              const it = (st.queue || []).find(q => String(q.id) === String(btn.dataset.repurposePub));
+              if (!it) return;
+              const cap = (it.destinations && it.destinations.find(d => d.caption) || {}).caption || it.body || '';
+              openRepurposeWinnerModal(it.headline, cap, 'Schedule');
             };
           });
           document.querySelectorAll('[data-skip-slot]').forEach(btn => {
