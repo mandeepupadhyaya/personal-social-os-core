@@ -384,7 +384,7 @@
 <body>
   <div id="workspace-app"></div>
   <div id="alex-root" class="alex-dock"></div>
-  <script src="app.js?v=20261223k"></script>
+  <script src="app.js?v=20261223l"></script>
   <script>
     (function () {
       const A = window.App;
@@ -644,7 +644,7 @@
         }
 
         const sliceGroups = computed.map(sl => {
-          const metaLabel = `${sl.name} · ${sl.pct}%` + (sl.posts !== undefined ? ` · ${sl.posts} posts` : '');
+          const metaLabel = `${sl.name} · ${sl.pct}%` + (sl.posts !== undefined ? ` · ${sl.posts} ${sl.posts === 1 ? 'post' : 'posts'}` : '');
           const popX = (Math.cos(sl.mid) * 5).toFixed(1);
           const popY = (Math.sin(sl.mid) * 5).toFixed(1);
           let d;
@@ -691,7 +691,7 @@
           const lx = isRight ? badgeX - 4 : badgeX + badgeW + 4;
           const iconColor = sl.id === 'x' ? 'var(--lx-ink)' : sl.color;
           const iconPath = PLATFORM_SVG_PATHS[sl.id] || PLATFORM_SVG_PATHS.li;
-          const metaLabel = `${sl.name} · ${sl.pct}%` + (sl.posts !== undefined ? ` · ${sl.posts} posts` : '');
+          const metaLabel = `${sl.name} · ${sl.pct}%` + (sl.posts !== undefined ? ` · ${sl.posts} ${sl.posts === 1 ? 'post' : 'posts'}` : '');
 
           return `
             <g class="lx-pie-callout" data-pie-callout="${sl.id}" data-meta="${esc(metaLabel)}" data-center-val="${sl.pct}%" data-center-lbl="${esc(sl.name)}" data-open-plat-detail="${sl.id}">
@@ -2275,7 +2275,8 @@
         const insights = [];
         const platEng = {};
         const platCount = {};
-        const anContent = (s.analytics && Array.isArray(s.analytics.content)) ? s.analytics.content : [];
+        const _connIds = new Set(A.PLATFORMS.filter(pl => s.accounts && s.accounts[pl.id] && s.accounts[pl.id].connected).map(pl => pl.id));
+        const anContent = (s.analytics && Array.isArray(s.analytics.content) && _connIds.size > 0) ? s.analytics.content.filter(c => c && _connIds.has(c.platformId || String(c.platform || '').toLowerCase())) : [];
         anContent.forEach(c => {
           if (!c) return;
           const pid = String(c.platformId || c.platform || '').toLowerCase();
@@ -2408,7 +2409,8 @@
           grid[winIdx][dayIdx].count += 1;
           grid[winIdx][dayIdx].eng += Math.max(0, Number(eng) || 0);
         };
-        const anContent = (s.analytics && Array.isArray(s.analytics.content)) ? s.analytics.content : [];
+        const _connIds = new Set(A.PLATFORMS.filter(pl => s.accounts && s.accounts[pl.id] && s.accounts[pl.id].connected).map(pl => pl.id));
+        const anContent = (s.analytics && Array.isArray(s.analytics.content) && _connIds.size > 0) ? s.analytics.content.filter(c => c && _connIds.has(c.platformId || String(c.platform || '').toLowerCase())) : [];
         anContent.forEach(c => pushSample(c && (c.published_at || c.publishedAt || c.created_at), c && c.engagement));
         (allImportedPosts || []).forEach(p => {
           const e = Number(p && p.engagement) || (Number(p && p.likes) || 0) + (Number(p && p.comments) || 0) + (Number(p && p.shares) || 0);
@@ -2491,7 +2493,8 @@
         const order = ['Reels / Video', 'Carousel', 'Feed Photo', 'Story', 'Text-Only'];
         const map = {};
         order.forEach(k => { map[k] = { format: k, count: 0, views: 0, eng: 0 }; });
-        const anContent = (s.analytics && Array.isArray(s.analytics.content)) ? s.analytics.content : [];
+        const _connIds = new Set(A.PLATFORMS.filter(pl => s.accounts && s.accounts[pl.id] && s.accounts[pl.id].connected).map(pl => pl.id));
+        const anContent = (s.analytics && Array.isArray(s.analytics.content) && _connIds.size > 0) ? s.analytics.content.filter(c => c && _connIds.has(c.platformId || String(c.platform || '').toLowerCase())) : [];
         const add = (rec) => {
           const fmt = classifyPostFormat(rec);
           const v = Number((rec && rec.metrics && (rec.metrics.impressions || rec.metrics.views || rec.metrics.reach)) || rec.views || rec.impressions || 0);
@@ -2556,43 +2559,65 @@
           return renderPlatformDetailView(s, selectedInsightPlatform, items, allDests);
         }
 
-        const an = s.analytics || null;
-        const summary = an && an.summary ? an.summary : null;
-        const anContent = Array.isArray(an && an.content) ? an.content : [];
-        const anAccounts = Array.isArray(an && an.accounts) ? an.accounts : [];
+        const connectedIds = new Set(A.PLATFORMS.filter(p => s.accounts[p.id]?.connected).map(p => p.id));
+        const connectedCount = connectedIds.size;
+        const allConnected = connectedCount === A.PLATFORMS.length;
+        const rawAn = s.analytics || null;
+        // Hide orphaned historical analytics belonging to disconnected accounts (clean zero-state when 0 connected).
+        const an = (rawAn && connectedCount > 0) ? rawAn : null;
+        const summary = (an && allConnected && an.summary) ? an.summary : null;
+        const anContent = an && Array.isArray(an.content)
+          ? an.content.filter(c => c && connectedIds.has(c.platformId || String(c.platform || '').toLowerCase()))
+          : [];
+        const anAccounts = an && Array.isArray(an.accounts)
+          ? an.accounts.filter(a => a && connectedIds.has(a.platformId || String(a.platform || '').toLowerCase()))
+          : [];
 
-        const publishedDests = allDests.filter(d => d.status === 'published');
-        const failedDests = allDests.filter(d => d.status === 'failed');
-        const connectedCount = A.PLATFORMS.filter(p => s.accounts[p.id]?.connected).length;
+        const publishedDests = allDests.filter(d => d.status === 'published' && connectedIds.has(d.platformId));
+        const failedDests = allDests.filter(d => d.status === 'failed' && connectedIds.has(d.platformId));
         const scheduledCount = items.filter(it => queueItemBucket(it) === 'scheduled').length;
         const readyVault = (s.achievements || []).filter(a => a.status !== 'Scheduled').length;
 
-        const totalVisNum = Number(
-          (summary && summary.visibility && summary.visibility.value) ||
-          (summary && summary.reach && summary.reach.value) ||
-          (summary && summary.views && summary.views.value) ||
-          (summary && summary.impressions && summary.impressions.value) ||
-          0
-        );
-        const totalEngNum = Number((summary && summary.engagement && summary.engagement.value) || 0);
-        const totalFollowersNum = Number(
-          (summary && summary.followers && summary.followers.value) ||
-          anAccounts.reduce((acc, a) => acc + (Number(a && a.metrics && a.metrics.followers) || 0), 0) ||
-          0
-        );
-        const allImportedPosts = A.PLATFORMS.flatMap(p => (s.postImports && s.postImports[p.id] && Array.isArray(s.postImports[p.id].posts)) ? s.postImports[p.id].posts : []);
+        const sumContentMetric = (keys) => anContent.reduce((sum, c) => {
+          const m = (c && c.metrics) || c || {};
+          for (const k of keys) { if (Number(m[k]) > 0) return sum + Number(m[k]); }
+          return sum;
+        }, 0);
+        const totalVisNum = connectedCount === 0 ? 0 : (summary
+          ? Number(
+              (summary.visibility && summary.visibility.value) ||
+              (summary.reach && summary.reach.value) ||
+              (summary.views && summary.views.value) ||
+              (summary.impressions && summary.impressions.value) ||
+              0
+            )
+          : (anAccounts.reduce((acc, a) => acc + Number((a && a.metrics && (a.metrics.visibility || a.metrics.reach || a.metrics.views || a.metrics.impressions)) || 0), 0) || sumContentMetric(['visibility', 'views', 'reach', 'impressions'])));
+        const totalEngNum = connectedCount === 0 ? 0 : (summary
+          ? Number((summary.engagement && summary.engagement.value) || 0)
+          : sumContentMetric(['engagement']));
+        const totalFollowersNum = connectedCount === 0 ? 0 : (summary
+          ? Number((summary.followers && summary.followers.value) || anAccounts.reduce((acc, a) => acc + (Number(a && a.metrics && a.metrics.followers) || 0), 0) || 0)
+          : anAccounts.reduce((acc, a) => acc + (Number(a && a.metrics && a.metrics.followers) || 0), 0));
+        const allImportedPosts = A.PLATFORMS.filter(p => connectedIds.has(p.id)).flatMap(p => (s.postImports && s.postImports[p.id] && Array.isArray(s.postImports[p.id].posts)) ? s.postImports[p.id].posts : []);
         const basePubTotal = (an && Number.isFinite(Number(an.publication_total)) && Number(an.publication_total) > 0)
           ? Number(an.publication_total)
-          : items.length;
-        const pubTotal = basePubTotal + allImportedPosts.length;
+          : items.filter(it => (it.destinations || []).some(d => connectedIds.has(d.platformId) && d.status === 'published')).length;
+        const pubTotal = connectedCount === 0 ? 0 : (basePubTotal + allImportedPosts.length);
 
-        // Tall Portfolio Performance Chart (100% real backend trends — zero synthetic target lines)
-        const visSeries = (an && an.trends && Array.isArray(an.trends.visibility) && an.trends.visibility.length)
+        // Tall Portfolio Performance Chart (100% real connected-account trends — zero orphan spikes)
+        const filterSeriesToConnected = (arr) => arr.map(pt => {
+          if (!pt || allConnected || !Array.isArray(pt.items) || !pt.items.length) return pt;
+          const v = pt.items.filter(it => it && connectedIds.has(it.platformId || String(it.platform || '').toLowerCase())).reduce((acc, it) => acc + (Number(it.value) || 0), 0);
+          return Object.assign({}, pt, { value: v });
+        });
+        const visSeriesRaw = (an && an.trends && Array.isArray(an.trends.visibility) && an.trends.visibility.length)
           ? an.trends.visibility
           : ((an && an.trends && Array.isArray(an.trends.views) && an.trends.views.length) ? an.trends.views : []);
-        const engSeries = (an && an.trends && Array.isArray(an.trends.engagement) && an.trends.engagement.length)
+        const engSeriesRaw = (an && an.trends && Array.isArray(an.trends.engagement) && an.trends.engagement.length)
           ? an.trends.engagement
           : [];
+        const visSeries = connectedCount === 0 ? [] : filterSeriesToConnected(visSeriesRaw);
+        const engSeries = connectedCount === 0 ? [] : filterSeriesToConnected(engSeriesRaw);
         const hasLiveTrendValues = visSeries.some(pt => (Number(pt.value) || 0) > 0) || engSeries.some(pt => (Number(pt.value) || 0) > 0);
 
         let points = [];
@@ -2698,6 +2723,7 @@
           fb: { short: 'FB', color: '#0284C7', side: '#0369A1' }
         };
         const countUniquePublishedForPlatform = (pid) => {
+          if (!connectedIds.has(pid)) return 0;
           const seen = new Set();
           const addKey = (item, fallbackPrefix, idx) => {
             if (!item) return;
@@ -2739,7 +2765,7 @@
 
         // Compute real Top Channel for Portfolio Focus
         let topChannel = null;
-        A.PLATFORMS.forEach(p => {
+        A.PLATFORMS.filter(p => connectedIds.has(p.id)).forEach(p => {
           const accAn = getPlatformAccountAnalytics(an, p.id);
           const pCont = getPlatformContentAnalytics(an, p.id);
           const pEng = pCont.reduce((sum, c) => sum + (Number(c.engagement) || 0), 0);
@@ -4892,7 +4918,10 @@
       window.addEventListener('pageshow', (evt) => { if (evt && evt.persisted) render(); });
       if (hasInitToken) {
         suppressSubRender = true;
-        Promise.allSettled([A.syncWorkspaceState ? A.syncWorkspaceState() : Promise.resolve(), A.syncBackendAccounts(), A.syncBackendProfile(), A.syncBackendPublications()]).then(async () => {
+        // Probe session once first so an expired token refreshes cleanly instead of triggering 5 parallel 401s.
+        Promise.resolve(A.syncBackendProfile ? A.syncBackendProfile() : null).catch(() => {}).then(() =>
+          Promise.allSettled([A.syncWorkspaceState ? A.syncWorkspaceState() : Promise.resolve(), A.syncBackendAccounts(), A.syncBackendPublications()])
+        ).then(async () => {
           try {
             await Promise.allSettled([
               A.syncAccountFeatures ? A.syncAccountFeatures() : Promise.resolve(),

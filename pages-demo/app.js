@@ -1631,8 +1631,27 @@
       }
       st.accounts[platformId].connected = false;
       st.accounts[platformId].backendAccountId = null;
+      st.accounts[platformId].handle = '';
+      st.accounts[platformId].displayName = '';
       if (backendId && st.historyPreferences && st.historyPreferences[backendId]) {
         delete st.historyPreferences[backendId];
+      }
+      // Clear cached platform data immediately so disconnected accounts never leave ghost numbers behind.
+      if (st.postImports && st.postImports[platformId]) delete st.postImports[platformId];
+      if (st.accountFeatures && st.accountFeatures[platformId]) delete st.accountFeatures[platformId];
+      if (st.accountStories && st.accountStories[platformId]) delete st.accountStories[platformId];
+      if (st.accountAudience && st.accountAudience[platformId]) delete st.accountAudience[platformId];
+      if (st.analytics && typeof st.analytics === 'object') {
+        if (Array.isArray(st.analytics.accounts)) {
+          st.analytics.accounts = st.analytics.accounts.filter(a => a && normalizeAnalyticsPlatform(a.platform || a.platformId) !== platformId);
+        }
+        if (Array.isArray(st.analytics.content)) {
+          st.analytics.content = st.analytics.content.filter(c => c && normalizeAnalyticsPlatform(c.platform || c.platformId) !== platformId);
+        }
+        const anyLeft = PLATFORMS.some(pl => st.accounts[pl.id] && st.accounts[pl.id].connected);
+        if (!anyLeft) {
+          st.analytics = null;
+        }
       }
       saveState(st);
       if (revokedOnServer) {
@@ -1771,7 +1790,7 @@
     }).join('');
     const trustHtml = `
       <div style="padding:10px 12px;border-radius:10px;background:var(--accent-bg);border:1px solid rgba(37,99,235,0.22);font-size:12px;line-height:1.45;margin-bottom:4px;">
-        <strong>Official OAuth 2.0 (${connTotal}/${PLATFORMS.length} connected):</strong> Tokens are encrypted with AES-256-GCM and encrypted at rest. LIFTX never sees your password.
+        <strong>Official OAuth 2.0 (${connTotal}/${PLATFORMS.length} connected):</strong> Tokens are encrypted at rest with AES-256-GCM. LIFTX never sees your password.
       </div>`;
     openModal({
       title: 'Connected Accounts',
