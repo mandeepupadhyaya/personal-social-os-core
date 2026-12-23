@@ -12,7 +12,7 @@ function makeMockFetch(captured) {
   };
 }
 
-test('logged-out / serves index.html with security headers and no noindex', async () => {
+test('logged-out / serves index.html with security headers, no-store, Vary: Cookie, and no noindex', async () => {
   const captured = [];
   globalThis.fetch = makeMockFetch(captured);
   const res = await handleRequest(new Request('https://liftx.me/'), { ORIGIN_BASE: 'https://origin.test' });
@@ -21,6 +21,8 @@ test('logged-out / serves index.html with security headers and no noindex', asyn
   assert.equal(res.headers.get('X-Robots-Tag'), null);
   assert.equal(res.headers.get('X-Content-Type-Options'), 'nosniff');
   assert.equal(res.headers.get('X-Frame-Options'), 'DENY');
+  assert.match(res.headers.get('Cache-Control'), /no-store/);
+  assert.equal(res.headers.get('Vary'), 'Cookie');
 });
 
 test('signed-in / (liftx_signed_in=1) serves workspace.html with no-store & noindex', async () => {
@@ -50,11 +52,44 @@ test('signed-in /?landing=1 serves marketing index.html escape hatch', async () 
   assert.equal(captured[0], 'https://origin.test/index.html?landing=1');
 });
 
-test('signed-in /workspace.html redirects 302 to /', async () => {
+test('signed-in /workspace.html redirects 302 to / with no-store & Vary: Cookie', async () => {
   const req = new Request('https://liftx.me/workspace.html', { headers: { Cookie: 'liftx_signed_in=1' } });
   const res = await handleRequest(req, { ORIGIN_BASE: 'https://origin.test' });
   assert.equal(res.status, 302);
   assert.equal(res.headers.get('Location'), 'https://liftx.me/');
+  assert.match(res.headers.get('Cache-Control'), /no-store/);
+  assert.equal(res.headers.get('Vary'), 'Cookie');
+});
+
+test('workspace.html?app=1 serves workspace.html directly without redirecting (breaks stale / cache)', async () => {
+  const captured = [];
+  globalThis.fetch = makeMockFetch(captured);
+  const req = new Request('https://liftx.me/workspace.html?app=1', { headers: { Cookie: 'liftx_signed_in=1' } });
+  const res = await handleRequest(req, { ORIGIN_BASE: 'https://origin.test' });
+  assert.equal(res.status, 200);
+  assert.equal(captured[0], 'https://origin.test/workspace.html?app=1');
+  assert.match(res.headers.get('Cache-Control'), /no-store/);
+  assert.equal(res.headers.get('Vary'), 'Cookie');
+});
+
+test('/?app=1 serves workspace.html even if cookie is absent', async () => {
+  const captured = [];
+  globalThis.fetch = makeMockFetch(captured);
+  const res = await handleRequest(new Request('https://liftx.me/?app=1'), { ORIGIN_BASE: 'https://origin.test' });
+  assert.equal(res.status, 200);
+  assert.equal(captured[0], 'https://origin.test/workspace.html?app=1');
+  assert.match(res.headers.get('Cache-Control'), /no-store/);
+});
+
+test('/signin and /setup send no-store + Vary: Cookie', async () => {
+  const captured = [];
+  globalThis.fetch = makeMockFetch(captured);
+  for (const p of ['/signin', '/signin.html', '/setup', '/setup.html', '/index.html']) {
+    const res = await handleRequest(new Request('https://liftx.me' + p), { ORIGIN_BASE: 'https://origin.test' });
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('Cache-Control'), /no-store/, p);
+    assert.equal(res.headers.get('Vary'), 'Cookie', p);
+  }
 });
 
 test('extensionless routes rewrite cleanly and /admin adds noindex + no-store', async () => {

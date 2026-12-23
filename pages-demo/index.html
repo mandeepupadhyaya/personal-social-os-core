@@ -37,6 +37,17 @@
           window.location.replace(destination + (query ? '?' + query : ''));
           return;
         }
+        var sp = new URLSearchParams(window.location.search || '');
+        var raw = localStorage.getItem('social_media_agent_v2');
+        var saved = raw ? JSON.parse(raw) : null;
+        if (saved && saved.auth && saved.auth.signedIn === true && saved.backend && saved.backend.token) {
+          document.cookie = 'liftx_signed_in=1; Path=/; Secure; SameSite=Lax; Max-Age=2592000';
+          if (!sp.has('landing')) {
+            document.documentElement.style.display = 'none';
+            window.location.replace('workspace.html?app=1');
+            return;
+          }
+        }
       } catch (e) {}
     })();
   </script>
@@ -291,8 +302,12 @@
         var savedRaw = localStorage.getItem('social_media_agent_v2');
         var savedObj = savedRaw ? JSON.parse(savedRaw) : null;
         if (savedObj && savedObj.auth && savedObj.auth.signedIn && savedObj.backend && savedObj.backend.token) {
+          document.cookie = 'liftx_signed_in=1; Path=/; Secure; SameSite=Lax; Max-Age=2592000';
           var navSignIn = document.getElementById('lp-nav-signin');
           if (navSignIn) navSignIn.remove();
+          document.querySelectorAll('a[href="workspace.html"], a[href="signin.html"]').forEach(function (a) {
+            a.setAttribute('href', 'workspace.html?app=1');
+          });
         }
       } catch (e) {}
 
