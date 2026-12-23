@@ -28,7 +28,7 @@ jobs:
           sudo apt-get update -y
           sudo apt-get install -y rclone
 
-      - name: Create compressed SQL dump (Postgres 17)
+      - name: Create compressed SQL dump (Postgres 18)
         if: steps.check.outputs.ready == 'true'
         env:
           DB_URL: ${{ secrets.OPENPOST_DATABASE_URL }}
@@ -36,7 +36,7 @@ jobs:
           set -euo pipefail
           STAMP=$(date -u +%Y-%m-%d_%H%M%S)
           FILE="liftx-db-${STAMP}.sql.gz"
-          docker run --rm -e DB_URL postgres:17-alpine sh -c 'pg_dump "$DB_URL" --no-owner --no-acl' | gzip -9 > "$FILE"
+          docker run --rm -e DB_URL postgres:18-alpine sh -c 'pg_dump "$DB_URL" --no-owner --no-acl' | gzip -9 > "$FILE"
           SIZE=$(wc -c < "$FILE")
           if [ "$SIZE" -lt 100 ]; then
             echo "Backup dump is unexpectedly empty ($SIZE bytes)."

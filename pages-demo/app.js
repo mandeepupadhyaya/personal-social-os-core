@@ -1771,7 +1771,7 @@
     }).join('');
     const trustHtml = `
       <div style="padding:10px 12px;border-radius:10px;background:var(--accent-bg);border:1px solid rgba(37,99,235,0.22);font-size:12px;line-height:1.45;margin-bottom:4px;">
-        <strong>Official OAuth 2.0 (${connTotal}/${PLATFORMS.length} connected):</strong> Tokens are encrypted with AES-256-GCM + Azure Key Vault. LIFTX never sees your password.
+        <strong>Official OAuth 2.0 (${connTotal}/${PLATFORMS.length} connected):</strong> Tokens are encrypted with AES-256-GCM and encrypted at rest. LIFTX never sees your password.
       </div>`;
     openModal({
       title: 'Connected Accounts',
