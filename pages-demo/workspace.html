@@ -360,7 +360,7 @@
 <body>
   <div id="workspace-app"></div>
   <div id="alex-root" class="alex-dock"></div>
-  <script src="app.js?v=20261223h"></script>
+  <script src="app.js?v=20261223i"></script>
   <script>
     (function () {
       const A = window.App;
@@ -1093,6 +1093,8 @@
             <button type="button" class="chip-pill" style="min-height:36px;font-size:12px;padding:6px 12px;" data-ht-group="#buildinpublic #indiehackers #founders">+ Build in Public</button>
             <button type="button" class="chip-pill" style="min-height:36px;font-size:12px;padding:6px 12px;" data-ht-group="#softwareengineering #architecture #devops">+ Engineering</button>
             <button type="button" class="chip-pill" style="min-height:36px;font-size:12px;padding:6px 12px;" data-ht-group="#ai #builders #productivity">+ AI &amp; Builders</button>
+            ${(Array.isArray(s.customHashtagGroups) ? s.customHashtagGroups : []).map((g, gi) => `<span style="display:inline-flex;align-items:center;gap:2px;"><button type="button" class="chip-pill" style="min-height:36px;font-size:12px;padding:6px 10px;" data-ht-group="${esc(g.tags)}">+ ${esc(g.name)}</button><button type="button" class="btn btn-ghost btn-sm" data-del-ht-group="${gi}" aria-label="Delete hashtag group ${esc(g.name)}" style="height:28px;min-width:24px;padding:0 4px;">×</button></span>`).join('')}
+            <button type="button" class="btn btn-sm" id="add-custom-ht-group-btn" style="min-height:36px;">+ Custom Group</button>
           </div>
         ` : `
           <div style="display:flex;flex-direction:column;gap:10px;">
@@ -1118,6 +1120,8 @@
                 <button type="button" class="chip-pill" style="min-height:36px;font-size:12px;padding:6px 12px;" data-ht-group="#softwareengineering #architecture #devops">+ Engineering</button>
                 <button type="button" class="chip-pill" style="min-height:36px;font-size:12px;padding:6px 12px;" data-ht-group="#productlaunch #saas #shipping">+ Product Launch</button>
                 <button type="button" class="chip-pill" style="min-height:36px;font-size:12px;padding:6px 12px;" data-ht-group="#ai #builders #productivity">+ AI &amp; Builders</button>
+                ${(Array.isArray(s.customHashtagGroups) ? s.customHashtagGroups : []).map((g, gi) => `<span style="display:inline-flex;align-items:center;gap:2px;"><button type="button" class="chip-pill" style="min-height:36px;font-size:12px;padding:6px 10px;" data-ht-group="${esc(g.tags)}">+ ${esc(g.name)}</button><button type="button" class="btn btn-ghost btn-sm" data-del-ht-group="${gi}" aria-label="Delete hashtag group ${esc(g.name)}" style="height:28px;min-width:24px;padding:0 4px;">×</button></span>`).join('')}
+                <button type="button" class="btn btn-sm" id="add-custom-ht-group-btn" style="min-height:36px;">+ Custom Group</button>
               </div>
             </div>
           </div>
@@ -1312,7 +1316,10 @@
                         <input class="input" id="st-card-link-label" value="${esc(draft.storyLinkLabel)}" placeholder="Custom sticker label (e.g. Read more →)" style="height:32px;font-size:12.5px;">
                         <input class="input" id="st-card-link-url" value="${esc(draft.storyLinkUrl)}" placeholder="Destination URL (optional, hidden from card)" style="height:32px;font-size:12.5px;">
                         <div class="small muted" style="font-size:11px;line-height:1.4;">Custom sticker hides raw URLs visually. Note: Meta's API does not make third-party Story stickers tappable inside Instagram.</div>
-                      </div>
+                        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding-top:4px;border-top:1px dashed var(--lx-border);">
+                          <button type="button" class="btn btn-sm" id="save-story-preset-btn" style="min-height:32px;">Save as Brand Preset</button>
+                          ${(Array.isArray(s.storyPresets) ? s.storyPresets : []).map((pr, pri) => `<span style="display:inline-flex;align-items:center;gap:2px;"><button type="button" class="chip-pill" style="min-height:32px;font-size:11.5px;padding:4px 10px;" data-apply-story-preset="${pri}">${esc(pr.name)}</button><button type="button" class="btn btn-ghost btn-sm" data-del-story-preset="${pri}" aria-label="Delete preset ${esc(pr.name)}" style="height:26px;min-width:22px;padding:0 4px;">×</button></span>`).join('')}
+                        </div>
                       <div style="width:126px;aspect-ratio:9/16;border-radius:12px;background:${stBgMap[draft.storyTheme] || stBgMap.cobalt};color:${stInk};padding:12px 10px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:10px;position:relative;overflow:hidden;box-shadow:0 8px 20px rgba(15,23,42,0.18);">
                         ${draft.photos && draft.photos[0] ? `<img src="${safeMediaUrl(draft.photos[0].url)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0.32;">` : ''}
                         <div style="position:relative;z-index:1;font-family:${stFontMap[draft.storyFont] || stFontMap.sans};font-weight:${draft.storyFont === 'display' ? '800' : '700'};font-size:11.5px;line-height:1.3;word-break:break-word;">${esc(prevText.slice(0, 72))}</div>
@@ -4031,6 +4038,75 @@
             draft.threadPosts = out.length ? out : [''];
             markSaved(); A.toast('Split into ' + draft.threadPosts.length + ' post' + (draft.threadPosts.length === 1 ? '' : 's')); render();
           };
+          const addHtBtn = document.getElementById('add-custom-ht-group-btn');
+          if (addHtBtn) addHtBtn.onclick = () => {
+            A.openModal({
+              title: 'New Custom Hashtag Group',
+              bodyHtml: '<div style="display:grid;gap:10px;"><label class="field-label" for="cg-name">Group name</label><input class="input" id="cg-name" placeholder="e.g. IITG Builds"><label class="field-label" for="cg-tags">Hashtags (space-separated)</label><input class="input" id="cg-tags" placeholder="#buildinpublic #ai #india"></div>',
+              footerHtml: '<button type="button" class="btn" id="cg-cancel">Cancel</button><button type="button" class="btn btn-primary" id="cg-save">Save Group</button>'
+            });
+            document.getElementById('cg-cancel').onclick = A.closeModal;
+            document.getElementById('cg-save').onclick = () => {
+              const name = String((document.getElementById('cg-name') || {}).value || '').trim();
+              const rawTags = String((document.getElementById('cg-tags') || {}).value || '').trim();
+              const tags = rawTags.split(/\s+/).filter(Boolean).map(t => t.startsWith('#') ? t : ('#' + t)).join(' ');
+              if (!name || !tags) { A.toast('Enter both a group name and at least one hashtag', true); return; }
+              const st = A.getState();
+              st.customHashtagGroups = Array.isArray(st.customHashtagGroups) ? st.customHashtagGroups : [];
+              st.customHashtagGroups.push({ name: name.slice(0, 32), tags });
+              A.addAudit('Saved hashtag group', name);
+              A.saveState(st); A.closeModal(); A.toast('Saved hashtag group "' + name + '"'); render();
+            };
+          };
+          document.querySelectorAll('[data-del-ht-group]').forEach(btn => {
+            btn.onclick = () => {
+              const st = A.getState();
+              if (!Array.isArray(st.customHashtagGroups)) return;
+              st.customHashtagGroups.splice(Number(btn.dataset.delHtGroup), 1);
+              A.saveState(st); A.toast('Removed hashtag group'); render();
+            };
+          });
+          const savePresetBtn = document.getElementById('save-story-preset-btn');
+          if (savePresetBtn) savePresetBtn.onclick = () => {
+            A.openModal({
+              title: 'Save Story Brand Preset',
+              bodyHtml: '<div style="display:grid;gap:8px;"><label class="field-label" for="sp-name">Preset name</label><input class="input" id="sp-name" placeholder="e.g. Launch Cobalt"><div class="small muted">Saves current font, color theme, and custom sticker label to your workspace Brand Kit.</div></div>',
+              footerHtml: '<button type="button" class="btn" id="sp-cancel">Cancel</button><button type="button" class="btn btn-primary" id="sp-save">Save Preset</button>'
+            });
+            document.getElementById('sp-cancel').onclick = A.closeModal;
+            document.getElementById('sp-save').onclick = () => {
+              const name = String((document.getElementById('sp-name') || {}).value || '').trim();
+              if (!name) { A.toast('Enter a preset name', true); return; }
+              const st = A.getState();
+              st.storyPresets = Array.isArray(st.storyPresets) ? st.storyPresets : [];
+              st.storyPresets.push({
+                name: name.slice(0, 32),
+                storyFont: draft.storyFont || 'sans',
+                storyTheme: draft.storyTheme || 'cobalt',
+                storyLinkLabel: String(draft.storyLinkLabel || '').trim()
+              });
+              A.addAudit('Saved Story Brand Preset', name);
+              A.saveState(st); A.closeModal(); A.toast('Saved preset "' + name + '"'); render();
+            };
+          };
+          document.querySelectorAll('[data-apply-story-preset]').forEach(btn => {
+            btn.onclick = () => {
+              const pr = (A.getState().storyPresets || [])[Number(btn.dataset.applyStoryPreset)];
+              if (!pr) return;
+              draft.storyFont = pr.storyFont || 'sans';
+              draft.storyTheme = pr.storyTheme || 'cobalt';
+              draft.storyLinkLabel = pr.storyLinkLabel || '';
+              markSaved(); A.toast('Applied preset "' + pr.name + '"'); render();
+            };
+          });
+          document.querySelectorAll('[data-del-story-preset]').forEach(btn => {
+            btn.onclick = () => {
+              const st = A.getState();
+              if (!Array.isArray(st.storyPresets)) return;
+              st.storyPresets.splice(Number(btn.dataset.delStoryPreset), 1);
+              A.saveState(st); A.toast('Removed preset'); render();
+            };
+          });
           document.querySelectorAll('[data-ht-group]').forEach(btn => {
             btn.onclick = () => {
               const tags = String(btn.dataset.htGroup || '').trim();
