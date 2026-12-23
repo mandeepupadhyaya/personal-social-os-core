@@ -18,7 +18,7 @@
             document.cookie = 'liftx_signed_in=1; Path=/; Secure; SameSite=Lax; Max-Age=2592000';
             window.__LIFTX_REDIRECTING__ = true;
             document.documentElement.style.display = 'none';
-            window.location.replace(window.location.hostname === 'liftx.me' ? '/' : 'workspace.html');
+            window.location.replace(window.location.hostname === 'liftx.me' ? '/workspace.html?app=1' : 'workspace.html');
           }
         }
       } catch (e) {}
@@ -341,7 +341,7 @@
     (function () {
       if (window.__LIFTX_REDIRECTING__) return;
       var s = document.createElement('script');
-      s.src = 'app.js?v=20261223n';
+      s.src = 'app.js?v=20261223o';
       s.onload = initSignin;
       s.onerror = initSignin;
       document.body.appendChild(s);
@@ -383,7 +383,7 @@ var GOOGLE_SCOPES = 'openid email profile';
       var profileError = document.getElementById('profile-error');
       var btnSaveProfile = document.getElementById('btn-save-profile');
       var btnSwitchAccount = document.getElementById('btn-switch-account');
-      var DASHBOARD_DEST = window.location.hostname === 'liftx.me' ? '/' : 'workspace.html';
+      var DASHBOARD_DEST = window.location.hostname === 'liftx.me' ? '/workspace.html?app=1' : 'workspace.html';
       var RESERVED_USERNAMES = { admin: 1, api: 1, app: 1, auth: 1, login: 1, openpost: 1, register: 1, settings: 1, support: 1, www: 1 };
 
       function showError(el, msg) {

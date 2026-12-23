@@ -23,6 +23,7 @@ const EXTENSIONLESS_ROUTES = {
 };
 
 const NOINDEX_PATHS = new Set(['/admin', '/admin.html', '/setup', '/setup.html', '/workspace.html']);
+const NO_STORE_PATHS = new Set(['/', '/index.html', '/workspace.html', '/signin', '/signin.html', '/setup', '/setup.html', '/admin', '/admin.html']);
 
 function hasCookie(cookieHeader, name, expectedValue) {
   if (!cookieHeader) return false;
@@ -52,6 +53,8 @@ function withSecurityHeaders(response, { noStore = false, noIndex = false } = {}
   headers.set('Permissions-Policy', 'camera=(), geolocation=(), payment=()');
   if (noStore) {
     headers.set('Cache-Control', 'private, no-store, no-cache, must-revalidate');
+    headers.set('Pragma', 'no-cache');
+    headers.set('Expires', '0');
     headers.set('Vary', 'Cookie');
   }
   if (noIndex) {
@@ -90,19 +93,30 @@ export async function handleRequest(request, env = {}) {
     return withSecurityHeaders(res);
   }
 
-  // Root URL: `/` serves workspace.html when signed in, index.html when signed out.
+  // Root URL: `/` serves workspace.html when signed in (or explicitly forced via ?app=1), index.html when signed out.
+  // Always send no-store + Vary: Cookie so browsers never serve a cached signed-out landing page after sign-in (or vice versa).
   if (pathname === '/') {
-    if (signedIn && !forceLanding) {
+    if ((signedIn || url.searchParams.has('app')) && !forceLanding) {
       const res = await fetchOrigin(originBase, originPrefix + '/workspace.html', url.search, request);
       return withSecurityHeaders(res, { noStore: true, noIndex: true });
     }
     const res = await fetchOrigin(originBase, originPrefix + '/index.html', url.search, request);
-    return withSecurityHeaders(res);
+    return withSecurityHeaders(res, { noStore: true });
   }
 
-  // Redirect legacy /workspace.html -> / when signed in so the URL stays clean.
-  if (pathname === '/workspace.html' && signedIn) {
-    return Response.redirect(new URL('/' + url.search, url.origin).toString(), 302);
+  // Redirect legacy /workspace.html -> / when signed in so the URL stays clean,
+  // unless ?app=1 is present (cache-safe breakout hatch that always serves workspace.html directly).
+  if (pathname === '/workspace.html' && signedIn && !url.searchParams.has('app')) {
+    return new Response(null, {
+      status: 302,
+      headers: {
+        Location: new URL('/' + url.search, url.origin).toString(),
+        'Cache-Control': 'private, no-store, no-cache, must-revalidate',
+        Pragma: 'no-cache',
+        Expires: '0',
+        Vary: 'Cookie',
+      },
+    });
   }
 
   // Canonical clean redirect: /signin.html -> /signin, /privacy.html -> /privacy, etc.
@@ -119,13 +133,15 @@ export async function handleRequest(request, env = {}) {
     const htmlPath = EXTENSIONLESS_ROUTES[pathname];
     const res = await fetchOrigin(originBase, originPrefix + htmlPath, url.search, request);
     const isPrivate = NOINDEX_PATHS.has(pathname) || NOINDEX_PATHS.has(htmlPath);
-    return withSecurityHeaders(res, { noStore: isPrivate && pathname === '/admin', noIndex: isPrivate });
+    const isNoStore = NO_STORE_PATHS.has(pathname) || NO_STORE_PATHS.has(htmlPath);
+    return withSecurityHeaders(res, { noStore: isNoStore, noIndex: isPrivate });
   }
 
   // Pass through all static assets, /robots.txt, /sitemap.xml, and 404s.
   const res = await fetchOrigin(originBase, originPrefix + url.pathname, url.search, request);
   const isPrivate = NOINDEX_PATHS.has(pathname);
-  return withSecurityHeaders(res, { noStore: isPrivate && pathname === '/admin.html', noIndex: isPrivate });
+  const isNoStore = NO_STORE_PATHS.has(pathname);
+  return withSecurityHeaders(res, { noStore: isNoStore, noIndex: isPrivate });
 }
 
 export default {

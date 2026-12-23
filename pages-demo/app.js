@@ -1987,11 +1987,7 @@
     const s = loadState();
     s.sessionActive = false;
     s.onboardingDone = false;
-    if (s.auth) {
-      s.auth.signedIn = false;
-      delete s.auth.credential;
-      delete s.auth.idToken;
-    }
+    s.auth = { signedIn: false };
     delete s.backend;
     saveState(s);
     window.location.href = 'index.html';
@@ -2007,7 +2003,7 @@
         <a href="index.html" class="topbar-brand brand-home-link" aria-label="LIFTX Home"><img src="liftx-logo.png" alt="LIFTX" class="brand-logo brand-logo-light topbar-logo-img" draggable="false"><img src="liftx-logo-dark.png" alt="LIFTX" class="brand-logo brand-logo-dark topbar-logo-img" draggable="false"></a>
         <div class="topbar-actions">
           <button type="button" class="btn btn-sm" id="tb-theme">${s.theme === 'dark' ? 'Light Mode' : 'Dark Mode'}</button>
-        <a href="workspace.html" class="btn btn-sm btn-primary" id="tb-open-workspace">Open Workspace</a>
+        <a href="workspace.html?app=1" class="btn btn-sm btn-primary" id="tb-open-workspace">Open Workspace</a>
         </div>
       </header>
     `;
