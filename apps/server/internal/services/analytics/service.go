@@ -190,6 +190,9 @@ func (s *Service) handleSweep(ctx context.Context) error {
 	if err := dataretention.PurgeYouTube(ctx, s.db, s.now(), "", ""); err != nil {
 		return err
 	}
+	if err := s.pruneLedgerRetention(ctx, s.now()); err != nil {
+		log.Printf("[analytics] ledger retention prune warning: %v", err)
+	}
 	var workspaces []string
 	if err := s.db.NewSelect().
 		Model((*models.SocialAccount)(nil)).
@@ -550,7 +553,13 @@ func (s *Service) syncImportedPost(ctx context.Context, importedPostID string) e
 	if err != nil {
 		return s.recordFailure(ctx, subjectImportedPost, post.ID, account, adapter, err)
 	}
-	return s.recordSuccess(ctx, subjectImportedPost, post.ID, account, "", post.ID, values, metadata, providerContentCadence(account.Platform, s.now().Sub(post.PublishedAt)))
+	return s.recordSuccessWithLedger(ctx, subjectImportedPost, post.ID, account, "", post.ID, values, metadata, providerContentCadence(account.Platform, s.now().Sub(post.PublishedAt)), ledgerPostMeta{
+		ExternalAccountID: account.AccountID,
+		ExternalPostID:    strings.TrimSpace(post.ProviderPostID),
+		Label:             firstNonEmptyLedger(post.Title, post.Text),
+		ExternalURL:       post.ExternalURL,
+		PublishedAt:       post.PublishedAt,
+	})
 }
 
 func (s *Service) syncAccount(ctx context.Context, accountID string) error {
@@ -699,7 +708,13 @@ func (s *Service) syncRendition(ctx context.Context, renditionID string) error {
 	if err != nil {
 		return s.recordFailure(ctx, subjectRendition, rendition.ID, account, adapter, err)
 	}
-	return s.recordSuccess(ctx, subjectRendition, rendition.ID, account, rendition.PublicationID, rendition.ID, values, metadata, providerContentCadence(account.Platform, s.now().Sub(publishedAt)))
+	return s.recordSuccessWithLedger(ctx, subjectRendition, rendition.ID, account, rendition.PublicationID, rendition.ID, values, metadata, providerContentCadence(account.Platform, s.now().Sub(publishedAt)), ledgerPostMeta{
+		ExternalAccountID: account.AccountID,
+		ExternalPostID:    firstNonEmptyLedger(rendition.ExternalID, externalIDs[0]),
+		Label:             firstNonEmptyLedger(rendition.Title, rendition.Body),
+		ExternalURL:       rendition.ExternalURL,
+		PublishedAt:       publishedAt,
+	})
 }
 
 func (s *Service) resolveAndStoreContentURL(
@@ -757,6 +772,19 @@ func (s *Service) recordSuccess(
 	metadata map[string]platform.AnalyticsMetricMetadata,
 	baseCadence time.Duration,
 ) error {
+	return s.recordSuccessWithLedger(ctx, subjectType, subjectID, account, publicationID, renditionID, values, metadata, baseCadence, ledgerPostMeta{})
+}
+
+func (s *Service) recordSuccessWithLedger(
+	ctx context.Context,
+	subjectType, subjectID string,
+	account models.SocialAccount,
+	publicationID, renditionID string,
+	values platform.AnalyticsValues,
+	metadata map[string]platform.AnalyticsMetricMetadata,
+	baseCadence time.Duration,
+	postMeta ledgerPostMeta,
+) error {
 	if values == nil {
 		values = platform.AnalyticsValues{}
 	}
@@ -800,6 +828,9 @@ func (s *Service) recordSuccess(
 			if _, err := tx.NewInsert().Model(snapshot).On("CONFLICT DO NOTHING").Exec(ctx); err != nil {
 				return fmt.Errorf("store account analytics snapshot: %w", err)
 			}
+			if err := upsertAccountLedger(ctx, tx, account, values, string(metricsJSON), metadataJSON, now); err != nil {
+				return err
+			}
 		} else if subjectType == subjectRendition {
 			snapshot := &models.AnalyticsRenditionSnapshot{
 				ID:                 uuid.NewString(),
@@ -815,6 +846,13 @@ func (s *Service) recordSuccess(
 			}
 			if _, err := tx.NewInsert().Model(snapshot).On("CONFLICT DO NOTHING").Exec(ctx); err != nil {
 				return fmt.Errorf("store rendition analytics snapshot: %w", err)
+			}
+			if err := upsertPostLedger(ctx, tx, account, postMeta, values, string(metricsJSON), metadataJSON, now); err != nil {
+				return err
+			}
+		} else if subjectType == subjectImportedPost {
+			if err := upsertPostLedger(ctx, tx, account, postMeta, values, string(metricsJSON), metadataJSON, now); err != nil {
+				return err
 			}
 		}
 		return upsertState(ctx, tx, &models.AnalyticsSyncState{

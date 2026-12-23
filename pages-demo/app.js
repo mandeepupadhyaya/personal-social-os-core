@@ -975,6 +975,34 @@
     return data;
   }
 
+  async function exportLedgerHistory(days) {
+    const { workspaceId } = await ensureBackendSession();
+    const safeDays = Math.max(1, Math.min(366, Number(days) || 365));
+    const res = await apiFetch('/analytics/ledger/export?workspace_id=' + encodeURIComponent(workspaceId) + '&days=' + encodeURIComponent(String(safeDays)), {
+      method: 'GET'
+    });
+    return await res.json();
+  }
+
+  async function deactivateBackendAccount(confirmEmail) {
+    await ensureBackendSession();
+    const res = await apiFetch('/auth/account/deactivate', {
+      method: 'POST',
+      body: JSON.stringify({ confirm_email: String(confirmEmail || '').trim() })
+    });
+    const data = await res.json();
+    const s = loadState();
+    s.sessionActive = false;
+    s.onboardingDone = false;
+    s.auth = { signedIn: false };
+    delete s.backend;
+    saveState(s);
+    try {
+      document.cookie = 'liftx_signed_in=; Path=/; Secure; SameSite=Lax; Max-Age=0';
+    } catch (_) {}
+    return data;
+  }
+
   async function updateBackendProfile(patch) {
     await ensureBackendSession();
     const payload = {};
@@ -1716,9 +1744,16 @@
           <label class="field-label">Local Timezone</label>
           <input class="input" value="${escapeHtml(tz)}" disabled>
         </div>
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding-top:10px;border-top:1px solid var(--border);margin-top:4px;">
-          <button type="button" class="btn btn-sm" id="sa-prof-export">Export Data (JSON)</button>
-          <a href="data-deletion.html" class="btn btn-sm btn-danger" style="text-decoration:none;">Delete Account…</a>
+        <div style="display:grid;gap:8px;padding-top:10px;border-top:1px solid var(--border);margin-top:4px;">
+          <div style="font-size:11px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;color:var(--muted);">Data &amp; Account Lifecycle</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-sm" id="sa-prof-export">Export 1-Yr History (JSON)</button>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              ${(s.backend && s.backend.token && s.profile.email) ? '<button type="button" class="btn btn-sm" id="sa-prof-deactivate" title="Pause channels and keep up to 1 year of history">Deactivate…</button>' : ''}
+              <a href="data-deletion.html" class="btn btn-sm btn-danger" style="text-decoration:none;">Delete Permanently…</a>
+            </div>
+          </div>
+          <div style="font-size:11.5px;color:var(--muted);line-height:1.45;">Deactivating pauses channels and retains up to 1 year of analytics history in case you return. Permanent deletion erases everything immediately.</div>
         </div>
       `,
       footerHtml: `
@@ -1727,15 +1762,82 @@
       `
     });
     const expBtn = document.getElementById('sa-prof-export');
-    if (expBtn) expBtn.onclick = () => {
+    if (expBtn) expBtn.onclick = async () => {
       const st = loadState();
-      const blob = new Blob([JSON.stringify({ exported_at: new Date().toISOString(), profile: st.profile, achievements: st.achievements, templates: st.templates, auditLog: st.auditLog }, null, 2)], { type: 'application/json' });
+      let payload = {
+        exported_at: new Date().toISOString(),
+        profile: st.profile,
+        achievements: st.achievements,
+        templates: st.templates,
+        auditLog: st.auditLog
+      };
+      let filename = 'liftx-workspace-export.json';
+      if (st.backend && st.backend.token && st.backend.workspaceId) {
+        expBtn.disabled = true;
+        expBtn.textContent = 'Exporting…';
+        try {
+          const ledger = await exportLedgerHistory(365);
+          payload = Object.assign({ ledger }, payload);
+          filename = 'liftx-history-export-' + new Date().toISOString().slice(0, 10) + '.json';
+        } catch (err) {
+          toast('Exported local workspace snapshot (history sync unavailable)', true);
+        } finally {
+          expBtn.disabled = false;
+          expBtn.textContent = 'Export 1-Yr History (JSON)';
+        }
+      }
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = 'liftx-workspace-export.json';
+      a.download = filename;
       a.click();
       URL.revokeObjectURL(a.href);
-      toast('Workspace data exported');
+      toast('History exported');
+    };
+    const deactBtn = document.getElementById('sa-prof-deactivate');
+    if (deactBtn) deactBtn.onclick = () => {
+      const st = loadState();
+      const acctEmail = String((st.profile && st.profile.email) || '').trim();
+      openModal({
+        title: 'Deactivate Account',
+        bodyHtml: `
+          <div style="display:grid;gap:10px;font-size:13px;line-height:1.5;">
+            <p style="margin:0;">Deactivating signs you out and pauses all connected channels immediately so no background polling runs.</p>
+            <p style="margin:0;color:var(--muted);">Up to <strong>1 year (365 days)</strong> of your analytics history ledger is retained so signing back in restores your charts. Data auto-purges after 365 days. Want immediate permanent erasure instead? Use <a href="data-deletion.html">Delete Permanently</a>.</p>
+            <div>
+              <label class="field-label" for="sa-deact-email">Type your email to confirm (${escapeHtml(acctEmail)})</label>
+              <input class="input" id="sa-deact-email" type="email" autocomplete="off" placeholder="${escapeHtml(acctEmail)}">
+            </div>
+            <div id="sa-deact-err" style="color:var(--danger, #DC2626);font-size:12px;display:none;"></div>
+          </div>
+        `,
+        footerHtml: `
+          <button type="button" class="btn" id="sa-deact-cancel">Cancel</button>
+          <button type="button" class="btn btn-danger" id="sa-deact-confirm">Deactivate Account</button>
+        `
+      });
+      document.getElementById('sa-deact-cancel').onclick = () => openProfileModal(onDone);
+      document.getElementById('sa-deact-confirm').onclick = async () => {
+        const inputEl = document.getElementById('sa-deact-email');
+        const errEl = document.getElementById('sa-deact-err');
+        const confirmBtn = document.getElementById('sa-deact-confirm');
+        const entered = String((inputEl && inputEl.value) || '').trim();
+        if (entered.toLowerCase() !== acctEmail.toLowerCase()) {
+          if (errEl) { errEl.textContent = 'Please type your exact account email to confirm.'; errEl.style.display = 'block'; }
+          return;
+        }
+        try {
+          if (errEl) errEl.style.display = 'none';
+          if (confirmBtn) { confirmBtn.disabled = true; confirmBtn.textContent = 'Deactivating…'; }
+          await deactivateBackendAccount(entered);
+          closeModal();
+          toast('Account deactivated — channels paused');
+          setTimeout(() => { window.location.href = 'index.html'; }, 300);
+        } catch (err) {
+          if (confirmBtn) { confirmBtn.disabled = false; confirmBtn.textContent = 'Deactivate Account'; }
+          if (errEl) { errEl.textContent = (err && err.message) || 'Could not deactivate account right now.'; errEl.style.display = 'block'; }
+        }
+      };
     };
     document.getElementById('sa-prof-cancel').onclick = closeModal;
     document.getElementById('sa-prof-save').onclick = async () => {
@@ -2055,7 +2157,7 @@
     logOut,
     renderTopbar,
     ensureBackendSession,
-    computeInitials, syncWorkspaceState, syncBackendAccounts, syncBackendProfile, updateBackendProfile, syncBackendPublications, syncBackendAnalytics, refreshBackendAnalytics, syncAccountFeatures, enableAccountAnalytics, enableAccountEngagement, ensureAnalyticsEnabledForConnected, fetchPostComments, replyToComment, hideComment, deleteComment, fetchAccountStories, fetchAccountAudience, syncAccountPostImports, setAccountPostImports, syncAllPostImports, enableAllSupportedPostImports, getAccountsPendingHistoryChoice, openSyncPreferenceModal, mapBackendPublication, retryFailedPublication, cancelPublication, deletePublication, apiFetch, wakeBackend, createPublication, upsertPublicationRenditions, approvePublication, getPublication, publishPublication, uploadMedia,
+    computeInitials, syncWorkspaceState, syncBackendAccounts, syncBackendProfile, updateBackendProfile, exportLedgerHistory, deactivateBackendAccount, syncBackendPublications, syncBackendAnalytics, refreshBackendAnalytics, syncAccountFeatures, enableAccountAnalytics, enableAccountEngagement, ensureAnalyticsEnabledForConnected, fetchPostComments, replyToComment, hideComment, deleteComment, fetchAccountStories, fetchAccountAudience, syncAccountPostImports, setAccountPostImports, syncAllPostImports, enableAllSupportedPostImports, getAccountsPendingHistoryChoice, openSyncPreferenceModal, mapBackendPublication, retryFailedPublication, cancelPublication, deletePublication, apiFetch, wakeBackend, createPublication, upsertPublicationRenditions, approvePublication, getPublication, publishPublication, uploadMedia,
     fetchAdminOverview: async function () {
       await ensureBackendSession();
       const res = await apiFetch('/personal-os/admin/overview', { method: 'GET' });

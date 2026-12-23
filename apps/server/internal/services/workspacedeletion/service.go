@@ -578,6 +578,10 @@ func DeleteWorkspaceData(ctx context.Context, tx bun.Tx, workspaceIDs []string, 
 		`DELETE FROM design_media_references WHERE media_id IN (SELECT id FROM media_attachments WHERE workspace_id = ANY(?0))`,
 		`DELETE FROM design_template_media_references WHERE media_id IN (SELECT id FROM media_attachments WHERE workspace_id = ANY(?0))`,
 		`DELETE FROM brand_fonts WHERE media_id IN (SELECT id FROM media_attachments WHERE workspace_id = ANY(?0))`,
+		// Decoupled 1-year metric ledgers have no FK cascade so normal disconnects/deletes
+		// retain history, but permanent workspace/account deletion must wipe them immediately.
+		`DELETE FROM account_metric_ledger WHERE workspace_id = ANY(?0)`,
+		`DELETE FROM post_metric_ledger WHERE workspace_id = ANY(?0)`,
 		`DELETE FROM workspaces WHERE id = ANY(?0)`,
 	} {
 		if _, err := tx.NewRaw(statement, workspaceList).Exec(ctx); err != nil {

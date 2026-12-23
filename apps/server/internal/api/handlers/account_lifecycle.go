@@ -240,6 +240,21 @@ type DeleteAccountOutput struct {
 	}
 }
 
+type DeactivateAccountInput struct {
+	Body struct {
+		ConfirmEmail string `json:"confirm_email" format:"email" doc:"Exact account email confirmation"`
+	}
+}
+
+type DeactivateAccountOutput struct {
+	SetCookie string `header:"Set-Cookie"`
+	Body      struct {
+		Deactivated   bool   `json:"deactivated"`
+		RetentionDays int    `json:"retention_days"`
+		Message       string `json:"message"`
+	}
+}
+
 func (h *AccountLifecycleHandler) RegisterRoutes(api huma.API) {
 	authMiddleware := middleware.AuthMiddleware(api, h.authn)
 	huma.Register(api, huma.Operation{
@@ -271,6 +286,56 @@ func (h *AccountLifecycleHandler) RegisterRoutes(api huma.API) {
 		Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware(), authMiddleware},
 		Errors:      []int{400, 401, 409},
 	}, h.deleteAccount)
+
+	huma.Register(api, huma.Operation{
+		OperationID: "deactivate-account",
+		Method:      http.MethodPost,
+		Path:        "/auth/account/deactivate",
+		Summary:     "Temporarily deactivate account and pause channels while retaining up to 1 year of analytics history",
+		Tags:        []string{tagAuth},
+		Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware(), authMiddleware},
+		Errors:      []int{400, 401},
+	}, h.deactivateAccount)
+}
+
+func (h *AccountLifecycleHandler) deactivateAccount(ctx context.Context, input *DeactivateAccountInput) (*DeactivateAccountOutput, error) {
+	var user models.User
+	if err := h.db.NewSelect().Model(&user).Where("id = ?", middleware.GetUserID(ctx)).Scan(ctx); err != nil {
+		return nil, huma.Error401Unauthorized("account not found")
+	}
+	if strings.TrimSpace(strings.ToLower(input.Body.ConfirmEmail)) != strings.ToLower(user.Email) {
+		return nil, huma.Error400BadRequest("email confirmation does not match this account")
+	}
+	plan, err := h.planOrganizationDeletion(ctx, user.ID)
+	if err != nil {
+		return nil, huma.Error500InternalServerError("failed to prepare account deactivation")
+	}
+	workspaceIDs, err := h.workspaceIDsForOrganizations(ctx, plan.personalOrganizationIDs)
+	if err != nil {
+		return nil, huma.Error500InternalServerError("failed to prepare account deactivation")
+	}
+	if err := h.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
+		if _, err := tx.NewRaw(`UPDATE users SET deactivated_at = NOW() WHERE id = ?`, user.ID).Exec(txCtx); err != nil {
+			return err
+		}
+		if _, err := tx.NewRaw(`UPDATE user_sessions SET revoked_at = NOW() WHERE user_id = ? AND revoked_at IS NULL`, user.ID).Exec(txCtx); err != nil {
+			return err
+		}
+		if len(workspaceIDs) > 0 {
+			if _, err := tx.NewRaw(`UPDATE social_accounts SET is_active = FALSE WHERE workspace_id IN (?)`, bun.List(workspaceIDs)).Exec(txCtx); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		return nil, huma.Error500InternalServerError("failed to deactivate account")
+	}
+	out := &DeactivateAccountOutput{}
+	out.SetCookie = expiredSessionCookie(middleware.IsSecureRequest(ctx)).String()
+	out.Body.Deactivated = true
+	out.Body.RetentionDays = 365
+	out.Body.Message = "Account deactivated. Connected channels are paused and analytics history is retained for up to 365 days unless you sign back in or permanently delete your account."
+	return out, nil
 }
 
 func (h *AccountLifecycleHandler) exportAccount(ctx context.Context, input *AccountReauthenticationInput) (*AccountExportOutput, error) {

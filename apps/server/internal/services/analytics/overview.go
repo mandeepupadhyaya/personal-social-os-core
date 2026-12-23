@@ -247,6 +247,7 @@ func (s *Service) OverviewWithOptions(ctx context.Context, workspaceID string, d
 	if err != nil {
 		return Overview{}, err
 	}
+	history = s.mergeLedgerFollowerHistory(ctx, workspaceID, start, end, activeAccounts, location, history)
 
 	result.Accounts = s.buildAccountOverviews(activeAccounts, stateByID, history, &result.Summary)
 	selectedAccounts := filterOverviewAccounts(result.Accounts, options.AccountIDs)
@@ -257,6 +258,14 @@ func (s *Service) OverviewWithOptions(ctx context.Context, workspaceID string, d
 	if err != nil {
 		return Overview{}, err
 	}
+	allAccounts := make([]models.SocialAccount, 0, len(accountByID))
+	for _, acc := range accountByID {
+		allAccounts = append(allAccounts, acc)
+	}
+	result.Trends.Engagement, result.Trends.Views, result.Trends.Visibility = s.mergeLedgerDailyTrends(
+		ctx, workspaceID, start, end, selectedAccounts, allAccounts, len(options.AccountIDs) > 0, location,
+		result.Trends.Engagement, result.Trends.Views, result.Trends.Visibility,
+	)
 	allContent, err := s.loadManagedContent(ctx, workspaceID, start, end, options.AccountIDs, accountByID, now)
 	if err != nil {
 		return Overview{}, err
