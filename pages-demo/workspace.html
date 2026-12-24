@@ -28,7 +28,7 @@
   </script>
   <meta name="description" content="LIFTX Workspace — compose, adapt, schedule, and measure content across LinkedIn, X, Instagram, Threads, and Facebook.">
   <link rel="apple-touch-icon" href="liftx-favicon.png">
-  <link rel="stylesheet" href="styles.css?v=20261225a">
+  <link rel="stylesheet" href="styles.css?v=20261225b">
   <style>
     /* LIFTX v2 — Collapsible Slim-Rail Shell + Graph-First Portfolio Dashboard */
     :root {
@@ -85,7 +85,9 @@
       padding: 12px 10px;
       z-index: 50;
       overflow: hidden;
-      transition: width 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease;
+      contain: layout style;
+      will-change: width;
+      transition: width 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
     }
     .lx-sidebar:hover, .lx-sidebar.pinned {
       width: var(--lx-rail-exp);
@@ -164,7 +166,8 @@
       width: 34px; height: 34px; border-radius: 9px;
       border: 1px solid var(--lx-border); background: var(--lx-surface);
       color: var(--lx-muted); display: grid; place-items: center;
-      cursor: pointer; position: relative; transition: all 0.15s ease;
+      cursor: pointer; position: relative;
+      transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, transform 0.12s cubic-bezier(0.22, 1, 0.36, 1);
     }
     .lx-icon-btn:hover { border-color: var(--lx-sky); color: var(--lx-accent); background: var(--lx-accent-soft); }
     .lx-new-btn {
@@ -300,7 +303,9 @@
     @media (min-width: 769px) { .lx-plat-dock { padding-right: 54px; } }
     .lx-plat-card {
       padding: 14px; cursor: pointer; display: flex; flex-direction: column; gap: 8px;
-      text-align: left; font-family: inherit; transition: all 0.18s ease; min-width: 0;
+      text-align: left; font-family: inherit;
+      transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.16s ease, box-shadow 0.18s ease, background-color 0.16s ease;
+      min-width: 0;
     }
     .lx-plat-card:hover { border-color: var(--lx-accent); transform: translateY(-2px); box-shadow: 0 6px 18px rgba(17, 18, 19, 0.06); }
     .lx-plat-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
@@ -360,19 +365,22 @@
     }
 
     /* Alex — Floating LIFTX AI Bot */
-    .alex-dock { position: fixed; right: 16px; bottom: 16px; z-index: 120; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; font-family: inherit; }
-    .alex-greet { display: flex; align-items: center; gap: 10px; background: var(--lx-surface); color: var(--lx-ink); border: 1px solid var(--lx-border); border-radius: 999px; padding: 10px 14px 10px 16px; box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16); font-size: 13px; font-weight: 500; cursor: pointer; max-width: 340px; transition: transform 0.16s ease, border-color 0.16s ease; }
+    .alex-dock { position: fixed; right: 16px; bottom: 16px; z-index: 120; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; font-family: inherit; contain: layout style; }
+    .alex-greet { display: flex; align-items: center; gap: 10px; background: var(--lx-surface); color: var(--lx-ink); border: 1px solid var(--lx-border); border-radius: 999px; padding: 10px 14px 10px 16px; box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16); font-size: 13px; font-weight: 500; cursor: pointer; max-width: 340px; transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.16s ease; }
     .alex-greet:hover { transform: translateY(-2px); border-color: var(--lx-accent); }
     .alex-greet-close { border: none; background: transparent; color: var(--lx-muted); font-size: 15px; line-height: 1; padding: 2px 4px; cursor: pointer; border-radius: 6px; }
     .alex-greet-close:hover { background: var(--lx-subtle); color: var(--lx-ink); }
-    .alex-fab { width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.16); background: linear-gradient(135deg, #1D4ED8 0%, #2563EB 100%); color: #FFFFFF; box-shadow: 0 8px 20px rgba(37, 99, 235, 0.28); display: grid; place-items: center; cursor: pointer; transition: transform 0.16s ease, box-shadow 0.16s ease; }
-    .alex-fab:hover { transform: scale(1.05); }
-    .alex-panel { width: 370px; max-width: calc(100vw - 28px); height: 520px; max-height: calc(100vh - 96px); background: var(--lx-surface); border: 1px solid var(--lx-border); border-radius: 18px; box-shadow: 0 22px 54px rgba(15, 23, 42, 0.24); display: flex; flex-direction: column; overflow: hidden; }
+    .alex-fab { width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.16); background: linear-gradient(135deg, #1D4ED8 0%, #2563EB 100%); color: #FFFFFF; box-shadow: 0 8px 20px rgba(37, 99, 235, 0.28); display: grid; place-items: center; cursor: pointer; will-change: transform; transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.16s ease; }
+    .alex-fab:hover { transform: scale(1.06); }
+    .alex-fab:active { transform: scale(0.93); }
+    .alex-panel { width: 370px; max-width: calc(100vw - 28px); height: 520px; max-height: calc(100vh - 96px); background: var(--lx-surface); border: 1px solid var(--lx-border); border-radius: 18px; box-shadow: 0 22px 54px rgba(15, 23, 42, 0.24); display: flex; flex-direction: column; overflow: hidden; transform-origin: bottom right; will-change: transform, opacity; animation: lxAlexPop 0.18s cubic-bezier(0.22, 1, 0.36, 1) both; }
     .alex-head { display: flex; align-items: center; justify-content: space-between; padding: 13px 16px; border-bottom: 1px solid var(--lx-border); background: var(--lx-canvas); }
     .alex-head-id { display: flex; align-items: center; gap: 10px; }
     .alex-avatar { width: 32px; height: 32px; border-radius: 50%; background: linear-gradient(135deg, #1D4ED8 0%, #60A5FA 100%); color: #FFFFFF; font-weight: 700; font-size: 13px; display: grid; place-items: center; }
-    .alex-msgs { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
-    .alex-msg { max-width: 86%; padding: 10px 13px; border-radius: 14px; font-size: 13px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
+    .alex-msgs { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+    .alex-msg { max-width: 86%; padding: 10px 13px; border-radius: 14px; font-size: 13px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; animation: lxMsgIn 0.16s cubic-bezier(0.22, 1, 0.36, 1) both; }
+    @keyframes lxAlexPop { from { opacity: 0; transform: translateY(10px) scale(0.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
+    @keyframes lxMsgIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
     .alex-msg.bot { align-self: flex-start; background: var(--lx-subtle); color: var(--lx-ink); border-bottom-left-radius: 4px; }
     .alex-msg.user { align-self: flex-end; background: #2563EB; color: #FFFFFF; border-bottom-right-radius: 4px; }
     .alex-action-card { margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: var(--lx-surface); border: 1px solid var(--lx-border); display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
@@ -5290,6 +5298,10 @@
         A.applyTheme(s.theme);
         const spaceChanged = lastRenderedSpace !== null && lastRenderedSpace !== space;
         const prevScrollY = window.scrollY || 0;
+        const activeEl = document.activeElement;
+        const activeId = (activeEl && activeEl.id && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA')) ? activeEl.id : null;
+        const selStart = activeId && typeof activeEl.selectionStart === 'number' ? activeEl.selectionStart : null;
+        const selEnd = activeId && typeof activeEl.selectionEnd === 'number' ? activeEl.selectionEnd : null;
         lastRenderedSpace = space;
         const bodyHtml = space === 'dashboard'
           ? renderDashboardSpace(s)
@@ -5310,9 +5322,20 @@
         `;
         bindEvents();
         if (spaceChanged) {
-          window.scrollTo({ top: 0, behavior: 'auto' });
+          try { window.scrollTo({ top: 0, behavior: 'instant' }); } catch (_) { window.scrollTo(0, 0); }
         } else if (prevScrollY > 0) {
-          window.scrollTo(0, prevScrollY);
+          try { window.scrollTo({ top: prevScrollY, behavior: 'instant' }); } catch (_) { window.scrollTo(0, prevScrollY); }
+        }
+        if (activeId && !spaceChanged) {
+          const nextEl = document.getElementById(activeId);
+          if (nextEl && (nextEl.tagName === 'INPUT' || nextEl.tagName === 'TEXTAREA')) {
+            try {
+              nextEl.focus({ preventScroll: true });
+              if (selStart !== null && selEnd !== null && nextEl.setSelectionRange) {
+                nextEl.setSelectionRange(selStart, selEnd);
+              }
+            } catch (_) {}
+          }
         }
       }
 
