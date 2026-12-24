@@ -539,6 +539,10 @@
 
   function openModal({ title, bodyHtml, footerHtml, isDrawer }) {
     closeModal();
+    const pop = document.getElementById('profile-popover');
+    if (pop) pop.classList.remove('open');
+    const pBtn = document.getElementById('profile-menu-btn');
+    if (pBtn) pBtn.setAttribute('aria-expanded', 'false');
     const root = ensureModalRoot();
     const backdropCls = isDrawer ? 'drawer-backdrop open' : 'modal-backdrop open';
     const boxCls = isDrawer ? 'drawer' : 'modal';
@@ -1705,9 +1709,10 @@
     };
   }
 
-  function openManageModal(platformId, onDone) {
+  function openManageModal(platformId, onDone, opts) {
     const p = PLATFORMS.find(x => x.id === platformId);
     if (!p) return;
+    const fromAccounts = !!(opts && opts.fromAccounts);
     const s = loadState();
     const acc = s.accounts[platformId];
     const tokenHealth = formatTokenExpiryNote(acc);
@@ -1741,11 +1746,14 @@
         </label>` : ''}
       `,
       footerHtml: `
+        ${fromAccounts ? '<button type="button" class="btn" id="sa-mgr-back">← Back</button>' : ''}
         <button type="button" class="btn btn-danger" id="sa-mgr-disconnect">Disconnect</button>
         <button type="button" class="btn" id="sa-mgr-reauth" title="Re-authorize OAuth permissions for ${p.name}">Re-authorize</button>
         <button type="button" class="btn btn-primary" id="sa-mgr-save">Save Changes</button>
       `
     });
+    const backBtn = document.getElementById('sa-mgr-back');
+    if (backBtn) backBtn.onclick = () => openAccountsModal(onDone);
     const reauthBtn = document.getElementById('sa-mgr-reauth');
     if (reauthBtn) reauthBtn.onclick = () => { closeModal(); openSetupModal(platformId, onDone); };
     document.getElementById('sa-mgr-disconnect').onclick = async () => {
@@ -2078,7 +2086,7 @@
     document.querySelectorAll('[data-acc-btn]').forEach(btn => {
       btn.onclick = () => {
         const id = btn.dataset.accBtn;
-        if (loadState().accounts[id].connected) openManageModal(id, onDone);
+        if (loadState().accounts[id].connected) openManageModal(id, onDone, { fromAccounts: true });
         else openSetupModal(id, onDone);
       };
     });
@@ -2181,6 +2189,7 @@
 
   function openNotificationsModal(onDone) {
     const s = loadState();
+    const hydrationReady = cloudStateHydrated || !(s.backend && s.backend.token);
     const dismissed = new Set(Array.isArray(s.dismissedNotifKeys) ? s.dismissedNotifKeys : []);
     const failureAlerts = (Array.isArray(s.queue) ? s.queue : []).filter(q => (q.destinations || []).some(d => d.status === 'failed' || d.status === 'uncertain_timeout')).slice(0, 6).map(q => {
       const bad = (q.destinations || []).filter(d => d.status === 'failed' || d.status === 'uncertain_timeout').map(d => (PLATFORMS.find(p => p.id === d.platformId) || {}).name || d.platformId);
@@ -2199,25 +2208,27 @@
       time: q.scheduledFor || new Date().toISOString(),
       isAlert: true
     }));
-    const disconnectedAlerts = PLATFORMS.filter(p => !(s.accounts && s.accounts[p.id] && s.accounts[p.id].connected)).map(p => ({
+    const disconnectedAlerts = hydrationReady ? PLATFORMS.filter(p => !(s.accounts && s.accounts[p.id] && s.accounts[p.id].connected)).map(p => ({
       key: 'disc:' + p.id,
       title: p.name + ' not connected',
       body: 'Connect ' + p.name + ' in Connected Accounts to enable multi-platform publishing.',
       time: new Date().toISOString(),
       isAlert: false
-    }));
+    })) : [];
     const derivedAll = failureAlerts.concat(approvalAlerts, disconnectedAlerts);
-    const activeDerived = derivedAll.filter(n => !dismissed.has(n.key));
-    const allNotifs = activeDerived.concat((Array.isArray(s.notifications) ? s.notifications : []).filter(n => !n.read));
-    const items = allNotifs.map(n => `
+    const activeDerived = hydrationReady ? derivedAll.filter(n => !dismissed.has(n.key)) : [];
+    const allNotifs = activeDerived.concat(hydrationReady ? (Array.isArray(s.notifications) ? s.notifications : []).filter(n => !n.read) : []);
+    const items = !hydrationReady
+      ? '<div class="small muted">Syncing workspace notifications…</div>'
+      : (allNotifs.map(n => `
       <div class="check-row" style="flex-direction:column;align-items:flex-start;gap:3px;${n.isAlert ? 'border-color:rgba(217,119,6,0.45);background:rgba(254,243,199,0.22);' : ''}">
         <div style="display:flex;width:100%;justify-content:space-between;gap:8px;">
           <strong class="small">${escapeHtml(n.title)}</strong>
-          <span class="small muted">${new Date(n.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+          <span class="small muted">${new Date(n.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}</span>
         </div>
         <div class="small secondary">${escapeHtml(n.body)}</div>
       </div>
-    `).join('') || '<div class="small muted">All caught up — no unread notifications.</div>';
+    `).join('') || '<div class="small muted">All caught up — no unread notifications.</div>');
     const qh = s.notifQuietHours || { enabled: false, start: 22, end: 7 };
     const quietCard = `
       <div class="card" style="padding:10px 12px;margin-bottom:8px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
