@@ -2377,10 +2377,44 @@
     });
   }
 
+  function getExpiringTokenAccounts(state, thresholdDays) {
+    const s = state || loadState();
+    const limitDays = Number.isFinite(Number(thresholdDays)) ? Number(thresholdDays) : 5;
+    const now = Date.now();
+    const out = [];
+    PLATFORMS.forEach(p => {
+      const acc = s.accounts && s.accounts[p.id];
+      if (!acc || !acc.connected || !acc.tokenExpiresAt) return;
+      const expMs = new Date(acc.tokenExpiresAt).getTime();
+      if (!Number.isFinite(expMs)) return;
+      const msLeft = expMs - now;
+      const daysLeft = msLeft / 86400000;
+      if (daysLeft <= limitDays) {
+        out.push({
+          platformId: p.id,
+          name: p.name,
+          handle: acc.handle || '',
+          expired: msLeft <= 0,
+          daysLeft: Math.max(0, Math.ceil(daysLeft)),
+          hoursLeft: Math.max(1, Math.ceil(msLeft / 3600000)),
+          expiresAt: acc.tokenExpiresAt
+        });
+      }
+    });
+    return out.sort((a, b) => Number(b.expired) - Number(a.expired) || a.daysLeft - b.daysLeft);
+  }
+
   function openNotificationsModal(onDone) {
     const s = loadState();
     const hydrationReady = cloudStateHydrated || !(s.backend && s.backend.token);
     const dismissed = new Set(Array.isArray(s.dismissedNotifKeys) ? s.dismissedNotifKeys : []);
+    const tokenAlerts = getExpiringTokenAccounts(s, 5).map(t => ({
+      key: 'tok:' + t.platformId + ':' + String(t.expiresAt).slice(0, 10),
+      title: t.expired ? `${t.name} token expired` : `${t.name} token expires in ${t.daysLeft}d`,
+      body: `Reconnect ${t.name}${t.handle ? ' (' + t.handle + ')' : ''} in Connected Accounts so scheduled posts never fail.`,
+      time: new Date().toISOString(),
+      isAlert: true
+    }));
     const failureAlerts = (Array.isArray(s.queue) ? s.queue : []).filter(q => (q.destinations || []).some(d => d.status === 'failed' || d.status === 'uncertain_timeout')).slice(0, 6).map(q => {
       const bad = (q.destinations || []).filter(d => d.status === 'failed' || d.status === 'uncertain_timeout').map(d => (PLATFORMS.find(p => p.id === d.platformId) || {}).name || d.platformId);
       return {
@@ -2405,7 +2439,7 @@
       time: new Date().toISOString(),
       isAlert: false
     })) : [];
-    const derivedAll = failureAlerts.concat(approvalAlerts, disconnectedAlerts);
+    const derivedAll = tokenAlerts.concat(failureAlerts, approvalAlerts, disconnectedAlerts);
     const activeDerived = hydrationReady ? derivedAll.filter(n => !dismissed.has(n.key)) : [];
     const allNotifs = activeDerived.concat(hydrationReady ? (Array.isArray(s.notifications) ? s.notifications : []).filter(n => !n.read) : []);
     const items = !hydrationReady
@@ -2537,6 +2571,7 @@
     openRulesDrawer,
     openAuditDrawer,
     openNotificationsModal,
+    getExpiringTokenAccounts,
     toggleTheme,
     toggleGlobalPause,
     logOut,

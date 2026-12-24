@@ -408,7 +408,7 @@
 <body>
   <div id="workspace-app"></div>
   <div id="alex-root" class="alex-dock"></div>
-  <script src="app.js?v=20261225c"></script>
+  <script src="app.js?v=20261225d"></script>
   <script>
     (function () {
       const A = window.App;
@@ -4770,22 +4770,63 @@
           const aiSlotBtn = document.getElementById('use-ai-slot-btn');
           if (aiSlotBtn) aiSlotBtn.onclick = () => {
             const st = A.getState();
-            const cDays = st.cadenceDays || 'weekdays';
-            const cWin = st.cadenceWindow || 'morning';
-            const winHour = cWin === 'evening' ? 19 : (cWin === 'midday' ? 13 : 9);
-            const winMin = cWin === 'morning' ? 30 : 0;
+            const targetSet = new Set((draft.targetPlatforms && draft.targetPlatforms.length) ? draft.targetPlatforms : A.PLATFORMS.map(p => p.id));
+            const anPosts = (st.analytics && Array.isArray(st.analytics.content)) ? st.analytics.content : [];
+            const buckets = new Map();
+            let sampleCount = 0;
+            anPosts.forEach(pt => {
+              const pid = normalizeAlexPlatform(pt && (pt.platformId || pt.platform));
+              if (targetSet.size && pid && !targetSet.has(pid)) return;
+              const dt = new Date(pt && (pt.published_at || pt.publishedAt || pt.created_at));
+              if (!Number.isFinite(dt.getTime())) return;
+              const m = (pt && pt.metrics) || pt || {};
+              const score = Number(m.engagement || 0) || (Number(m.likes || 0) + Number(m.comments || 0) * 2 + Number(m.shares || m.reposts || 0) * 3);
+              const dow = dt.getDay();
+              const hr = dt.getHours();
+              const key = dow + ':' + hr;
+              const cur = buckets.get(key) || { dow, hr, sum: 0, count: 0 };
+              cur.sum += score;
+              cur.count += 1;
+              buckets.set(key, cur);
+              sampleCount += 1;
+            });
+            let bestBucket = null;
+            if (sampleCount >= 3) {
+              buckets.forEach(b => {
+                const avg = b.sum / b.count;
+                if (!bestBucket || avg > bestBucket.avg || (avg === bestBucket.avg && b.count > bestBucket.count)) {
+                  bestBucket = { dow: b.dow, hr: b.hr, avg, count: b.count };
+                }
+              });
+            }
             const d = new Date();
             d.setSeconds(0, 0);
-            d.setHours(winHour, winMin, 0, 0);
-            if (d.getTime() <= Date.now() + 15 * 60000) d.setDate(d.getDate() + 1);
-            for (let step = 0; step < 8; step++) {
-              const dow = d.getDay();
-              const ok = cDays === 'daily' || cDays === 'manual' || (cDays === 'weekdays' && dow >= 1 && dow <= 5) || (cDays === 'tue_thu' && (dow === 2 || dow === 4));
-              if (ok) break;
-              d.setDate(d.getDate() + 1);
+            let toastMsg = '';
+            if (bestBucket) {
+              const daysAhead = (bestBucket.dow - d.getDay() + 7) % 7;
+              d.setDate(d.getDate() + daysAhead);
+              d.setHours(bestBucket.hr, 0, 0, 0);
+              if (d.getTime() <= Date.now() + 15 * 60000) d.setDate(d.getDate() + 7);
+              const dayName = d.toLocaleDateString(undefined, { weekday: 'short' });
+              const timeLabel = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+              toastMsg = `Best slot: ${dayName} ${timeLabel} (from ${sampleCount} synced posts)`;
+            } else {
+              const cDays = st.cadenceDays || 'weekdays';
+              const cWin = st.cadenceWindow || 'morning';
+              const winHour = cWin === 'evening' ? 19 : (cWin === 'midday' ? 13 : 9);
+              const winMin = cWin === 'morning' ? 30 : 0;
+              d.setHours(winHour, winMin, 0, 0);
+              if (d.getTime() <= Date.now() + 15 * 60000) d.setDate(d.getDate() + 1);
+              for (let step = 0; step < 8; step++) {
+                const dow = d.getDay();
+                const ok = cDays === 'daily' || cDays === 'manual' || (cDays === 'weekdays' && dow >= 1 && dow <= 5) || (cDays === 'tue_thu' && (dow === 2 || dow === 4));
+                if (ok) break;
+                d.setDate(d.getDate() + 1);
+              }
+              toastMsg = 'Slot applied (' + cDays.replace('_', '/') + ' · ' + cWin + ')';
             }
             draft.scheduledFor = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-            A.toast('Slot applied (' + cDays.replace('_', '/') + ' · ' + cWin + ')'); render();
+            A.toast(toastMsg); render();
           };
           const compConnBtn = document.getElementById('composer-connect-acc-btn');
           if (compConnBtn) compConnBtn.onclick = () => A.openAccountsModal(render);
@@ -5346,6 +5387,15 @@
         const bodyHtml = space === 'dashboard'
           ? renderDashboardSpace(s)
           : (space === 'write' ? renderWriteSpace(s) : (space === 'schedule' ? renderScheduleSpace(s) : renderLibrarySpace(s)));
+        const expiringTokens = A.getExpiringTokenAccounts ? A.getExpiringTokenAccounts(s, 5) : [];
+        const tokenBannerHtml = expiringTokens.length ? (() => {
+          const top = expiringTokens[0];
+          const label = top.expired
+            ? `${top.name} connection expired — reconnect so scheduled posts can publish.`
+            : `${top.name} token expires in ${top.daysLeft} day${top.daysLeft === 1 ? '' : 's'} — reconnect soon to avoid missed posts.`;
+          const extra = expiringTokens.length > 1 ? ` (+${expiringTokens.length - 1} more)` : '';
+          return `<div role="alert" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px;padding:11px 16px;border-radius:12px;background:${top.expired ? 'rgba(239,68,68,0.10)' : 'rgba(245,158,11,0.12)'};border:1px solid ${top.expired ? 'rgba(239,68,68,0.35)' : 'rgba(245,158,11,0.38)'};color:var(--lx-ink);font-size:13px;"><span><strong>${esc(label)}</strong>${esc(extra)}</span><button type="button" class="btn btn-sm btn-primary" data-reconnect-token="${esc(top.platformId)}">Reconnect ${esc(top.name)}</button></div>`;
+        })() : '';
         document.getElementById('workspace-app').innerHTML = `
           ${syncingQueue ? '<div class="lx-sync-bar" aria-hidden="true"></div>' : ''}
           <div class="app-shell ${sidebarPinned ? 'rail-pinned' : ''}">
@@ -5353,6 +5403,7 @@
             <div class="main-area">
               ${renderTopbar(s)}
               <main class="workspace-content ${spaceChanged ? 'lx-space-enter' : ''}">
+                ${tokenBannerHtml}
                 ${s.globalPause ? `<div role="status" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px;padding:12px 16px;border-radius:12px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.35);color:var(--lx-ink);font-size:13px;"><span><strong>Global Publishing Pause is active</strong> — scheduled posts will hold until you resume.</span><button type="button" class="btn btn-sm btn-primary" id="resume-global-pause-btn">Resume Publishing</button></div>` : ''}
                 ${bodyHtml}
               </main>
@@ -5361,6 +5412,9 @@
           </div>
         `;
         bindEvents();
+        document.querySelectorAll('[data-reconnect-token]').forEach(btn => {
+          btn.onclick = () => A.openManageModal(btn.dataset.reconnectToken, render);
+        });
         if (spaceChanged) {
           try { window.scrollTo({ top: 0, behavior: 'instant' }); } catch (_) { window.scrollTo(0, 0); }
         } else if (prevScrollY > 0) {
@@ -6564,7 +6618,7 @@
 
       async function tryHandsFreeConfirmVoice(text) {
         const clean = String(text || '').trim().toLowerCase().replace(/[.!?,]+/g, ' ').replace(/\s+/g, ' ').trim();
-        if (!/^(yes|yep|yeah|confirm|confirmed|go ahead|do it|proceed|approve|ok do it|yes please|yes confirm)$/.test(clean)) return false;
+        if (!/^(yes|yep|yeah|go|publish|send it|confirm|confirmed|go ahead|do it|proceed|approve|ok do it|yes please|yes confirm)$/.test(clean)) return false;
         // Find most recent assistant message with pending requires_approval actions
         for (let mi = alexState.messages.length - 1; mi >= 0; mi--) {
           const m = alexState.messages[mi];
@@ -6590,10 +6644,47 @@
         return false;
       }
 
+      function matchAlexHelpFAQ(rawText) {
+        const m = String(rawText || '').trim().toLowerCase();
+        if (!m || m.length > 140) return null;
+        if (/(reconnect|reauthorize|re-auth|expired token|token expir).*(instagram|facebook|threads|linkedin|x)?|how.*connect.*account/.test(m)) {
+          return { reply: "To reconnect or fix an expired channel: open Profile → Connected Accounts → Manage → Re-authorize, approve all permission prompts, then click Refresh on the Dashboard.", actions: [] };
+        }
+        if (/(instagram|ig).*(view|insight|reach|0|zero|missing)|story.*missing.*insight|why.*no.*view/.test(m)) {
+          return { reply: "Instagram requires a Business/Creator account with the Insights permission (instagram_manage_insights / instagram_business_manage_insights) granted. Story insights disappear after 24h on Meta's API. Re-authorize Instagram in Connected Accounts if views stay 0.", actions: [] };
+        }
+        if (/delete.*(my )?(data|account)|remove my data|dpdp|privacy copy|export my data/.test(m)) {
+          return { reply: "Open Profile → Profile Settings → Request Data Deletion (admin review with optional email copy) or Delete Permanently for instant removal. You can also visit Data Deletion from the footer.", actions: [] };
+        }
+        if (/how.*(ai adapt|adapt with ai)|how does ai work|voice copilot/.test(m)) {
+          return { reply: "Write one rough draft, then click Adapt with AI to tailor captions for each platform's character limit and tone. Posts 1–5 use niche best practices; post 6+ blends in your top-performing posts automatically.", actions: [] };
+        }
+        if (/how.*(global pause|pause publishing)|stop scheduled/.test(m)) {
+          return { reply: "Toggle Global Pause anytime under Profile → Workspace Rules (or ask me 'pause all publishing' and confirm). While ON, scheduled posts hold safely until you resume.", actions: [{ type: 'open_panel', label: 'Open Rules', params: { panel: 'rules' } }] };
+        }
+        return null;
+      }
+
       async function sendAlexMessage(rawText) {
         const text = String(rawText || '').trim();
         if (!text || alexState.busy) return;
         if (await tryHandsFreeConfirmVoice(text)) return;
+        const faqHit = matchAlexHelpFAQ(text);
+        if (faqHit) {
+          alexState.messages.push({ role: 'user', text, actions: [] });
+          alexState.input = '';
+          const acts = (faqHit.actions || []).filter(a => a && ALEX_ALLOWED_ACTIONS.has(a.type)).map(a => Object.assign({}, a, { done: false }));
+          alexState.messages.push({ role: 'assistant', text: faqHit.reply, actions: acts });
+          for (const act of acts) {
+            if (!act.requires_approval) {
+              const ok = await runAlexAction(act);
+              if (ok !== false) act.done = true;
+              else act.failed = true;
+            }
+          }
+          renderAlex();
+          return;
+        }
         const st = A.getState();
         const isSignedIn = Boolean((st.auth && st.auth.signedIn) || (st.backend && st.backend.token));
         alexState.messages.push({ role: 'user', text, actions: [] });
@@ -7081,14 +7172,37 @@
         }
 
         const msgsHtml = alexState.messages.map((m, mi) => {
-          const actionsHtml = (m.actions || []).map((act, ai) => `
+          const actionsHtml = (m.actions || []).map((act, ai) => {
+            if (act.type === 'prepare_publish' && act.requires_approval && !act.done) {
+              const targetNames = (draft.targetPlatforms && draft.targetPlatforms.length ? draft.targetPlatforms : [])
+                .filter(id => !(draft.skipped && draft.skipped[id]))
+                .map(id => (A.PLATFORMS.find(p => p.id === id) || {}).name || id.toUpperCase())
+                .join(', ') || 'No channels selected';
+              const modeStr = (act.params && act.params.mode === 'schedule' && draft.scheduledFor)
+                ? ('Scheduled: ' + draft.scheduledFor.replace('T', ' '))
+                : 'Publish Now';
+              const excerpt = String(draft.headline || draft.body || '').trim().slice(0, 88) || '(No draft text yet)';
+              return `
+                <div class="alex-action-card" style="flex-direction:column;align-items:stretch;gap:6px;">
+                  <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:var(--lx-muted);">Review Before Publish</div>
+                  <div style="font-size:11.5px;line-height:1.4;"><strong>Channels:</strong> ${esc(targetNames)}</div>
+                  <div style="font-size:11.5px;line-height:1.4;"><strong>Timing:</strong> ${esc(modeStr)}</div>
+                  <div style="font-size:11.5px;color:var(--lx-muted);line-height:1.35;">“${esc(excerpt)}”</div>
+                  <div style="display:flex;align-items:center;justify-content:flex-end;gap:6px;margin-top:2px;">
+                    <button type="button" class="btn btn-sm" style="padding:4px 9px;font-size:11.5px;" data-alex-edit-draft="1">Edit</button>
+                    <button type="button" class="alex-approve-btn" data-alex-approve="${mi}:${ai}">${act.failed ? 'Retry' : 'Go →'}</button>
+                  </div>
+                </div>`;
+            }
+            return `
             <div class="alex-action-card">
               <span>${esc(act.label || act.type)}</span>
               ${act.requires_approval && !act.done
                 ? `<span style="display:inline-flex;align-items:center;gap:6px;flex-shrink:0;">${act.statusNote ? `<span style="font-size:11px;color:${act.failed ? '#dc2626' : 'var(--lx-muted)'};">${esc(act.statusNote)}</span>` : ''}<button type="button" class="alex-approve-btn" data-alex-approve="${mi}:${ai}">${act.failed ? 'Retry' : 'Confirm'}</button></span>`
                 : `<span style="color:${act.failed ? '#dc2626' : 'var(--lx-emerald, var(--lx-accent))'};font-weight:600;white-space:nowrap;">${act.done ? ('✓ ' + esc(act.statusNote || 'Done')) : (act.failed ? esc(act.statusNote || 'Failed') : 'Ready')}</span>`}
             </div>
-          `).join('');
+          `;
+          }).join('');
           return `<div class="alex-msg ${m.role === 'user' ? 'user' : 'bot'}">${esc(m.text)}${actionsHtml}</div>`;
         }).join('');
 
@@ -7179,6 +7293,10 @@
         };
         root.querySelectorAll('[data-alex-quick]').forEach(btn => {
           btn.onclick = () => sendAlexMessage(btn.dataset.alexQuick);
+        });
+
+        root.querySelectorAll('[data-alex-edit-draft]').forEach(btn => {
+          btn.onclick = () => { space = 'write'; render(); };
         });
 
         root.querySelectorAll('[data-alex-approve]').forEach(btn => {
