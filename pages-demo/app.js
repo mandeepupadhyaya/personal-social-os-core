@@ -487,7 +487,7 @@
     return { publishedPostCount, portfolioSignals };
   }
 
-  async function adaptWithBackendAI(headline, body, category, platformIds, hasAuthenticMedia, tone) {
+  async function adaptWithBackendAI(headline, body, category, platformIds, hasAuthenticMedia) {
     const ids = (Array.isArray(platformIds) && platformIds.length ? platformIds : PLATFORMS.map(p => p.id))
       .filter(id => BACKEND_PLATFORM_MAP[id]);
     const fallbackCaptions = {};
@@ -501,24 +501,21 @@
     const mode = (publishedPostCount >= 5 && Object.keys(portfolioSignals).length > 0)
       ? 'niche_75_portfolio_25'
       : 'niche_100_cold_start';
-    const cleanTone = String(tone || 'auto').toLowerCase().trim();
     try {
       const { workspaceId } = await ensureBackendSession();
       const backendPlatforms = ids.map(id => BACKEND_PLATFORM_MAP[id]);
-      const payload = {
-        workspace_id: workspaceId,
-        source_title: title || notes.slice(0, 120),
-        source_notes: notes,
-        category: String(category || 'Update'),
-        platforms: backendPlatforms,
-        has_authentic_media: !!hasAuthenticMedia,
-        published_post_count: publishedPostCount,
-        portfolio_signals: portfolioSignals
-      };
-      if (cleanTone && cleanTone !== 'auto') payload.tone = cleanTone;
       const res = await apiFetch('/personal-os/ai/variants', {
         method: 'POST',
-        body: JSON.stringify(payload)
+        body: JSON.stringify({
+          workspace_id: workspaceId,
+          source_title: title || notes.slice(0, 120),
+          source_notes: notes,
+          category: String(category || 'Update'),
+          platforms: backendPlatforms,
+          has_authentic_media: !!hasAuthenticMedia,
+          published_post_count: publishedPostCount,
+          portfolio_signals: portfolioSignals
+        })
       });
       const data = await res.json();
       const variants = (data && data.variants) || {};
