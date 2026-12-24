@@ -264,7 +264,7 @@ func FetchLiveWebContext(ctx context.Context, apiKey, baseURL string, client *ht
 	httpReq.Header.Set("Content-Type", "application/json")
 
 	if client == nil {
-		client = &http.Client{Timeout: timeout + 500*time.Millisecond}
+		client = SharedHTTPClient(timeout + 500*time.Millisecond)
 	}
 	httpResp, err := client.Do(httpReq)
 	if err != nil {

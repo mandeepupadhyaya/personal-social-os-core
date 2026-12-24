@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"net/http"
 	"os"
 	"strings"
 	"time"
@@ -126,10 +125,27 @@ func (f *FailoverTextVariantProvider) DraftPlatformVariants(ctx context.Context,
 	}
 
 	var reasons []string
+	var deferred []TextVariantProvider
 	for _, provider := range f.Providers {
 		if provider == nil {
 			continue
 		}
+		if key := providerCooldownKey(provider); key != "" && isModelCoolingDown(key) {
+			deferred = append(deferred, provider)
+			continue
+		}
+		resp, err := provider.DraftPlatformVariants(ctx, req)
+		if err == nil && resp != nil && resp.Usage.ExecutionMode == ExecutionModeLive && len(resp.Variants) > 0 {
+			return resp, nil
+		}
+		if err != nil {
+			reasons = append(reasons, err.Error())
+		} else if resp != nil && resp.Usage.FallbackReason != "" {
+			reasons = append(reasons, resp.Usage.FallbackReason)
+		}
+	}
+	// If every healthy provider failed and some were skipped due to cooldown, probe them once before falling back.
+	for _, provider := range deferred {
 		resp, err := provider.DraftPlatformVariants(ctx, req)
 		if err == nil && resp != nil && resp.Usage.ExecutionMode == ExecutionModeLive && len(resp.Variants) > 0 {
 			return resp, nil
@@ -149,6 +165,17 @@ func (f *FailoverTextVariantProvider) DraftPlatformVariants(ctx context.Context,
 		return nil, errors.New(reason)
 	}
 	return buildDeterministicFallback(req, "deterministic", reason), nil
+}
+
+func providerCooldownKey(p TextVariantProvider) string {
+	switch v := p.(type) {
+	case *GeminiClient:
+		return modelCooldownKey(ProviderGemini, v.BaseURL, v.Model)
+	case *OpenAICompatibleProvider:
+		return modelCooldownKey(v.ProviderName, v.BaseURL, v.Model)
+	default:
+		return ""
+	}
 }
 
 // NewGroqProvidersFromEnv constructs Groq primary + lightweight fallback providers
@@ -182,7 +209,7 @@ func NewGroqProvidersFromEnv(enableFallback bool) []TextVariantProvider {
 			Model:                 m,
 			ProviderName:          ProviderGroq,
 			DeterministicFallback: enableFallback,
-			HTTPClient:            &http.Client{Timeout: 25 * time.Second},
+			HTTPClient:            SharedHTTPClient(15 * time.Second),
 		})
 	}
 	return out
@@ -222,7 +249,7 @@ func NewAutoFailoverProviderFromEnv(defaultGeminiModel string, enableFallback bo
 				Model:                 m,
 				ThinkingLevel:         thinkingLevel,
 				DeterministicFallback: false,
-				HTTPClient:            &http.Client{Timeout: 20 * time.Second},
+				HTTPClient:            SharedHTTPClient(12 * time.Second),
 			})
 		}
 	}
@@ -242,7 +269,7 @@ func NewAutoFailoverProviderFromEnv(defaultGeminiModel string, enableFallback bo
 			Model:                 orModel,
 			ProviderName:          ProviderOpenRouter,
 			DeterministicFallback: false,
-			HTTPClient:            &http.Client{Timeout: 25 * time.Second},
+			HTTPClient:            SharedHTTPClient(15 * time.Second),
 		})
 	}
 
@@ -257,7 +284,7 @@ func NewAutoFailoverProviderFromEnv(defaultGeminiModel string, enableFallback bo
 			Model:                 mistralModel,
 			ProviderName:          ProviderMistral,
 			DeterministicFallback: false,
-			HTTPClient:            &http.Client{Timeout: 25 * time.Second},
+			HTTPClient:            SharedHTTPClient(15 * time.Second),
 		})
 	}
 

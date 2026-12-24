@@ -60,18 +60,25 @@ func DraftCommentReplies(ctx context.Context, req CommentReplyRequest) (*Comment
 		"comment_text":   truncateRunes(comment, 400),
 	})
 
-	client := &http.Client{Timeout: 8 * time.Second}
+	client := SharedHTTPClient(7 * time.Second)
 
 	// 1. Gemini fast lane (flash-lite -> helium, minimal thinking)
 	if geminiKey := strings.TrimSpace(os.Getenv("GEMINI_API_KEY")); geminiKey != "" {
 		for _, model := range []string{DefaultAutoGemini3, DefaultAutoGemini1} {
-			if replies, err := callGeminiCommentReplies(ctx, client, geminiKey, model, systemPrompt, string(userPayload)); err == nil && len(replies) > 0 {
+			cdKey := modelCooldownKey(ProviderGemini, "", model)
+			if isModelCoolingDown(cdKey) {
+				continue
+			}
+			replies, err := callGeminiCommentReplies(ctx, client, geminiKey, model, systemPrompt, string(userPayload))
+			if err == nil && len(replies) > 0 {
+				recordModelSuccess(cdKey)
 				return &CommentReplyResponse{
 					Replies:  replies,
 					Provider: ProviderGemini,
 					Model:    model,
 				}, nil
 			}
+			recordModelFailure(cdKey, statusCodeFromError(err))
 		}
 	}
 
@@ -86,13 +93,20 @@ func DraftCommentReplies(ctx context.Context, req CommentReplyRequest) (*Comment
 			groqBase = DefaultGroqBaseURL
 		}
 		for _, model := range []string{FallbackGroqModel, DefaultGroqModel} {
-			if replies, err := callOpenAICompatCommentReplies(ctx, client, groqBase, groqKey, model, systemPrompt, string(userPayload)); err == nil && len(replies) > 0 {
+			cdKey := modelCooldownKey(ProviderGroq, groqBase, model)
+			if isModelCoolingDown(cdKey) {
+				continue
+			}
+			replies, err := callOpenAICompatCommentReplies(ctx, client, groqBase, groqKey, model, systemPrompt, string(userPayload))
+			if err == nil && len(replies) > 0 {
+				recordModelSuccess(cdKey)
 				return &CommentReplyResponse{
 					Replies:  replies,
 					Provider: ProviderGroq,
 					Model:    model,
 				}, nil
 			}
+			recordModelFailure(cdKey, statusCodeFromError(err))
 		}
 	}
 
@@ -157,7 +171,7 @@ func callGeminiCommentReplies(ctx context.Context, client *http.Client, apiKey, 
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("gemini status %d", resp.StatusCode)
+		return nil, &upstreamStatusError{provider: ProviderGemini, statusCode: resp.StatusCode}
 	}
 	var decoded struct {
 		Candidates []struct {
@@ -204,7 +218,7 @@ func callOpenAICompatCommentReplies(ctx context.Context, client *http.Client, ba
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("openai-compat status %d", resp.StatusCode)
+		return nil, &upstreamStatusError{provider: "openai-compat", statusCode: resp.StatusCode}
 	}
 	var decoded struct {
 		Choices []struct {

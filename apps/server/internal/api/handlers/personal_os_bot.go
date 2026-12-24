@@ -25,6 +25,11 @@ type BotChatOutput struct {
 	Body ai.BotChatResponse
 }
 
+var (
+	feedbackWebhookClient = &http.Client{Timeout: 4 * time.Second}
+	feedbackWebhookSem    = make(chan struct{}, 4)
+)
+
 func (h *PersonalOSHandler) handleBotChat(ctx context.Context, input *BotChatInput) (*BotChatOutput, error) {
 	userID := strings.TrimSpace(middleware.GetUserID(ctx))
 	if userID == "" {
@@ -35,6 +40,9 @@ func (h *PersonalOSHandler) handleBotChat(ctx context.Context, input *BotChatInp
 	}
 	if len(input.Body.AudioBase64) > 6*1024*1024 {
 		return nil, huma.Error400BadRequest("voice clip is too long; keep recordings under 45 seconds")
+	}
+	if err := h.checkScopedRateLimit("alex_bot", userID, aiEnvIntLimit("AI_BOT_RPM_LIMIT", 15), aiEnvIntLimit("AI_BOT_RPD_LIMIT", 120), time.Now().UTC()); err != nil {
+		return nil, huma.Error429TooManyRequests(err.Error())
 	}
 
 	req := input.Body
@@ -63,6 +71,9 @@ func (h *PersonalOSHandler) handleAICommentReplies(ctx context.Context, input *A
 	}
 	if strings.TrimSpace(input.Body.CommentText) == "" {
 		return nil, huma.Error400BadRequest("comment_text is required")
+	}
+	if err := h.checkScopedRateLimit("comment_replies", userID, aiEnvIntLimit("AI_REPLY_RPM_LIMIT", 20), aiEnvIntLimit("AI_REPLY_RPD_LIMIT", 150), time.Now().UTC()); err != nil {
+		return nil, huma.Error429TooManyRequests(err.Error())
 	}
 	req := input.Body
 	req.WorkspaceID = userID
@@ -99,6 +110,9 @@ func (h *PersonalOSHandler) handleSubmitFeedback(ctx context.Context, input *Fee
 	if msg == "" {
 		return nil, huma.Error400BadRequest("message is required")
 	}
+	if err := h.checkScopedRateLimit("feedback", userID, 5, 30, time.Now().UTC()); err != nil {
+		return nil, huma.Error429TooManyRequests(err.Error())
+	}
 	if len(msg) > 2000 {
 		msg = msg[:2000]
 	}
@@ -116,28 +130,35 @@ func (h *PersonalOSHandler) handleSubmitFeedback(ctx context.Context, input *Fee
 
 	delivered := false
 	if webhookURL := strings.TrimSpace(os.Getenv("LIFTX_FEEDBACK_WEBHOOK_URL")); webhookURL != "" {
-		delivered = true
-		go func(id, uid, cat, pg, text, ua, target string) {
-			summary := fmt.Sprintf("**[LIFTX %s]** (`%s`)\n%s\n_User:_ `%s` · _ID:_ `%s`", strings.ToUpper(cat), pg, text, uid, id)
-			if ua != "" {
-				summary += fmt.Sprintf("\n_Client:_ %s", ua)
-			}
-			body, _ := json.Marshal(map[string]string{
-				"content": summary,
-				"text":    summary,
-			})
-			reqCtx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
-			defer cancel()
-			req, err := http.NewRequestWithContext(reqCtx, http.MethodPost, target, bytes.NewReader(body))
-			if err != nil {
-				return
-			}
-			req.Header.Set("Content-Type", "application/json")
-			resp, err := (&http.Client{Timeout: 4 * time.Second}).Do(req)
-			if err == nil && resp != nil {
-				_ = resp.Body.Close()
-			}
-		}(feedbackID, userID, category, page, msg, strings.TrimSpace(input.Body.UserAgent), webhookURL)
+		select {
+		case feedbackWebhookSem <- struct{}{}:
+			delivered = true
+			go func(id, uid, cat, pg, text, ua, target string) {
+				defer func() { <-feedbackWebhookSem }()
+				summary := fmt.Sprintf("**[LIFTX %s]** (`%s`)\n%s\n_User:_ `%s` · _ID:_ `%s`", strings.ToUpper(cat), pg, text, uid, id)
+				if ua != "" {
+					summary += fmt.Sprintf("\n_Client:_ %s", ua)
+				}
+				body, _ := json.Marshal(map[string]string{
+					"content": summary,
+					"text":    summary,
+				})
+				reqCtx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+				defer cancel()
+				req, err := http.NewRequestWithContext(reqCtx, http.MethodPost, target, bytes.NewReader(body))
+				if err != nil {
+					return
+				}
+				req.Header.Set("Content-Type", "application/json")
+				resp, err := feedbackWebhookClient.Do(req)
+				if err == nil && resp != nil {
+					_ = resp.Body.Close()
+				}
+			}(feedbackID, userID, category, page, msg, strings.TrimSpace(input.Body.UserAgent), webhookURL)
+		default:
+			// All webhook slots busy; feedback is still safely recorded in logs.
+			delivered = false
+		}
 	}
 
 	out := &FeedbackSubmitOutput{}

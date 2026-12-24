@@ -197,6 +197,14 @@ func (h *PersonalOSHandler) storeIdempotency(ctx context.Context, scope, key str
 	if h.idempotencyStore == nil {
 		h.idempotencyStore = make(map[string]personalOSIdempotencyEntry)
 	}
+	if len(h.idempotencyStore) >= 512 {
+		for k := range h.idempotencyStore {
+			delete(h.idempotencyStore, k)
+			if len(h.idempotencyStore) < 384 {
+				break
+			}
+		}
+	}
 	h.idempotencyStore[storeKey] = personalOSIdempotencyEntry{
 		RequestHash:  reqHash,
 		ResponseJSON: respBytes,
@@ -895,12 +903,20 @@ func (h *PersonalOSHandler) aiCacheKey(body ai.TextVariantRequest) string {
 }
 
 func (h *PersonalOSHandler) checkAIRateLimit(workspaceID string, now time.Time) error {
-	ws := strings.TrimSpace(workspaceID)
-	if ws == "" {
-		ws = "default"
-	}
 	rpmLimit := aiEnvIntLimit("AI_USER_RPM_LIMIT", 5)
 	rpdLimit := aiEnvIntLimit("AI_USER_RPD_LIMIT", 30)
+	if err := h.checkScopedRateLimit("ai_variants", workspaceID, rpmLimit, rpdLimit, now); err != nil {
+		return fmt.Errorf("AI cooldown: max %d adaptations per minute per workspace — wait a moment and try again", rpmLimit)
+	}
+	return nil
+}
+
+func (h *PersonalOSHandler) checkScopedRateLimit(scope, actorID string, rpmLimit, rpdLimit int, now time.Time) error {
+	actor := strings.TrimSpace(actorID)
+	if actor == "" {
+		actor = "default"
+	}
+	key := scope + ":" + actor
 
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -909,9 +925,17 @@ func (h *PersonalOSHandler) checkAIRateLimit(workspaceID string, now time.Time) 
 	}
 	dayCutoff := now.Add(-24 * time.Hour)
 	minCutoff := now.Add(-1 * time.Minute)
-	kept := make([]time.Time, 0, len(h.aiWorkspaceCalls[ws]))
+	// Periodically prune stale actors so memory stays bounded across hundreds of users.
+	if len(h.aiWorkspaceCalls) > 512 {
+		for k, times := range h.aiWorkspaceCalls {
+			if len(times) == 0 || !times[len(times)-1].After(dayCutoff) {
+				delete(h.aiWorkspaceCalls, k)
+			}
+		}
+	}
+	kept := make([]time.Time, 0, len(h.aiWorkspaceCalls[key]))
 	minCount := 0
-	for _, ts := range h.aiWorkspaceCalls[ws] {
+	for _, ts := range h.aiWorkspaceCalls[key] {
 		if ts.After(dayCutoff) {
 			kept = append(kept, ts)
 			if ts.After(minCutoff) {
@@ -919,15 +943,15 @@ func (h *PersonalOSHandler) checkAIRateLimit(workspaceID string, now time.Time) 
 			}
 		}
 	}
-	if minCount >= rpmLimit {
-		h.aiWorkspaceCalls[ws] = kept
-		return fmt.Errorf("AI cooldown: max %d adaptations per minute per workspace — wait a moment and try again", rpmLimit)
+	if rpmLimit > 0 && minCount >= rpmLimit {
+		h.aiWorkspaceCalls[key] = kept
+		return fmt.Errorf("rate limit reached: max %d requests per minute — wait a moment and try again", rpmLimit)
 	}
-	if len(kept) >= rpdLimit {
-		h.aiWorkspaceCalls[ws] = kept
-		return fmt.Errorf("Daily AI adaptation limit (%d/day) reached for this workspace", rpdLimit)
+	if rpdLimit > 0 && len(kept) >= rpdLimit {
+		h.aiWorkspaceCalls[key] = kept
+		return fmt.Errorf("daily limit (%d/day) reached — please try again tomorrow", rpdLimit)
 	}
-	h.aiWorkspaceCalls[ws] = append(kept, now)
+	h.aiWorkspaceCalls[key] = append(kept, now)
 	return nil
 }
 
@@ -998,9 +1022,27 @@ func (h *PersonalOSHandler) handleAIVariants(ctx context.Context, input *AIVaria
 
 	h.mu.Lock()
 	h.aiUsageEvents = append(h.aiUsageEvents, resp.Usage)
+	if len(h.aiUsageEvents) > 500 {
+		h.aiUsageEvents = append([]ai.UsageRecord(nil), h.aiUsageEvents[len(h.aiUsageEvents)-500:]...)
+	}
 	if resp.Usage.ExecutionMode == ai.ExecutionModeLive {
 		if h.aiVariantCache == nil {
 			h.aiVariantCache = make(map[string]aiVariantCacheEntry)
+		}
+		if len(h.aiVariantCache) >= 256 {
+			for k, v := range h.aiVariantCache {
+				if !now.Before(v.ExpiresAt) {
+					delete(h.aiVariantCache, k)
+				}
+			}
+			if len(h.aiVariantCache) >= 256 {
+				for k := range h.aiVariantCache {
+					delete(h.aiVariantCache, k)
+					if len(h.aiVariantCache) < 192 {
+						break
+					}
+				}
+			}
 		}
 		h.aiVariantCache[cacheKey] = aiVariantCacheEntry{
 			ExpiresAt: now.Add(10 * time.Minute),
