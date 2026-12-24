@@ -181,6 +181,7 @@ func (c *GeminiClient) callLiveAPI(ctx context.Context, req TextVariantRequest, 
 
 	generationConfig := map[string]any{
 		"responseMimeType": "application/json",
+		"maxOutputTokens":  1200,
 	}
 	if !isGeminiHeliumOrV4(model) {
 		generationConfig["temperature"] = 0.35

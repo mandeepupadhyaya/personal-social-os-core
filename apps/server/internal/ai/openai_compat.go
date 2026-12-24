@@ -128,6 +128,7 @@ func redactSecret(msg, secret string) string {
 type openAIChatRequest struct {
 	Model          string              `json:"model"`
 	Temperature    float64             `json:"temperature"`
+	MaxTokens      int                 `json:"max_tokens,omitempty"`
 	ResponseFormat map[string]string   `json:"response_format,omitempty"`
 	Messages       []openAIChatMessage `json:"messages"`
 }
@@ -192,6 +193,7 @@ func (p *OpenAICompatibleProvider) DraftPlatformVariants(ctx context.Context, re
 	payload := openAIChatRequest{
 		Model:          model,
 		Temperature:    0.3,
+		MaxTokens:      1200,
 		ResponseFormat: map[string]string{"type": "json_object"},
 		Messages: []openAIChatMessage{
 			{

@@ -5617,7 +5617,7 @@
             top_posts: topPosts
           },
           schedule_counts: scheduleCounts,
-          queue_items: queueArr.slice(0, 40).map(q => ({
+          queue_items: queueArr.slice(0, 20).map(q => ({
             id: q.id || '',
             headline: String(q.headline || '').slice(0, 80),
             bucket: queueItemBucket(q),
@@ -5628,7 +5628,7 @@
             date_key: alexDateKey(q.scheduledFor || q.createdAt),
             platforms: (Array.isArray(q.destinations) ? q.destinations : []).map(d => (normalizeAlexPlatform(d.platformId || d.platform) || 'other') + ':' + String(d.status || 'queued').toLowerCase())
           })),
-          library_drafts: (Array.isArray(st.achievements) ? st.achievements : []).slice(0, 25).map((a, idx) => ({
+          library_drafts: (Array.isArray(st.achievements) ? st.achievements : []).slice(0, 12).map((a, idx) => ({
             id: a.id || '',
             index: idx,
             headline: String(a.headline || '').slice(0, 80),
@@ -5637,16 +5637,16 @@
             favorite: !!a.favorite,
             date_key: alexDateKey(a.createdAt)
           })),
-          templates: (Array.isArray(st.templates) ? st.templates : []).slice(0, 15).map((t, idx) => ({
+          templates: (Array.isArray(st.templates) ? st.templates : []).slice(0, 10).map((t, idx) => ({
             id: t.id || '',
             index: idx,
             title: t.title || t.headline || '',
             category: t.category || ''
           })),
-          custom_hashtag_groups: (Array.isArray(st.customHashtagGroups) ? st.customHashtagGroups : []).slice(0, 20).map(g => ({ name: String(g.name || ''), tags: String(g.tags || '') })),
-          story_presets: (Array.isArray(st.storyPresets) ? st.storyPresets : []).slice(0, 15).map(pr => ({ name: String(pr.name || ''), font: String(pr.font || ''), theme: String(pr.theme || '') })),
-          notifications: (Array.isArray(st.notifications) ? st.notifications : []).filter(n => !n.read).slice(0, 10).map(n => ({ title: n.title || '', body: String(n.body || '').slice(0, 100) })),
-          audit_recent: (Array.isArray(st.auditLog) ? st.auditLog : []).slice(0, 8).map(a => ({ action: String(a.action || ''), detail: String(a.detail || '').slice(0, 80) })),
+          custom_hashtag_groups: (Array.isArray(st.customHashtagGroups) ? st.customHashtagGroups : []).slice(0, 12).map(g => ({ name: String(g.name || ''), tags: String(g.tags || '') })),
+          story_presets: (Array.isArray(st.storyPresets) ? st.storyPresets : []).slice(0, 10).map(pr => ({ name: String(pr.name || ''), font: String(pr.font || ''), theme: String(pr.theme || '') })),
+          notifications: (Array.isArray(st.notifications) ? st.notifications : []).filter(n => !n.read).slice(0, 5).map(n => ({ title: n.title || '', body: String(n.body || '').slice(0, 100) })),
+          audit_recent: (Array.isArray(st.auditLog) ? st.auditLog : []).slice(0, 5).map(a => ({ action: String(a.action || ''), detail: String(a.detail || '').slice(0, 80) })),
           scheduled_count: scheduleCounts.scheduled,
           library_count: Array.isArray(st.achievements) ? st.achievements.length : 0,
           global_pause: !!st.globalPause,
@@ -6528,7 +6528,7 @@
         alexState.busy = true;
         renderAlex();
         try {
-          const history = alexState.messages.slice(-12, -1).map(m => ({ role: m.role, content: m.text }));
+          const history = alexState.messages.slice(-9, -1).map(m => ({ role: m.role, content: m.text }));
           const resp = await A.chatWithAlex({ message: text, history, context: buildAlexContext() });
           const actions = Array.isArray(resp && resp.actions)
             ? resp.actions.filter(a => a && ALEX_ALLOWED_ACTIONS.has(a.type)).map(a => Object.assign({}, a, { done: false }))
@@ -6675,7 +6675,7 @@
           });
           const base64 = String(dataUrl || '').split(',')[1] || '';
           const mime = (blob.type || 'audio/webm').split(';')[0];
-          const history = alexState.messages.slice(-12, -1).map(m => ({ role: m.role, content: m.text }));
+          const history = alexState.messages.slice(-9, -1).map(m => ({ role: m.role, content: m.text }));
           const resp = await A.chatWithAlex({
             audio_base64: base64,
             audio_mime_type: mime,
@@ -6982,7 +6982,7 @@
             </button>
           `;
           applyAlexPosition(root);
-          const openAlex = () => { alexState.open = true; alexState.greetDismissed = true; renderAlex(); };
+          const openAlex = () => { alexState.open = true; alexState.greetDismissed = true; if (A.wakeBackend) A.wakeBackend(); renderAlex(); };
           const fab = document.getElementById('alex-fab-btn');
           const pill = document.getElementById('alex-greet-pill');
           const dismiss = document.getElementById('alex-greet-close');

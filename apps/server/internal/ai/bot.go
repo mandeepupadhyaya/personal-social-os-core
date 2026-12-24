@@ -334,7 +334,7 @@ func (b *BotAgent) Chat(ctx context.Context, req BotChatRequest) (*BotChatRespon
 
 	payloadMap := map[string]any{
 		"message": msg,
-		"history": trimBotHistory(req.History, 12),
+		"history": trimBotHistory(req.History, 8),
 		"context": req.Context,
 	}
 	if liveWebContext != "" {
@@ -355,6 +355,97 @@ func (b *BotAgent) Chat(ctx context.Context, req BotChatRequest) (*BotChatRespon
 	}
 
 	simple := audioData == "" && liveWebContext == "" && isSimpleBotQuery(msg)
+	groqBase := b.GroqBaseURL
+	if groqBase == "" {
+		groqBase = DefaultGroqBaseURL
+	}
+
+	// Ultra-fast lane for simple greetings/help/theme/navigation: Groq 20B (~0.35s) wins immediately when configured.
+	if simple && b.GroqAPIKey != "" {
+		cdKey := modelCooldownKey(ProviderGroq, groqBase, FallbackGroqModel)
+		if !isModelCoolingDown(cdKey) {
+			if resp, callErr := b.callOpenAICompat(ctx, ProviderGroq, groqBase, b.GroqAPIKey, FallbackGroqModel, systemPrompt, string(userPayload)); callErr == nil && resp != nil {
+				recordModelSuccess(cdKey)
+				return attachTranscript(resp), nil
+			} else {
+				recordModelFailure(cdKey, statusCodeFromError(callErr))
+			}
+		}
+	}
+
+	// Smart lane hedge: when both Gemini and Groq are configured for text requests, give Gemini a short
+	// head-start (default 400ms) then race Groq LPU in parallel — first live response wins and cancels the other.
+	if audioData == "" && b.GeminiAPIKey != "" && b.GroqAPIKey != "" {
+		primaryGemini := DefaultAutoGemini1
+		primaryLevel := b.ThinkingLevel
+		groqModel := DefaultGroqModel
+		if simple {
+			primaryGemini = DefaultAutoGemini3
+			primaryLevel = "minimal"
+			groqModel = FallbackGroqModel
+		}
+		gKey := modelCooldownKey(ProviderGemini, b.GeminiBaseURL, primaryGemini)
+		qKey := modelCooldownKey(ProviderGroq, groqBase, groqModel)
+		if !isModelCoolingDown(gKey) && !isModelCoolingDown(qKey) {
+			type botRaceRes struct {
+				resp *BotChatResponse
+				err  error
+			}
+			raceCtx, cancel := context.WithCancel(ctx)
+			defer cancel()
+			ch := make(chan botRaceRes, 2)
+			go func() {
+				r, e := b.callGeminiWithLevel(raceCtx, primaryGemini, primaryLevel, systemPrompt, string(userPayload), "", "")
+				if e == nil && r != nil {
+					recordModelSuccess(gKey)
+				} else if raceCtx.Err() == nil {
+					recordModelFailure(gKey, statusCodeFromError(e))
+				}
+				ch <- botRaceRes{resp: r, err: e}
+			}()
+			launched := 1
+			launchGroq := func() {
+				launched = 2
+				go func() {
+					r, e := b.callOpenAICompat(raceCtx, ProviderGroq, groqBase, b.GroqAPIKey, groqModel, systemPrompt, string(userPayload))
+					if e == nil && r != nil {
+						recordModelSuccess(qKey)
+					} else if raceCtx.Err() == nil {
+						recordModelFailure(qKey, statusCodeFromError(e))
+					}
+					ch <- botRaceRes{resp: r, err: e}
+				}()
+			}
+			timer := time.NewTimer(resolveAIHedgeDelay())
+			defer timer.Stop()
+			for finished := 0; finished < launched; {
+				select {
+				case res := <-ch:
+					finished++
+					if res.err == nil && res.resp != nil {
+						cancel()
+						return attachTranscript(res.resp), nil
+					}
+					if launched == 1 {
+						if !timer.Stop() {
+							select {
+							case <-timer.C:
+							default:
+							}
+						}
+						launchGroq()
+					}
+				case <-timer.C:
+					if launched == 1 {
+						launchGroq()
+					}
+				case <-ctx.Done():
+					cancel()
+					return nil, ctx.Err()
+				}
+			}
+		}
+	}
 
 	// 1. Gemini chain:
 	// - Fast lane (simple chat/help/theme/navigation): gemini-3.5-flash-lite (minimal) -> gemini-helium (minimal)
@@ -484,7 +575,7 @@ func (b *BotAgent) transcribeWithGroqWhisper(ctx context.Context, audioBase64, a
 
 	client := b.HTTPClient
 	if client == nil {
-		client = SharedHTTPClient(15 * time.Second)
+		client = SharedHTTPClient(10 * time.Second)
 	}
 	httpResp, err := client.Do(httpReq)
 	if err != nil {
@@ -534,6 +625,7 @@ func (b *BotAgent) callGeminiWithLevel(ctx context.Context, model, configuredLev
 	}
 	genCfg := map[string]any{
 		"responseMimeType": "application/json",
+		"maxOutputTokens":  550,
 		"thinkingConfig": map[string]any{
 			"thinkingLevel": level,
 		},
@@ -608,7 +700,8 @@ func (b *BotAgent) callGeminiWithLevel(ctx context.Context, model, configuredLev
 
 func (b *BotAgent) callOpenAICompat(ctx context.Context, providerName, baseURL, apiKey, model, systemPrompt, userJSON string) (*BotChatResponse, error) {
 	payload := map[string]any{
-		"model": model,
+		"model":      model,
+		"max_tokens": 550,
 		"messages": []map[string]string{
 			{"role": "system", "content": systemPrompt},
 			{"role": "user", "content": userJSON},
@@ -630,7 +723,7 @@ func (b *BotAgent) callOpenAICompat(ctx context.Context, providerName, baseURL, 
 
 	client := b.HTTPClient
 	if client == nil {
-		client = SharedHTTPClient(15 * time.Second)
+		client = SharedHTTPClient(10 * time.Second)
 	}
 	httpResp, err := client.Do(httpReq)
 	if err != nil {

@@ -16,7 +16,7 @@ import (
 
 const (
 	defaultWebSearchModel    = "gemini-2.5-flash"
-	defaultWebSearchTimeout  = 2500 * time.Millisecond
+	defaultWebSearchTimeout  = 1800 * time.Millisecond
 	defaultWebSearchCacheTTL = 30 * time.Minute
 	maxWebSearchCacheEntries = 128
 )
