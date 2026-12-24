@@ -365,6 +365,52 @@ func (h *AccountLifecycleHandler) deletionImpact(ctx context.Context, _ *struct{
 	return &AccountDeletionImpactOutput{Body: impact}, nil
 }
 
+// BuildExport returns a portable snapshot of a user's account records for self-service or admin export.
+func (h *AccountLifecycleHandler) BuildExport(ctx context.Context, user *models.User) (AccountExport, error) {
+	return h.buildExport(ctx, user)
+}
+
+// ExecutePermanentDeletion runs full impact checks, database wipe, decoupled metric ledger purge,
+// and object storage cleanup for the given user account.
+func (h *AccountLifecycleHandler) ExecutePermanentDeletion(ctx context.Context, user *models.User) error {
+	impact, err := h.loadDeletionImpact(ctx, user.ID)
+	if err != nil {
+		return huma.Error500InternalServerError("failed to inspect account deletion impact")
+	}
+	if len(impact.Blockers) > 0 {
+		return huma.Error409Conflict("account deletion is blocked; resolve active billing, shared ownership, or instance administration first")
+	}
+
+	plan, err := h.planOrganizationDeletion(ctx, user.ID)
+	if err != nil {
+		return huma.Error500InternalServerError("failed to prepare account deletion")
+	}
+	workspaceIDs, err := h.workspaceIDsForOrganizations(ctx, plan.personalOrganizationIDs)
+	if err != nil {
+		return huma.Error500InternalServerError("failed to prepare account deletion")
+	}
+	objectKeys, err := h.storedObjectKeys(ctx, user, workspaceIDs)
+	if err != nil {
+		return huma.Error500InternalServerError("failed to prepare stored account media for deletion")
+	}
+	adminSuccessorID, _, err := h.planInstanceAdminTransfer(ctx, user.ID)
+	if err != nil {
+		return huma.Error500InternalServerError("failed to prepare instance administration transfer")
+	}
+	cleanupJobIDs, err := h.deleteDatabaseRecords(
+		ctx, user.ID, adminSuccessorID, plan.personalOrganizationIDs, workspaceIDs, plan.retainedSuccessors, objectKeys,
+	)
+	if err != nil {
+		return huma.Error500InternalServerError("failed to delete account records")
+	}
+	if err := h.deleteStoredObjectKeys(ctx, objectKeys); err != nil {
+		log.Printf("account %s deleted; %d deferred object cleanup jobs will retry: %v", user.ID, len(cleanupJobIDs), err)
+	} else if len(cleanupJobIDs) > 0 {
+		_, _ = h.db.NewDelete().Model((*models.Job)(nil)).Where("id IN (?)", bun.List(cleanupJobIDs)).Exec(ctx)
+	}
+	return nil
+}
+
 func (h *AccountLifecycleHandler) deleteAccount(ctx context.Context, input *DeleteAccountInput) (*DeleteAccountOutput, error) {
 	user, err := h.reauthenticate(ctx, input.Body.CurrentPassword, input.Body.ReauthGrant, input.Body.GoogleAccessToken, input.Body.GoogleCredential, reauthActionAccountDelete)
 	if err != nil {
@@ -373,40 +419,8 @@ func (h *AccountLifecycleHandler) deleteAccount(ctx context.Context, input *Dele
 	if strings.TrimSpace(strings.ToLower(input.Body.ConfirmEmail)) != strings.ToLower(user.Email) {
 		return nil, huma.Error400BadRequest("email confirmation does not match this account")
 	}
-	impact, err := h.loadDeletionImpact(ctx, user.ID)
-	if err != nil {
-		return nil, huma.Error500InternalServerError("failed to inspect account deletion impact")
-	}
-	if len(impact.Blockers) > 0 {
-		return nil, huma.Error409Conflict("account deletion is blocked; resolve active billing, shared ownership, or instance administration first")
-	}
-
-	plan, err := h.planOrganizationDeletion(ctx, user.ID)
-	if err != nil {
-		return nil, huma.Error500InternalServerError("failed to prepare account deletion")
-	}
-	workspaceIDs, err := h.workspaceIDsForOrganizations(ctx, plan.personalOrganizationIDs)
-	if err != nil {
-		return nil, huma.Error500InternalServerError("failed to prepare account deletion")
-	}
-	objectKeys, err := h.storedObjectKeys(ctx, user, workspaceIDs)
-	if err != nil {
-		return nil, huma.Error500InternalServerError("failed to prepare stored account media for deletion")
-	}
-	adminSuccessorID, _, err := h.planInstanceAdminTransfer(ctx, user.ID)
-	if err != nil {
-		return nil, huma.Error500InternalServerError("failed to prepare instance administration transfer")
-	}
-	cleanupJobIDs, err := h.deleteDatabaseRecords(
-		ctx, user.ID, adminSuccessorID, plan.personalOrganizationIDs, workspaceIDs, plan.retainedSuccessors, objectKeys,
-	)
-	if err != nil {
-		return nil, huma.Error500InternalServerError("failed to delete account records")
-	}
-	if err := h.deleteStoredObjectKeys(ctx, objectKeys); err != nil {
-		log.Printf("account %s deleted; %d deferred object cleanup jobs will retry: %v", user.ID, len(cleanupJobIDs), err)
-	} else if len(cleanupJobIDs) > 0 {
-		_, _ = h.db.NewDelete().Model((*models.Job)(nil)).Where("id IN (?)", bun.List(cleanupJobIDs)).Exec(ctx)
+	if err := h.ExecutePermanentDeletion(ctx, user); err != nil {
+		return nil, err
 	}
 
 	out := &DeleteAccountOutput{}

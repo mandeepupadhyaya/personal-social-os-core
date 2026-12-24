@@ -300,6 +300,7 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 	)
 	accountLifecycleHandler.SetIdentityService(deps.IdentityService)
 	accountLifecycleHandler.RegisterRoutes(api)
+	handlers.NewDataDeletionRequestHandler(deps.DB, deps.Authenticator, accountLifecycleHandler).RegisterRoutes(api)
 
 	handlers.NewAPITokenHandler(deps.APITokenService, deps.Authenticator, deps.DB).RegisterRoutes(api)
 	handlers.NewExternalApplicationHandler(deps.ExternalApps, deps.DB, deps.Authenticator).RegisterRoutes(api)

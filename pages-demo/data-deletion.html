@@ -18,7 +18,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=20261223t">
+  <link rel="stylesheet" href="styles.css?v=20261223u">
   <style>
     .legal-container { max-width: 760px; margin: 0 auto; padding: 36px 20px 64px; }
     .legal-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 32px 28px; box-shadow: var(--shadow-sm); }
@@ -71,15 +71,19 @@
         <li><strong>Threads, LinkedIn, or X:</strong> Open that platform's Connected Apps / Authorized Applications settings and revoke access for <strong>LIFTX</strong>.</li>
       </ol>
 
-      <h2>Option 3: Instant Self-Service or Full Support Account Deletion</h2>
-      <p>To permanently erase your LIFTX account, encrypted OAuth tokens, drafts, scheduled posts, analytics records, 1-year history ledger, and all uploaded photos/videos immediately:</p>
+      <h2>Option 3: Request Data Deletion (Admin Review) or Instant Self-Service</h2>
+      <p>To permanently erase your LIFTX account, encrypted OAuth tokens, drafts, scheduled posts, analytics records, 1-year history ledger, and all uploaded photos/videos:</p>
       <ul>
-        <li><strong>Instant Self-Service (When Signed In):</strong> Open <strong>Profile Settings &rarr; Delete Permanently&hellip;</strong> inside your workspace, or use the button below while signed in. All live workspace records, tokens, ledger entries, and uploaded media are deleted immediately upon confirmation.</li>
-        <li><strong>Email Request:</strong> Email <a href="mailto:privacy@liftx.me?subject=LIFTX%20Data%20Deletion%20Request" style="color:var(--accent-text);text-decoration:underline;">privacy@liftx.me</a> from your registered email address (or submit a request via <strong>Report Bug / Feedback</strong> inside LIFTX). Requests are completed within <strong>7 business days</strong>.</li>
+        <li><strong>Request Data Deletion (Recommended):</strong> Click <strong>Request Data Deletion</strong> below (or open <strong>Profile Settings &rarr; Request Data Deletion&hellip;</strong> inside your workspace). You can optionally check <strong>&ldquo;Send me a copy of my data by email before deleting&rdquo;</strong>. Once an admin or developer reviews and approves the request, your data is permanently deleted.</li>
+        <li><strong>Instant Self-Service (When Signed In):</strong> Open <strong>Profile Settings &rarr; Delete Permanently&hellip;</strong> inside your workspace, or click the instant delete button below while signed in. All live workspace records, tokens, ledger entries, and uploaded media are deleted immediately upon confirmation.</li>
+        <li><strong>Direct Email Request:</strong> You can also email <a href="mailto:privacy@liftx.me?subject=LIFTX%20Data%20Deletion%20Request" style="color:var(--accent-text);text-decoration:underline;">privacy@liftx.me</a> from your registered email address. Requests are completed within <strong>7 business days</strong>.</li>
         <li><strong>Automated Backup Expiry:</strong> Encrypted database backup snapshots automatically expire and rotate out within <strong>30 days</strong>.</li>
       </ul>
-      <div id="self-delete-action-wrap" style="margin:14px 0 4px;display:none;">
-        <button type="button" class="btn btn-danger" id="self-delete-now-btn">Delete My Account Permanently Now &rarr;</button>
+      <div style="margin:14px 0 6px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+        <button type="button" class="btn btn-primary" id="request-deletion-btn">Request Data Deletion (Admin Review) &rarr;</button>
+        <span id="self-delete-action-wrap" style="display:none;">
+          <button type="button" class="btn btn-danger" id="self-delete-now-btn">Delete My Account Permanently Now &rarr;</button>
+        </span>
       </div>
 
       <footer>
@@ -92,7 +96,7 @@
       </footer>
     </article>
   </main>
-  <script src="app.js?v=20261223t"></script>
+  <script src="app.js?v=20261223u"></script>
   <script>
     (function () {
       try {
@@ -100,8 +104,14 @@
         var st = SA && SA.getState ? SA.getState() : null;
         var wrap = document.getElementById('self-delete-action-wrap');
         var btn = document.getElementById('self-delete-now-btn');
+        var reqBtn = document.getElementById('request-deletion-btn');
+        if (SA && reqBtn) {
+          reqBtn.onclick = function () {
+            SA.openDataDeletionRequestModal(null);
+          };
+        }
         if (SA && st && st.backend && st.backend.token && wrap && btn) {
-          wrap.style.display = 'block';
+          wrap.style.display = 'inline-block';
           btn.onclick = function () {
             SA.openPermanentDeleteModal(function () { SA.closeModal(); });
           };
