@@ -2620,7 +2620,6 @@
                 <button type="button" class="seg-btn ${insightsRange === '30d' ? 'active' : ''}" data-ins-range="30d">30D</button>
                 <button type="button" class="seg-btn ${insightsRange === '90d' ? 'active' : ''}" data-ins-range="90d">90D</button>
               </div>
-              <button type="button" class="btn btn-sm" id="export-analytics-csv-btn" title="Export analytics CSV">CSV ↓</button>
               <button type="button" class="btn btn-sm" id="insights-sync-btn" ${syncingQueue ? 'disabled' : ''}>${syncingQueue ? 'Refreshing…' : '↻ Refresh'}</button>
               <button type="button" class="lx-new-btn" data-compose-plat="${p.id}">Compose →</button>
             </div>
@@ -3484,7 +3483,6 @@
                     <button type="button" class="seg-btn ${insightsRange === '30d' ? 'active' : ''}" data-ins-range="30d">30D</button>
                     <button type="button" class="seg-btn ${insightsRange === '90d' ? 'active' : ''}" data-ins-range="90d">90D</button>
                   </div>
-                  <button type="button" class="btn btn-sm" id="export-analytics-csv-btn" title="Export analytics CSV" style="min-height:28px;height:28px;padding:0 8px;">CSV ↓</button>
                   <button type="button" class="btn btn-sm" id="insights-sync-btn" title="Refresh live analytics" style="min-height:28px;height:28px;padding:0 8px;" ${syncingQueue ? 'disabled' : ''}>${syncingQueue ? '…' : '↻'}</button>
                 </div>
               </div>
@@ -3993,54 +3991,6 @@
         if (popOut) popOut.onclick = () => A.logOut();
 
         if (space === 'dashboard') {
-          const exportCsvBtn = document.getElementById('export-analytics-csv-btn');
-          if (exportCsvBtn) exportCsvBtn.onclick = () => {
-            const st = A.getState();
-            const csvCell = (v) => {
-              let str = String(v == null ? '' : v);
-              if (/^[=+\-@\t\r]/.test(str)) str = "'" + str;
-              return '"' + str.replace(/"/g, '""') + '"';
-            };
-            const an = st.analytics || {};
-            const rows = (Array.isArray(an.content) ? an.content : []).filter(c => {
-              if (!c) return false;
-              const pid = c.platformId || String(c.platform || '').toLowerCase();
-              return !selectedInsightPlatform || pid === selectedInsightPlatform;
-            });
-            const lines = [['Platform', 'Title', 'Published At', 'Views', 'Likes', 'Comments', 'Shares', 'Saves', 'URL'].map(csvCell).join(',')];
-            rows.forEach(c => {
-              const m = c.metrics || c || {};
-              lines.push([
-                c.platform || c.platformId || '',
-                c.title || c.caption || '',
-                c.published_at || c.publishedAt || '',
-                Number(m.views || m.impressions || m.reach || 0),
-                Number(m.likes || 0),
-                Number(m.comments || 0),
-                Number(m.shares || m.reposts || 0),
-                Number(m.saves || 0),
-                c.permalink || c.url || ''
-              ].map(csvCell).join(','));
-            });
-            if (!rows.length) {
-              (Array.isArray(st.queue) ? st.queue : []).forEach(q => {
-                (q.destinations || []).forEach(d => {
-                  if (selectedInsightPlatform && d.platformId !== selectedInsightPlatform) return;
-                  lines.push([d.platformId, q.headline || '', q.scheduledFor || '', 0, 0, 0, 0, 0, ''].map(csvCell).join(','));
-                });
-              });
-            }
-            const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `liftx-analytics-${selectedInsightPlatform || 'all'}-${insightsRange}-${new Date().toISOString().slice(0, 10)}.csv`;
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
-            setTimeout(() => URL.revokeObjectURL(url), 1000);
-            A.toast(`Exported ${Math.max(0, lines.length - 1)} analytics row${lines.length === 2 ? '' : 's'} to CSV`);
-          };
           const syncBtn = document.getElementById('insights-sync-btn');
           if (syncBtn) syncBtn.onclick = async () => {
             syncingQueue = true; suppressSubRender = true; render();
