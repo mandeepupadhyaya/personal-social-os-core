@@ -153,6 +153,14 @@
       accounts: defaultAccounts(),
       achievements: defaultAchievements(),
       templates: defaultTemplates(),
+      autoCommentConfig: {
+        niche: '',
+        keywords: '',
+        platform: 'li',
+        tone: 'auto',
+        dailyCap: 10
+      },
+      autoCommentQueue: [],
       storyPresets: [],
       customHashtagGroups: [],
       queue: defaultQueue(),
@@ -185,6 +193,8 @@
       historyPreferences: s.historyPreferences || {},
       achievements: Array.isArray(s.achievements) ? s.achievements : [],
       templates: Array.isArray(s.templates) ? s.templates : [],
+      autoCommentConfig: (s.autoCommentConfig && typeof s.autoCommentConfig === 'object') ? s.autoCommentConfig : { niche: '', keywords: '', platform: 'li', tone: 'auto', dailyCap: 10 },
+      autoCommentQueue: Array.isArray(s.autoCommentQueue) ? s.autoCommentQueue.slice(0, 120) : [],
       storyPresets: Array.isArray(s.storyPresets) ? s.storyPresets.slice(0, 20) : [],
       customHashtagGroups: Array.isArray(s.customHashtagGroups) ? s.customHashtagGroups.slice(0, 20) : [],
       dismissedNotifKeys: Array.isArray(s.dismissedNotifKeys) ? s.dismissedNotifKeys.slice(0, 80) : [],
@@ -258,6 +268,10 @@
     }
     if (Array.isArray(remote.achievements)) st.achievements = remote.achievements;
     if (Array.isArray(remote.templates) && remote.templates.length) st.templates = remote.templates;
+    if (remote.autoCommentConfig && typeof remote.autoCommentConfig === 'object') {
+      st.autoCommentConfig = Object.assign({ niche: '', keywords: '', platform: 'li', tone: 'auto', dailyCap: 10 }, remote.autoCommentConfig);
+    }
+    if (Array.isArray(remote.autoCommentQueue)) st.autoCommentQueue = remote.autoCommentQueue;
     if (Array.isArray(remote.storyPresets)) st.storyPresets = remote.storyPresets;
     if (Array.isArray(remote.customHashtagGroups)) st.customHashtagGroups = remote.customHashtagGroups;
     if (Array.isArray(remote.dismissedNotifKeys)) st.dismissedNotifKeys = remote.dismissedNotifKeys;
@@ -473,7 +487,7 @@
     return { publishedPostCount, portfolioSignals };
   }
 
-  async function adaptWithBackendAI(headline, body, category, platformIds, hasAuthenticMedia) {
+  async function adaptWithBackendAI(headline, body, category, platformIds, hasAuthenticMedia, tone) {
     const ids = (Array.isArray(platformIds) && platformIds.length ? platformIds : PLATFORMS.map(p => p.id))
       .filter(id => BACKEND_PLATFORM_MAP[id]);
     const fallbackCaptions = {};
@@ -487,21 +501,24 @@
     const mode = (publishedPostCount >= 5 && Object.keys(portfolioSignals).length > 0)
       ? 'niche_75_portfolio_25'
       : 'niche_100_cold_start';
+    const cleanTone = String(tone || 'auto').toLowerCase().trim();
     try {
       const { workspaceId } = await ensureBackendSession();
       const backendPlatforms = ids.map(id => BACKEND_PLATFORM_MAP[id]);
+      const payload = {
+        workspace_id: workspaceId,
+        source_title: title || notes.slice(0, 120),
+        source_notes: notes,
+        category: String(category || 'Update'),
+        platforms: backendPlatforms,
+        has_authentic_media: !!hasAuthenticMedia,
+        published_post_count: publishedPostCount,
+        portfolio_signals: portfolioSignals
+      };
+      if (cleanTone && cleanTone !== 'auto') payload.tone = cleanTone;
       const res = await apiFetch('/personal-os/ai/variants', {
         method: 'POST',
-        body: JSON.stringify({
-          workspace_id: workspaceId,
-          source_title: title || notes.slice(0, 120),
-          source_notes: notes,
-          category: String(category || 'Update'),
-          platforms: backendPlatforms,
-          has_authentic_media: !!hasAuthenticMedia,
-          published_post_count: publishedPostCount,
-          portfolio_signals: portfolioSignals
-        })
+        body: JSON.stringify(payload)
       });
       const data = await res.json();
       const variants = (data && data.variants) || {};
@@ -2594,6 +2611,22 @@
     draftCommentReplies: async function (payload) {
       await ensureBackendSession();
       const res = await apiFetch('/personal-os/ai/comment-replies', {
+        method: 'POST',
+        body: JSON.stringify(payload || {})
+      });
+      return res.json();
+    },
+    draftNicheComments: async function (payload) {
+      await ensureBackendSession();
+      const res = await apiFetch('/personal-os/ai/niche-comments', {
+        method: 'POST',
+        body: JSON.stringify(payload || {})
+      });
+      return res.json();
+    },
+    discoverNichePosts: async function (payload) {
+      await ensureBackendSession();
+      const res = await apiFetch('/personal-os/ai/niche-discover', {
         method: 'POST',
         body: JSON.stringify(payload || {})
       });

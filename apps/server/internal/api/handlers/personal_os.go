@@ -304,6 +304,26 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 	}, h.handleAICommentReplies)
 
 	huma.Register(api, huma.Operation{
+		OperationID: "personal-os-ai-niche-comments",
+		Method:      http.MethodPost,
+		Path:        "/personal-os/ai/niche-comments",
+		Summary:     "Draft 3 contextual comments for another creator's post in your niche",
+		Description: "Human-in-the-loop anti-spam comment drafter using LIFTX's fast AI failover chain with deterministic fallback.",
+		Tags:        []string{"PersonalSocialOS"},
+		Middlewares: huma.Middlewares{authMiddleware},
+	}, h.handleAINicheComments)
+
+	huma.Register(api, huma.Operation{
+		OperationID: "personal-os-ai-niche-discover",
+		Method:      http.MethodPost,
+		Path:        "/personal-os/ai/niche-discover",
+		Summary:     "Discover recent public posts in the creator's niche via search grounding",
+		Description: "Returns only verified http/https URLs from live search grounding metadata, or an honest empty notice when unavailable.",
+		Tags:        []string{"PersonalSocialOS"},
+		Middlewares: huma.Middlewares{authMiddleware},
+	}, h.handleAINicheDiscover)
+
+	huma.Register(api, huma.Operation{
 		OperationID: "personal-os-feedback-submit",
 		Method:      http.MethodPost,
 		Path:        "/personal-os/feedback",

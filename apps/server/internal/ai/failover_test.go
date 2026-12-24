@@ -95,3 +95,37 @@ func TestFailoverTextVariantProvider_Gemini429FailsOverToGroq(t *testing.T) {
 		t.Fatalf("unexpected variant: %+v", resp.Variants)
 	}
 }
+
+func TestAdaptationToneOverride(t *testing.T) {
+	req := TextVariantRequest{
+		SourceTitle: "Shipped faster AI",
+		SourceNotes: "Cut response time in half.",
+		Tone:        "hinglish",
+		Platforms:   []string{"x"},
+	}
+	sys := BuildAdaptationSystemPrompt(req)
+	if !strings.Contains(sys, "Natural Hinglish") {
+		t.Fatalf("expected hinglish tone guidance, got: %s", sys)
+	}
+	usr, err := BuildAdaptationUserPrompt(req)
+	if err != nil {
+		t.Fatalf("unexpected marshal error: %v", err)
+	}
+	if !strings.Contains(usr, `"tone":"hinglish"`) {
+		t.Fatalf("expected tone field in user prompt, got: %s", usr)
+	}
+
+	autoReq := req
+	autoReq.Tone = "auto"
+	autoSys := BuildAdaptationSystemPrompt(autoReq)
+	if strings.Contains(autoSys, "Requested tone override:") {
+		t.Fatalf("did not expect tone override for auto, got: %s", autoSys)
+	}
+	autoUsr, err := BuildAdaptationUserPrompt(autoReq)
+	if err != nil {
+		t.Fatalf("unexpected marshal error: %v", err)
+	}
+	if strings.Contains(autoUsr, `"tone"`) {
+		t.Fatalf("did not expect tone key for auto, got: %s", autoUsr)
+	}
+}

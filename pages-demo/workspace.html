@@ -408,7 +408,7 @@
 <body>
   <div id="workspace-app"></div>
   <div id="alex-root" class="alex-dock"></div>
-  <script src="app.js?v=20261225d"></script>
+  <script src="app.js?v=20261225e"></script>
   <script>
     (function () {
       const A = window.App;
@@ -520,6 +520,7 @@
         category: 'Achievement',
         composerMode: 'single',
         aiAdapt: true,
+        tone: 'auto',
         headline: '',
         body: '',
         threadPosts: [
@@ -559,6 +560,7 @@
             category: draft.category,
             composerMode: draft.composerMode,
             aiAdapt: draft.aiAdapt,
+            tone: draft.tone || 'auto',
             headline: draft.headline,
             body: draft.body,
             threadPosts: draft.threadPosts,
@@ -600,7 +602,7 @@
       try {
         const savedDraft = JSON.parse(localStorage.getItem(ACTIVE_DRAFT_KEY) || 'null');
         if (savedDraft && typeof savedDraft === 'object') {
-          ['category','composerMode','aiAdapt','headline','body','threadPosts','targetPlatforms','previewPlatform','captions','skipped','scheduledFor','storyText','storyFont','storyTheme','storyLinkLabel','storyLinkUrl','autoComment','showAutoComment','linkUrl','linkInFirstComment'].forEach(k => {
+          ['category','composerMode','aiAdapt','tone','headline','body','threadPosts','targetPlatforms','previewPlatform','captions','skipped','scheduledFor','storyText','storyFont','storyTheme','storyLinkLabel','storyLinkUrl','autoComment','showAutoComment','linkUrl','linkInFirstComment'].forEach(k => {
             if (savedDraft[k] !== undefined && savedDraft[k] !== null) draft[k] = savedDraft[k];
           });
         }
@@ -879,6 +881,11 @@
                 <span class="lx-nav-label">Library</span>
                 <span class="lx-nav-count">${getCleanVault(s).length}</span>
               </button>
+              <button type="button" class="lx-nav-item ${space === 'autocomment' ? 'active' : ''}" data-nav="autocomment" aria-label="Auto-Comment" title="Auto-Comment">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+                <span class="lx-nav-label">Auto-Comment</span>
+                <span class="lx-nav-count">${(Array.isArray(s.autoCommentQueue) ? s.autoCommentQueue.filter(it => it && it.status === 'pending').length : 0)}</span>
+              </button>
             </nav>
 
             <div class="lx-sidebar-footer">
@@ -896,7 +903,7 @@
       }
 
       function renderTopbar(s) {
-        const labels = { dashboard: 'Dashboard', write: 'Write', schedule: 'Schedule', library: 'Library' };
+        const labels = { dashboard: 'Dashboard', write: 'Write', schedule: 'Schedule', library: 'Library', autocomment: 'Auto-Comment' };
         const label = labels[space] || 'Dashboard';
         const unread = s.notifications.some(n => !n.read);
         const connCount = A.PLATFORMS.filter(p => s.accounts[p.id]?.connected).length;
@@ -1424,7 +1431,17 @@
                   <button type="button" class="btn btn-sm" id="tb-save-lib">Save Draft</button>
                   <span id="saved-status" class="small muted">${esc(savedLabel)}</span>
                 </div>
-                <button type="button" class="btn btn-primary" id="adapt-ai-btn">Adapt with AI</button>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <select id="ai-tone-select" class="input" aria-label="AI adaptation tone" style="height:36px;min-height:36px;padding:0 10px;font-size:12.5px;width:auto;">
+                    <option value="auto" ${(draft.tone || 'auto') === 'auto' ? 'selected' : ''}>Tone: Auto</option>
+                    <option value="founder" ${draft.tone === 'founder' ? 'selected' : ''}>Founder</option>
+                    <option value="casual" ${draft.tone === 'casual' ? 'selected' : ''}>Casual</option>
+                    <option value="punchy" ${draft.tone === 'punchy' ? 'selected' : ''}>Punchy</option>
+                    <option value="educational" ${draft.tone === 'educational' ? 'selected' : ''}>Educational</option>
+                    <option value="hinglish" ${draft.tone === 'hinglish' ? 'selected' : ''}>Hinglish</option>
+                  </select>
+                  <button type="button" class="btn btn-primary" id="adapt-ai-btn" title="Adapt with AI (Ctrl/⌘ + Enter)">Adapt with AI</button>
+                </div>
               </div>
             </section>
 
@@ -1449,11 +1466,14 @@
               ${wasShortenedByAI ? `<div class="small muted" style="margin-top:6px;font-size:11.5px;">AI Adapt shortened this variant (${sourceJoined.length} → ${caption.length} chars) for ${previewPlat.name}. Edit above to customize.</div>` : ''}
 
               <div class="char-bar-wrap" style="margin-top:10px;">
-                <div style="display:flex;justify-content:space-between;margin-bottom:4px;" class="small muted">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;" class="small muted">
                   <span>${previewPlat.name}${(isThreadMode && (previewPid === 'x' || previewPid === 'th')) ? ' · Longest post in thread' : ''}</span>
-                  <span>${displayCharCount} / ${displayCharMax}</span>
+                  <span style="display:inline-flex;align-items:center;gap:8px;">
+                    <button type="button" class="btn btn-sm" id="trim-to-fit-btn" style="display:${(charOver && !isThreadMode && !isStoryMode) ? 'inline-flex' : 'none'};min-height:22px;height:22px;padding:0 8px;font-size:11px;color:#B45309;border-color:rgba(245,158,11,0.45);">Trim to Fit</button>
+                    <span id="char-count-label">${displayCharCount} / ${displayCharMax}</span>
+                  </span>
                 </div>
-                <div class="char-bar-track"><div class="char-bar-fill ${charOver ? 'over' : ''}" style="width:${displayCharPct}%"></div></div>
+                <div class="char-bar-track"><div class="char-bar-fill ${charOver ? 'over' : ''}" id="char-bar-fill" style="width:${displayCharPct}%"></div></div>
               </div>
 
               <div class="publish-controls">
@@ -1973,6 +1993,7 @@
               <button type="button" class="btn btn-sm" data-preview-ach="${a.id}">Preview</button>
               <button type="button" class="btn btn-sm btn-primary" data-queue-ach="${a.id}">Queue</button>
               <button type="button" class="btn btn-sm" data-open-ach="${a.id}">Edit</button>
+              <button type="button" class="btn btn-sm" data-dup-ach="${a.id}">Clone</button>
               <button type="button" class="btn btn-sm btn-danger" data-del-ach="${a.id}">Delete</button>
             </div>
           </article>
@@ -2013,6 +2034,201 @@
             <input type="search" class="input" id="lib-search-input" value="${esc(librarySearch)}" placeholder="Search drafts & templates…" aria-label="Search library" style="max-width:260px;height:34px;font-size:12.5px;">
           </div>
           <div class="achievement-grid">${libraryTab === 'achievements' ? achHtml : tplHtml}</div>
+        `;
+      }
+
+      let acQueueTab = 'pending';
+      let acNewUrl = '';
+      let acNewAuthor = '';
+      let acNewText = '';
+      let acNewPlat = 'li';
+      let acDraftBusy = false;
+      let acDiscoverBusy = false;
+      let acDiscoverNotice = '';
+      let acDiscoverResults = [];
+
+      function acSafeUrl(raw) {
+        const s = String(raw || '').trim();
+        return /^https?:\/\//i.test(s) ? s : '';
+      }
+
+      function acPostedTodayCount(list) {
+        const today = toLocalDateKey(new Date());
+        return (Array.isArray(list) ? list : []).filter(it => it && it.status === 'posted' && toLocalDateKey(it.postedAt || it.updatedAt) === today).length;
+      }
+
+      function acGetConfig(s) {
+        const base = { niche: '', keywords: '', platform: 'li', tone: 'auto', dailyCap: 10 };
+        const cfg = (s && s.autoCommentConfig && typeof s.autoCommentConfig === 'object') ? s.autoCommentConfig : {};
+        return Object.assign(base, cfg, { dailyCap: Math.max(1, Math.min(50, Number(cfg.dailyCap) || 10)) });
+      }
+
+      function acLocalFallbackComments(author, postText, tone) {
+        const clean = String(postText || '').replace(/\s+/g, ' ').trim();
+        const topic = clean.split(' ').slice(0, 7).join(' ').replace(/[.,!?;:"'()\[\]{}]+$/g, '') || 'this';
+        const first = String(author || '').replace(/^@/, '').trim().split(/\s+/)[0] || '';
+        const name = first ? (first + ', ') : '';
+        if (String(tone || '').toLowerCase() === 'hinglish') {
+          return [
+            `Sahi point hai ${name}"${topic}" pe real execution hi sabse bada difference banata hai.`,
+            `Interesting take on "${topic}" — isme sabse toughest part kya tha?`,
+            `Totally relatable point around "${topic}", bookmarking this.`
+          ];
+        }
+        return [
+          `Sharp point on "${topic}" — ${name}the gap between theory and shipping is usually where the real lessons show up.`,
+          `Curious how you'd approach "${topic}" starting from scratch today — what would you cut first?`,
+          `This take on "${topic}" hits home. More teams need to share the unglamorous part too.`
+        ];
+      }
+
+      function renderAutoCommentSpace(s) {
+        const cfg = acGetConfig(s);
+        const queue = Array.isArray(s.autoCommentQueue) ? s.autoCommentQueue : [];
+        const counts = {
+          pending: queue.filter(i => i && i.status === 'pending').length,
+          approved: queue.filter(i => i && i.status === 'approved').length,
+          posted: queue.filter(i => i && i.status === 'posted').length,
+          skipped: queue.filter(i => i && i.status === 'skipped').length
+        };
+        const postedToday = acPostedTodayCount(queue);
+        const capPct = Math.min(100, Math.round((postedToday / cfg.dailyCap) * 100));
+        const capReached = postedToday >= cfg.dailyCap;
+        const filtered = queue.filter(i => i && i.status === acQueueTab);
+
+        const platOptions = A.PLATFORMS.map(p => `<option value="${p.id}" ${(acNewPlat || cfg.platform) === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
+        const cfgPlatOptions = A.PLATFORMS.map(p => `<option value="${p.id}" ${cfg.platform === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
+        const discoverHtml = acDiscoverResults.length ? `
+          <div style="display:grid;gap:8px;margin-top:10px;">
+            ${acDiscoverResults.map((p, idx) => {
+              const safe = acSafeUrl(p.url);
+              const pObj = A.PLATFORMS.find(x => x.id === p.platform) || { id: 'li', name: p.platform || 'Social' };
+              return `
+                <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--lx-border);border-radius:10px;background:var(--lx-subtle);">
+                  <div style="min-width:0;flex:1;">
+                    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:3px;">
+                      <span class="lx-pill">${platformIconSvg(pObj.id, 13)} ${esc(pObj.name)}</span>
+                      <span style="font-size:13px;font-weight:600;color:var(--lx-ink);">${esc(p.title || 'Public post')}</span>
+                    </div>
+                    ${p.snippet ? `<div class="small muted" style="line-height:1.4;">${esc(p.snippet)}</div>` : ''}
+                    ${safe ? `<a href="${esc(safe)}" target="_blank" rel="noopener noreferrer" class="small" style="color:var(--lx-accent);text-decoration:underline;word-break:break-all;">${esc(safe)}</a>` : ''}
+                  </div>
+                  <button type="button" class="btn btn-sm btn-primary" data-ac-load-disc="${idx}" style="flex-shrink:0;">Use &amp; Draft</button>
+                </div>`;
+            }).join('')}
+          </div>` : '';
+
+        const queueHtml = filtered.length ? filtered.map(item => {
+          const pObj = A.PLATFORMS.find(x => x.id === item.platform) || { id: 'li', name: item.platform || 'Social' };
+          const safe = acSafeUrl(item.postUrl);
+          const options = Array.isArray(item.options) ? item.options : [];
+          return `
+            <article class="card" style="padding:14px 16px;display:grid;gap:10px;" data-ac-card="${esc(item.id)}">
+              <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <span class="lx-pill">${platformIconSvg(pObj.id, 14)} ${esc(pObj.name)}</span>
+                  ${item.postAuthor ? `<strong style="font-size:13px;">${esc(item.postAuthor)}</strong>` : ''}
+                  <span class="small muted">${esc(item.tone && item.tone !== 'auto' ? ('Tone: ' + item.tone) : 'Auto tone')}</span>
+                  ${item.provider ? `<span class="lx-pill">${esc(item.provider === 'deterministic' ? 'Draft' : ('AI · ' + item.provider))}</span>` : ''}
+                </div>
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  ${safe ? `<a href="${esc(safe)}" target="_blank" rel="noopener noreferrer" class="btn btn-sm">Open Post ↗</a>` : ''}
+                  <button type="button" class="btn btn-ghost btn-sm" data-ac-del="${esc(item.id)}" aria-label="Remove item">✕</button>
+                </div>
+              </div>
+              <div style="font-size:12.5px;color:var(--lx-muted);background:var(--lx-subtle);border-radius:9px;padding:8px 10px;line-height:1.45;white-space:pre-wrap;">${esc((item.postText || '').slice(0, 320))}${(item.postText || '').length > 320 ? '…' : ''}</div>
+              ${options.length ? `
+                <div style="display:grid;gap:6px;">
+                  <div class="small muted" style="font-weight:600;">Pick a contextual draft (edit freely below):</div>
+                  <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                    ${options.map((opt, oi) => `<button type="button" class="chip-pill ${item.selectedComment === opt ? 'active' : ''}" data-ac-pick="${esc(item.id)}" data-ac-opt="${oi}" style="text-align:start;white-space:normal;line-height:1.35;padding:6px 10px;border-radius:10px;">${esc(opt)}</button>`).join('')}
+                  </div>
+                </div>` : ''}
+              <textarea class="input" rows="2" data-ac-edit="${esc(item.id)}" aria-label="Comment draft" style="min-height:60px;font-size:13px;padding:8px 10px;resize:vertical;">${esc(item.selectedComment || '')}</textarea>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <button type="button" class="btn btn-sm" data-ac-regen="${esc(item.id)}">↻ Regenerate</button>
+                  ${item.status !== 'skipped' ? `<button type="button" class="btn btn-sm" data-ac-status="${esc(item.id)}" data-ac-next="skipped">Skip</button>` : `<button type="button" class="btn btn-sm" data-ac-status="${esc(item.id)}" data-ac-next="pending">Move to Pending</button>`}
+                </div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  ${item.status === 'pending' ? `<button type="button" class="btn btn-sm" data-ac-approve="${esc(item.id)}">Approve</button>` : ''}
+                  <button type="button" class="btn btn-sm btn-primary" data-ac-copy-open="${esc(item.id)}">${safe ? 'Copy &amp; Open ↗' : 'Copy Comment'}</button>
+                  ${item.status !== 'posted' ? `<button type="button" class="btn btn-sm" data-ac-mark-posted="${esc(item.id)}">Mark Posted ✓</button>` : `<span class="status-pill ready">Posted</span>`}
+                </div>
+              </div>
+            </article>`;
+        }).join('') : `<div class="lx-empty-state"><div class="lx-empty-state-title">No ${esc(acQueueTab)} comments</div><div class="lx-empty-state-desc">${acQueueTab === 'pending' ? 'Paste a post from your niche or run Discover above to draft 3 human-sounding comments.' : 'Items you move to ' + esc(acQueueTab) + ' will appear here.'}</div></div>`;
+
+        return `
+          <div style="display:grid;gap:14px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+              <div>
+                <h2 style="font-size:1.15rem;font-weight:700;margin:0;letter-spacing:-0.02em;">Niche Auto-Comment Queue</h2>
+                <div class="small muted" style="margin-top:2px;">Discover similar-niche posts, draft 3 thoughtful comments with AI, and review before posting to protect your accounts from spam bans.</div>
+              </div>
+              <button type="button" class="btn btn-sm" id="ac-open-first-comment-btn">Own-Post First Comment →</button>
+            </div>
+
+            <div class="lx-readiness-bar ${capReached ? 'warn' : ''}" style="font-size:12.5px;">
+              <span><strong>Human-in-the-loop safety:</strong> Meta, LinkedIn, and X restrict automated commenting on others' posts. LIFTX drafts &amp; queues comments for 1-click Copy &amp; Open so your account stays compliant.</span>
+              <span class="lx-pill">${postedToday} / ${cfg.dailyCap} today</span>
+            </div>
+
+            <section class="card" style="padding:16px 18px;display:grid;gap:12px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                <h3 style="margin:0;font-size:14px;font-weight:700;">Niche &amp; Safety Settings</h3>
+                <div style="display:flex;align-items:center;gap:8px;min-width:140px;">
+                  <div style="flex:1;height:6px;border-radius:999px;background:var(--lx-border);overflow:hidden;min-width:80px;"><div style="width:${capPct}%;height:100%;background:${capReached ? '#D97706' : '#2563EB'};"></div></div>
+                  <span class="small muted">${capPct}% cap</span>
+                </div>
+              </div>
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;">
+                <label class="field" style="margin:0;"><span class="small muted">Your Niche / Topics</span><input class="input" id="ac-cfg-niche" value="${esc(cfg.niche)}" placeholder="e.g. Solo founders, SaaS, AI tools"></label>
+                <label class="field" style="margin:0;"><span class="small muted">Keywords (optional)</span><input class="input" id="ac-cfg-keywords" value="${esc(cfg.keywords)}" placeholder="e.g. onboarding, growth, MVP"></label>
+                <label class="field" style="margin:0;"><span class="small muted">Default Platform</span><select class="input" id="ac-cfg-platform">${cfgPlatOptions}</select></label>
+                <label class="field" style="margin:0;"><span class="small muted">Comment Tone</span><select class="input" id="ac-cfg-tone">
+                  <option value="auto" ${cfg.tone === 'auto' ? 'selected' : ''}>Auto (Match Post)</option>
+                  <option value="founder" ${cfg.tone === 'founder' ? 'selected' : ''}>Founder</option>
+                  <option value="casual" ${cfg.tone === 'casual' ? 'selected' : ''}>Casual</option>
+                  <option value="punchy" ${cfg.tone === 'punchy' ? 'selected' : ''}>Punchy</option>
+                  <option value="educational" ${cfg.tone === 'educational' ? 'selected' : ''}>Educational</option>
+                  <option value="hinglish" ${cfg.tone === 'hinglish' ? 'selected' : ''}>Hinglish</option>
+                </select></label>
+                <label class="field" style="margin:0;"><span class="small muted">Daily Safety Cap</span><select class="input" id="ac-cfg-cap">
+                  ${[5, 10, 15, 25].map(n => `<option value="${n}" ${cfg.dailyCap === n ? 'selected' : ''}>${n} comments / day</option>`).join('')}
+                </select></label>
+              </div>
+              <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;">
+                <button type="button" class="btn btn-sm" id="ac-save-cfg-btn">Save Settings</button>
+                <button type="button" class="btn btn-sm btn-primary" id="ac-discover-btn" ${acDiscoverBusy ? 'disabled' : ''}>${acDiscoverBusy ? 'Searching…' : 'Find Niche Posts'}</button>
+              </div>
+              ${acDiscoverNotice ? `<div class="small muted" style="padding:8px 10px;border-radius:8px;background:var(--lx-subtle);">${esc(acDiscoverNotice)}</div>` : ''}
+              ${discoverHtml}
+            </section>
+
+            <section class="card" style="padding:16px 18px;display:grid;gap:10px;">
+              <h3 style="margin:0;font-size:14px;font-weight:700;">Draft Comment for a Post</h3>
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;">
+                <label class="field" style="margin:0;"><span class="small muted">Platform</span><select class="input" id="ac-new-plat">${platOptions}</select></label>
+                <label class="field" style="margin:0;"><span class="small muted">Author / Handle (optional)</span><input class="input" id="ac-new-author" value="${esc(acNewAuthor)}" placeholder="@creator"></label>
+                <label class="field" style="margin:0;"><span class="small muted">Post URL (optional)</span><input class="input" id="ac-new-url" value="${esc(acNewUrl)}" placeholder="https://www.linkedin.com/posts/..."></label>
+              </div>
+              <label class="field" style="margin:0;"><span class="small muted">Post Text / Caption</span><textarea class="input" id="ac-new-text" rows="3" placeholder="Paste the post you want to comment on…" style="min-height:74px;padding:8px 10px;resize:vertical;">${esc(acNewText)}</textarea></label>
+              <div style="display:flex;justify-content:flex-end;">
+                <button type="button" class="btn btn-primary" id="ac-draft-btn" ${acDraftBusy ? 'disabled' : ''}>${acDraftBusy ? 'Drafting 3 comments…' : 'Draft 3 Comments →'}</button>
+              </div>
+            </section>
+
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+              <div class="pill-row" role="tablist" aria-label="Auto-comment queue status">
+                <button type="button" class="chip-pill ${acQueueTab === 'pending' ? 'active' : ''}" data-ac-tab="pending">Pending (${counts.pending})</button>
+                <button type="button" class="chip-pill ${acQueueTab === 'approved' ? 'active' : ''}" data-ac-tab="approved">Approved (${counts.approved})</button>
+                <button type="button" class="chip-pill ${acQueueTab === 'posted' ? 'active' : ''}" data-ac-tab="posted">Posted (${counts.posted})</button>
+                <button type="button" class="chip-pill ${acQueueTab === 'skipped' ? 'active' : ''}" data-ac-tab="skipped">Skipped (${counts.skipped})</button>
+              </div>
+            </div>
+            <div style="display:grid;gap:10px;">${queueHtml}</div>
+          </div>
         `;
       }
 
@@ -2417,6 +2633,7 @@
                 <button type="button" class="seg-btn ${insightsRange === '30d' ? 'active' : ''}" data-ins-range="30d">30D</button>
                 <button type="button" class="seg-btn ${insightsRange === '90d' ? 'active' : ''}" data-ins-range="90d">90D</button>
               </div>
+              <button type="button" class="btn btn-sm" id="export-analytics-csv-btn" title="Export analytics CSV">CSV ↓</button>
               <button type="button" class="btn btn-sm" id="insights-sync-btn" ${syncingQueue ? 'disabled' : ''}>${syncingQueue ? 'Refreshing…' : '↻ Refresh'}</button>
               <button type="button" class="lx-new-btn" data-compose-plat="${p.id}">Compose →</button>
             </div>
@@ -3280,6 +3497,7 @@
                     <button type="button" class="seg-btn ${insightsRange === '30d' ? 'active' : ''}" data-ins-range="30d">30D</button>
                     <button type="button" class="seg-btn ${insightsRange === '90d' ? 'active' : ''}" data-ins-range="90d">90D</button>
                   </div>
+                  <button type="button" class="btn btn-sm" id="export-analytics-csv-btn" title="Export analytics CSV" style="min-height:28px;height:28px;padding:0 8px;">CSV ↓</button>
                   <button type="button" class="btn btn-sm" id="insights-sync-btn" title="Refresh live analytics" style="min-height:28px;height:28px;padding:0 8px;" ${syncingQueue ? 'disabled' : ''}>${syncingQueue ? '…' : '↻'}</button>
                 </div>
               </div>
@@ -3466,6 +3684,7 @@
           { id: 'go-week', label: 'Calendar — Hourly Week', hint: 'Schedule' },
           { id: 'go-failed', label: 'Failed & Reconciliation Queue', hint: 'Schedule' },
           { id: 'go-library', label: 'Content Library', hint: 'Library' },
+          { id: 'go-autocomment', label: 'Niche Auto-Comment Queue', hint: 'Comments' },
           { id: 'go-accounts', label: 'Connected Accounts', hint: 'Setup' },
           { id: 'toggle-theme', label: 'Toggle Light / Slate Dark', hint: 'Theme' }
         ];
@@ -3507,6 +3726,7 @@
             else if (id === 'go-week') { space = 'schedule'; scheduleView = 'week'; render(); }
             else if (id === 'go-failed') { space = 'schedule'; scheduleView = 'list'; queueFilter = 'failed'; render(); }
             else if (id === 'go-library') { space = 'library'; render(); }
+            else if (id === 'go-autocomment') { space = 'autocomment'; render(); }
             else if (id === 'go-accounts') { A.openAccountsModal(render); }
             else if (id === 'toggle-theme') { A.toggleTheme(render); }
           };
@@ -3786,6 +4006,54 @@
         if (popOut) popOut.onclick = () => A.logOut();
 
         if (space === 'dashboard') {
+          const exportCsvBtn = document.getElementById('export-analytics-csv-btn');
+          if (exportCsvBtn) exportCsvBtn.onclick = () => {
+            const st = A.getState();
+            const csvCell = (v) => {
+              let str = String(v == null ? '' : v);
+              if (/^[=+\-@\t\r]/.test(str)) str = "'" + str;
+              return '"' + str.replace(/"/g, '""') + '"';
+            };
+            const an = st.analytics || {};
+            const rows = (Array.isArray(an.content) ? an.content : []).filter(c => {
+              if (!c) return false;
+              const pid = c.platformId || String(c.platform || '').toLowerCase();
+              return !selectedInsightPlatform || pid === selectedInsightPlatform;
+            });
+            const lines = [['Platform', 'Title', 'Published At', 'Views', 'Likes', 'Comments', 'Shares', 'Saves', 'URL'].map(csvCell).join(',')];
+            rows.forEach(c => {
+              const m = c.metrics || c || {};
+              lines.push([
+                c.platform || c.platformId || '',
+                c.title || c.caption || '',
+                c.published_at || c.publishedAt || '',
+                Number(m.views || m.impressions || m.reach || 0),
+                Number(m.likes || 0),
+                Number(m.comments || 0),
+                Number(m.shares || m.reposts || 0),
+                Number(m.saves || 0),
+                c.permalink || c.url || ''
+              ].map(csvCell).join(','));
+            });
+            if (!rows.length) {
+              (Array.isArray(st.queue) ? st.queue : []).forEach(q => {
+                (q.destinations || []).forEach(d => {
+                  if (selectedInsightPlatform && d.platformId !== selectedInsightPlatform) return;
+                  lines.push([d.platformId, q.headline || '', q.scheduledFor || '', 0, 0, 0, 0, 0, ''].map(csvCell).join(','));
+                });
+              });
+            }
+            const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `liftx-analytics-${selectedInsightPlatform || 'all'}-${insightsRange}-${new Date().toISOString().slice(0, 10)}.csv`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+            A.toast(`Exported ${Math.max(0, lines.length - 1)} analytics row${lines.length === 2 ? '' : 's'} to CSV`);
+          };
           const syncBtn = document.getElementById('insights-sync-btn');
           if (syncBtn) syncBtn.onclick = async () => {
             syncingQueue = true; suppressSubRender = true; render();
@@ -4624,10 +4892,24 @@
             }
             markSaved(); render();
           };
+          const updateLiveCharBar = () => {
+            if (draft.composerMode === 'thread' || draft.composerMode === 'story') return;
+            const pid = draft.previewPlatform;
+            const limit = Number((A.PLATFORM_LIMITS && A.PLATFORM_LIMITS[pid]) || 280);
+            const len = String(getCaption(pid) || '').length;
+            const pct = Math.min(100, Math.round((len / limit) * 100));
+            const over = len > limit;
+            const lbl = document.getElementById('char-count-label');
+            if (lbl) lbl.textContent = `${len} / ${limit}`;
+            const fill = document.getElementById('char-bar-fill');
+            if (fill) { fill.style.width = `${pct}%`; fill.classList.toggle('over', over); }
+            const tBtn = document.getElementById('trim-to-fit-btn');
+            if (tBtn) tBtn.style.display = over ? 'inline-flex' : 'none';
+          };
           const hl = document.getElementById('w-headline');
-          if (hl) hl.oninput = () => { draft.headline = hl.value; if (!draft.captions[draft.previewPlatform]) { const c = document.getElementById('preview-caption-input'); if (c) c.value = getCaption(draft.previewPlatform); } markSaved(); };
+          if (hl) hl.oninput = () => { draft.headline = hl.value; if (!draft.captions[draft.previewPlatform]) { const c = document.getElementById('preview-caption-input'); if (c) c.value = getCaption(draft.previewPlatform); } updateLiveCharBar(); markSaved(); };
           const bd = document.getElementById('w-body');
-          if (bd) bd.oninput = () => { draft.body = bd.value; if (!draft.captions[draft.previewPlatform]) { const c = document.getElementById('preview-caption-input'); if (c) c.value = getCaption(draft.previewPlatform); } markSaved(); };
+          if (bd) bd.oninput = () => { draft.body = bd.value; if (!draft.captions[draft.previewPlatform]) { const c = document.getElementById('preview-caption-input'); if (c) c.value = getCaption(draft.previewPlatform); } updateLiveCharBar(); markSaved(); };
 
           document.querySelectorAll('[data-target-plat]').forEach(btn => {
             btn.onclick = () => {
@@ -4720,6 +5002,11 @@
             A.toast(draft.aiAdapt ? 'AI Adapt ON' : 'AI Adapt OFF (Original Copy)');
             render();
           };
+          const toneSel = document.getElementById('ai-tone-select');
+          if (toneSel) toneSel.onchange = () => {
+            draft.tone = toneSel.value || 'auto';
+            persistDraft();
+          };
           const adaptBtn = document.getElementById('adapt-ai-btn');
           if (adaptBtn) adaptBtn.onclick = async () => {
             if (!draft.headline.trim() && !draft.body.trim()) {
@@ -4736,7 +5023,7 @@
                 : A.PLATFORMS.map(p => p.id);
               const activeIds = targetIds.length ? targetIds : A.PLATFORMS.map(p => p.id);
               const result = A.adaptWithBackendAI
-                ? await A.adaptWithBackendAI(draft.headline, draft.body, draft.category, activeIds, (draft.photos || []).length > 0)
+                ? await A.adaptWithBackendAI(draft.headline, draft.body, draft.category, activeIds, (draft.photos || []).length > 0, draft.tone || 'auto')
                 : { captions: Object.fromEntries(activeIds.map(id => [id, A.adaptWithAI(draft.headline, draft.body, draft.category, id)])), live: false };
               Object.keys(result.captions || {}).forEach(pid => { draft.captions[pid] = result.captions[pid]; });
               persistDraft();
@@ -4763,8 +5050,30 @@
           document.querySelectorAll('[data-prev-plat]').forEach(btn => { btn.onclick = () => { draft.previewPlatform = btn.dataset.prevPlat; render(); }; });
           const skipSw = document.getElementById('skip-plat-switch');
           if (skipSw) skipSw.onchange = () => { draft.skipped[draft.previewPlatform] = skipSw.checked; render(); };
+          const trimBtn = document.getElementById('trim-to-fit-btn');
+          if (trimBtn) trimBtn.onclick = () => {
+            const pid = draft.previewPlatform;
+            const pObj = A.PLATFORMS.find(p => p.id === pid) || { name: pid };
+            const limit = Number((A.PLATFORM_LIMITS && A.PLATFORM_LIMITS[pid]) || 280);
+            const cur = String(getCaption(pid) || '').trim();
+            if (cur.length <= limit) return;
+            const budget = Math.max(20, limit - 1);
+            let cut = cur.slice(0, budget);
+            const lastSent = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('! '), cut.lastIndexOf('? '), cut.lastIndexOf('\n'));
+            if (lastSent > Math.floor(budget * 0.6)) {
+              cut = cut.slice(0, lastSent + 1).trim();
+            } else {
+              const lastSp = cut.lastIndexOf(' ');
+              if (lastSp > Math.floor(budget * 0.5)) cut = cut.slice(0, lastSp).trim();
+              cut = cut.replace(/[,;:\s]+$/, '') + '…';
+            }
+            draft.captions[pid] = cut.slice(0, limit);
+            persistDraft();
+            A.toast(`Trimmed ${pObj.name} caption to ${draft.captions[pid].length}/${limit} chars`);
+            render();
+          };
           const capInput = document.getElementById('preview-caption-input');
-          if (capInput) capInput.oninput = () => { draft.captions[draft.previewPlatform] = capInput.value; markSaved(); };
+          if (capInput) capInput.oninput = () => { draft.captions[draft.previewPlatform] = capInput.value; updateLiveCharBar(); markSaved(); };
           const dtInput = document.getElementById('schedule-dt-input');
           if (dtInput) dtInput.onchange = () => { draft.scheduledFor = dtInput.value; };
           const aiSlotBtn = document.getElementById('use-ai-slot-btn');
@@ -5334,6 +5643,27 @@
               draft.headline = ach.headline; draft.body = ach.body; draft.captions = {}; space = 'write'; render();
             };
           });
+          document.querySelectorAll('[data-dup-ach]').forEach(btn => {
+            btn.onclick = () => {
+              const st = A.getState();
+              const ach = st.achievements.find(a => a.id === btn.dataset.dupAch);
+              if (!ach) return;
+              st.achievements.unshift({
+                id: 'ach-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
+                headline: (ach.headline || 'Untitled') + ' (Copy)',
+                body: ach.body || '',
+                category: ach.category || 'Achievement',
+                photos: Array.isArray(ach.photos) ? ach.photos.slice() : [],
+                targetPlatforms: Array.isArray(ach.targetPlatforms) ? ach.targetPlatforms.slice() : ['li', 'x'],
+                status: 'Draft',
+                favorite: false,
+                createdAt: new Date().toISOString()
+              });
+              A.saveState(st);
+              A.toast('Draft cloned');
+              render();
+            };
+          });
           document.querySelectorAll('[data-del-ach]').forEach(btn => {
             btn.onclick = () => { const st = A.getState(); st.achievements = st.achievements.filter(a => a.id !== btn.dataset.delAch); A.saveState(st); render(); };
           });
@@ -5341,6 +5671,254 @@
             btn.onclick = () => {
               const tpl = A.getState().templates.find(t => t.id === btn.dataset.useTpl);
               applyTemplateWithVariablePrompt(tpl);
+            };
+          });
+        }
+        if (space === 'autocomment') {
+          const readCfgFromDom = () => {
+            const st = A.getState();
+            const cfg = acGetConfig(st);
+            const nEl = document.getElementById('ac-cfg-niche');
+            const kEl = document.getElementById('ac-cfg-keywords');
+            const pEl = document.getElementById('ac-cfg-platform');
+            const tEl = document.getElementById('ac-cfg-tone');
+            const cEl = document.getElementById('ac-cfg-cap');
+            st.autoCommentConfig = {
+              niche: nEl ? nEl.value.trim() : cfg.niche,
+              keywords: kEl ? kEl.value.trim() : cfg.keywords,
+              platform: pEl ? pEl.value : cfg.platform,
+              tone: tEl ? tEl.value : cfg.tone,
+              dailyCap: cEl ? (Number(cEl.value) || 10) : cfg.dailyCap
+            };
+            A.saveState(st);
+            return st.autoCommentConfig;
+          };
+          const openFcBtn = document.getElementById('ac-open-first-comment-btn');
+          if (openFcBtn) openFcBtn.onclick = () => {
+            draft.showAutoComment = true;
+            if (!draft.targetPlatforms.some(p => ['li', 'ig', 'fb'].includes(p))) draft.targetPlatforms = ['li', 'ig', 'fb'];
+            persistDraft(); space = 'write'; render();
+          };
+          const saveCfgBtn = document.getElementById('ac-save-cfg-btn');
+          if (saveCfgBtn) saveCfgBtn.onclick = () => {
+            readCfgFromDom();
+            A.toast('Auto-Comment settings saved');
+            render();
+          };
+          const discBtn = document.getElementById('ac-discover-btn');
+          if (discBtn) discBtn.onclick = async () => {
+            const cfg = readCfgFromDom();
+            if (!cfg.niche) { A.toast('Enter your niche first (e.g. Solo founders, SaaS)', true); return; }
+            acDiscoverBusy = true; acDiscoverNotice = ''; render();
+            try {
+              const res = A.discoverNichePosts
+                ? await A.discoverNichePosts({ platform: cfg.platform, niche: cfg.niche, keywords: cfg.keywords, limit: 5 })
+                : { posts: [], notice: 'Live search is unavailable in offline mode. Paste a post below to draft comments.' };
+              acDiscoverResults = Array.isArray(res && res.posts) ? res.posts : [];
+              acDiscoverNotice = (res && res.notice) || (acDiscoverResults.length ? `Found ${acDiscoverResults.length} verified public link${acDiscoverResults.length === 1 ? '' : 's'}.` : '');
+            } catch (err) {
+              acDiscoverResults = [];
+              acDiscoverNotice = (err && err.message) || 'Could not run live search — paste a post URL and text below.';
+            } finally {
+              acDiscoverBusy = false; render();
+            }
+          };
+          document.querySelectorAll('[data-ac-load-disc]').forEach(btn => {
+            btn.onclick = () => {
+              const item = acDiscoverResults[Number(btn.dataset.acLoadDisc)];
+              if (!item) return;
+              acNewPlat = item.platform || acGetConfig(A.getState()).platform;
+              acNewUrl = item.url || '';
+              acNewAuthor = '';
+              acNewText = [item.title, item.snippet].filter(Boolean).join('\n');
+              render();
+              const txtEl = document.getElementById('ac-new-text');
+              if (txtEl) txtEl.focus();
+              A.toast('Post loaded — click Draft 3 Comments');
+            };
+          });
+          const platEl = document.getElementById('ac-new-plat');
+          if (platEl) platEl.onchange = () => { acNewPlat = platEl.value; };
+          const authEl = document.getElementById('ac-new-author');
+          if (authEl) authEl.oninput = () => { acNewAuthor = authEl.value; };
+          const urlEl = document.getElementById('ac-new-url');
+          if (urlEl) urlEl.oninput = () => { acNewUrl = urlEl.value; };
+          const textEl = document.getElementById('ac-new-text');
+          if (textEl) textEl.oninput = () => { acNewText = textEl.value; };
+
+          const draftBtn = document.getElementById('ac-draft-btn');
+          if (draftBtn) draftBtn.onclick = async () => {
+            const cfg = readCfgFromDom();
+            const postText = (textEl ? textEl.value : acNewText).trim();
+            if (!postText) { A.toast('Paste the post text first', true); return; }
+            const plat = (platEl ? platEl.value : acNewPlat) || cfg.platform || 'li';
+            const postAuthor = (authEl ? authEl.value : acNewAuthor).trim();
+            const postUrl = acSafeUrl(urlEl ? urlEl.value : acNewUrl);
+            acDraftBusy = true; render();
+            try {
+              let options = [];
+              let provider = 'deterministic';
+              try {
+                if (A.draftNicheComments) {
+                  const res = await A.draftNicheComments({
+                    platform: plat, niche: cfg.niche, tone: cfg.tone,
+                    post_url: postUrl, post_author: postAuthor, post_text: postText
+                  });
+                  options = Array.isArray(res && res.comments) ? res.comments : [];
+                  provider = (res && res.provider) || 'ai';
+                }
+              } catch (e) {}
+              if (!options.length) {
+                options = acLocalFallbackComments(postAuthor, postText, cfg.tone);
+                provider = 'deterministic';
+              }
+              const st = A.getState();
+              if (!Array.isArray(st.autoCommentQueue)) st.autoCommentQueue = [];
+              st.autoCommentQueue.unshift({
+                id: 'ac-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
+                platform: plat,
+                postUrl,
+                postAuthor,
+                postText,
+                tone: cfg.tone || 'auto',
+                options,
+                selectedComment: options[0] || '',
+                provider,
+                status: 'pending',
+                createdAt: new Date().toISOString(),
+                updatedAt: new Date().toISOString()
+              });
+              A.saveState(st);
+              acNewUrl = ''; acNewAuthor = ''; acNewText = '';
+              acQueueTab = 'pending';
+              A.toast('3 contextual comments drafted');
+            } finally {
+              acDraftBusy = false; render();
+            }
+          };
+
+          document.querySelectorAll('[data-ac-tab]').forEach(btn => {
+            btn.onclick = () => { acQueueTab = btn.dataset.acTab || 'pending'; render(); };
+          });
+          document.querySelectorAll('[data-ac-pick]').forEach(btn => {
+            btn.onclick = () => {
+              const st = A.getState();
+              const it = (st.autoCommentQueue || []).find(x => x.id === btn.dataset.acPick);
+              if (!it) return;
+              const opt = (it.options || [])[Number(btn.dataset.acOpt)];
+              if (opt === undefined) return;
+              it.selectedComment = opt;
+              it.updatedAt = new Date().toISOString();
+              A.saveState(st); render();
+            };
+          });
+          document.querySelectorAll('[data-ac-edit]').forEach(ta => {
+            ta.oninput = () => {
+              const st = A.getState();
+              const it = (st.autoCommentQueue || []).find(x => x.id === ta.dataset.acEdit);
+              if (!it) return;
+              it.selectedComment = ta.value;
+              it.updatedAt = new Date().toISOString();
+              A.saveState(st);
+            };
+          });
+          document.querySelectorAll('[data-ac-regen]').forEach(btn => {
+            btn.onclick = async () => {
+              const st = A.getState();
+              const it = (st.autoCommentQueue || []).find(x => x.id === btn.dataset.acRegen);
+              if (!it) return;
+              const cfg = acGetConfig(st);
+              btn.disabled = true; btn.textContent = 'Drafting…';
+              try {
+                let options = [];
+                let provider = 'deterministic';
+                try {
+                  if (A.draftNicheComments) {
+                    const res = await A.draftNicheComments({
+                      platform: it.platform, niche: cfg.niche, tone: cfg.tone || it.tone,
+                      post_url: it.postUrl, post_author: it.postAuthor, post_text: it.postText
+                    });
+                    options = Array.isArray(res && res.comments) ? res.comments : [];
+                    provider = (res && res.provider) || 'ai';
+                  }
+                } catch (e) {}
+                if (!options.length) options = acLocalFallbackComments(it.postAuthor, it.postText, cfg.tone || it.tone);
+                it.options = options;
+                it.selectedComment = options[0] || it.selectedComment;
+                it.provider = provider;
+                it.tone = cfg.tone || it.tone;
+                it.updatedAt = new Date().toISOString();
+                A.saveState(st);
+                A.toast('Comments regenerated');
+              } finally { render(); }
+            };
+          });
+          document.querySelectorAll('[data-ac-approve]').forEach(btn => {
+            btn.onclick = () => {
+              const st = A.getState();
+              const it = (st.autoCommentQueue || []).find(x => x.id === btn.dataset.acApprove);
+              if (!it) return;
+              if (!String(it.selectedComment || '').trim()) { A.toast('Write or pick a comment first', true); return; }
+              it.status = 'approved';
+              it.updatedAt = new Date().toISOString();
+              A.saveState(st);
+              A.toast('Comment approved');
+              render();
+            };
+          });
+          document.querySelectorAll('[data-ac-copy-open]').forEach(btn => {
+            btn.onclick = async () => {
+              const st = A.getState();
+              const it = (st.autoCommentQueue || []).find(x => x.id === btn.dataset.acCopyOpen);
+              if (!it) return;
+              const txt = String(it.selectedComment || '').trim();
+              if (!txt) { A.toast('Comment is empty', true); return; }
+              try { if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(txt); } catch (e) {}
+              if (it.status === 'pending') { it.status = 'approved'; it.updatedAt = new Date().toISOString(); A.saveState(st); }
+              const safe = acSafeUrl(it.postUrl);
+              if (safe) {
+                window.open(safe, '_blank', 'noopener,noreferrer');
+                A.toast('Comment copied — post opened in a new tab');
+              } else {
+                A.toast('Comment copied to clipboard');
+              }
+              render();
+            };
+          });
+          document.querySelectorAll('[data-ac-mark-posted]').forEach(btn => {
+            btn.onclick = () => {
+              const st = A.getState();
+              const cfg = acGetConfig(st);
+              const it = (st.autoCommentQueue || []).find(x => x.id === btn.dataset.acMarkPosted);
+              if (!it) return;
+              const todayCount = acPostedTodayCount(st.autoCommentQueue);
+              if (todayCount >= cfg.dailyCap) {
+                A.toast(`Daily safety cap reached (${todayCount}/${cfg.dailyCap}). Increase cap in settings to log more.`, true);
+                return;
+              }
+              it.status = 'posted';
+              it.postedAt = new Date().toISOString();
+              it.updatedAt = it.postedAt;
+              A.saveState(st);
+              A.toast(`Marked posted (${todayCount + 1}/${cfg.dailyCap} today)`);
+              render();
+            };
+          });
+          document.querySelectorAll('[data-ac-status]').forEach(btn => {
+            btn.onclick = () => {
+              const st = A.getState();
+              const it = (st.autoCommentQueue || []).find(x => x.id === btn.dataset.acStatus);
+              if (!it) return;
+              it.status = btn.dataset.acNext || 'pending';
+              it.updatedAt = new Date().toISOString();
+              A.saveState(st); render();
+            };
+          });
+          document.querySelectorAll('[data-ac-del]').forEach(btn => {
+            btn.onclick = () => {
+              const st = A.getState();
+              st.autoCommentQueue = (st.autoCommentQueue || []).filter(x => x.id !== btn.dataset.acDel);
+              A.saveState(st); render();
             };
           });
         }
@@ -5386,7 +5964,11 @@
         lastRenderedSpace = space;
         const bodyHtml = space === 'dashboard'
           ? renderDashboardSpace(s)
-          : (space === 'write' ? renderWriteSpace(s) : (space === 'schedule' ? renderScheduleSpace(s) : renderLibrarySpace(s)));
+          : (space === 'write'
+              ? renderWriteSpace(s)
+              : (space === 'schedule'
+                  ? renderScheduleSpace(s)
+                  : (space === 'autocomment' ? renderAutoCommentSpace(s) : renderLibrarySpace(s))));
         const expiringTokens = A.getExpiringTokenAccounts ? A.getExpiringTokenAccounts(s, 5) : [];
         const tokenBannerHtml = expiringTokens.length ? (() => {
           const top = expiringTokens[0];
@@ -5473,6 +6055,13 @@
           if (typeof alexState !== 'undefined' && alexState.open) { alexState.open = false; if (typeof renderAlex === 'function') renderAlex(); return; }
         }
         if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openCommandPalette(); return; }
+        if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && space === 'write') {
+          const aid = (e.target && e.target.id) || '';
+          if (aid === 'w-headline' || aid === 'w-body' || aid === 'preview-caption-input' || aid === 'first-comment-input') {
+            const adaptEl = document.getElementById('adapt-ai-btn');
+            if (adaptEl && !adaptEl.disabled) { e.preventDefault(); adaptEl.click(); return; }
+          }
+        }
         const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
         if (tag === 'input' || tag === 'textarea' || tag === 'select' || document.querySelector('.modal-backdrop.open')) return;
         if (space === 'schedule' && (scheduleView === 'month' || scheduleView === 'week')) {
@@ -7228,6 +7817,8 @@
                 <button type="button" class="alex-quick-chip" data-alex-quick="Analyze my analytics and suggest what I should post next.">Analyze my stats</button>
                 <button type="button" class="alex-quick-chip" data-alex-quick="Is it a good peak time to post right now on my connected platforms?">Peak time now?</button>
                 <button type="button" class="alex-quick-chip" data-alex-quick="Suggest a post idea in my style and ask me before drafting.">Suggest a post</button>
+                <button type="button" class="alex-quick-chip" data-alex-quick="How do I reconnect Instagram?">Reconnect IG</button>
+                <button type="button" class="alex-quick-chip" data-alex-quick="Why are Instagram views showing 0?">Views 0?</button>
               </div>` : ''}
             <form class="alex-input-bar" id="alex-form">
               <button type="button" class="alex-mic-btn ${alexState.recording ? 'recording' : ''}" id="alex-mic-btn" title="${alexState.recording ? 'Mic ON (continuous) — click to turn OFF' : 'Turn ON continuous live mic'}" aria-label="Voice input">
