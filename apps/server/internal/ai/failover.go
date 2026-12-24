@@ -57,6 +57,19 @@ func BuildAdaptationSystemPrompt(req TextVariantRequest) string {
 		"- facebook: Optimize for warm community engagement — relatable personal narrative framing with a friendly conversation prompt and 1-3 relevant hashtags.",
 	}
 
+	switch strings.ToLower(strings.TrimSpace(req.Tone)) {
+	case "founder":
+		lines = append(lines, "Requested tone override: Founder voice — calm, candid, builder-level reflection with concrete takeaways and zero hype.")
+	case "casual":
+		lines = append(lines, "Requested tone override: Casual & conversational — relaxed peer-to-peer phrasing, short natural sentences, light warmth.")
+	case "punchy":
+		lines = append(lines, "Requested tone override: Punchy & sharp — tight high-impact hooks, crisp rhythm, cut every filler word.")
+	case "educational":
+		lines = append(lines, "Requested tone override: Educational breakdown — clear structured insight, scannable bullets or steps, practical value.")
+	case "hinglish":
+		lines = append(lines, "Requested tone override: Natural Hinglish — blend simple everyday English with relatable Roman-script Hindi phrases authentically (never forced or caricatured).")
+	}
+
 	if AdaptationMode(req) == ModeHybridNiche75_25 {
 		lines = append(lines,
 			"Personalization weighting (5+ published posts detected):",
@@ -87,6 +100,9 @@ func BuildAdaptationUserPrompt(req TextVariantRequest) (string, error) {
 		"has_authentic_media":  req.HasAuthenticMedia,
 		"published_post_count": req.PublishedPostCount,
 		"adaptation_mode":      AdaptationMode(req),
+	}
+	if t := strings.ToLower(strings.TrimSpace(req.Tone)); t != "" && t != "auto" {
+		payload["tone"] = t
 	}
 	if AdaptationMode(req) == ModeHybridNiche75_25 {
 		payload["portfolio_signals"] = req.PortfolioSignals

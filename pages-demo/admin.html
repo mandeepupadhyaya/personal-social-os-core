@@ -65,7 +65,7 @@
     </div>
   </main>
 
-  <script src="app.js?v=20261225d"></script>
+  <script src="app.js?v=20261225e"></script>
   <script>
     (function () {
       var SA = window.SocialAgent;
@@ -113,17 +113,32 @@
           '</div>';
       }
 
-      function renderUsersRows(users, query) {
-        var q = String(query || '').trim().toLowerCase();
-        var filtered = (users || []).filter(function (u) {
-          if (!q) return true;
-          var plats = (u.platforms || []).map(function (p) { return p.platform + ' ' + (p.handle || ''); }).join(' ');
-          var hay = ((u.email || '') + ' ' + (u.display_name || '') + ' ' + (u.username || '') + ' ' + (u.sign_in_method || '') + ' ' + plats).toLowerCase();
-          return hay.indexOf(q) !== -1;
-        });
-        if (!filtered.length) {
-          return '<tr><td colspan="5" class="muted" style="text-align:center;padding:24px;">No matching users found.</td></tr>';
+        var adminUserFilter = 'all';
+
+        function csvSafeCell(v) {
+          var s = String(v == null ? '' : v);
+          if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+          return '"' + s.replace(/"/g, '""') + '"';
         }
+
+        function getFilteredUsers(users, query) {
+          var q = String(query || '').trim().toLowerCase();
+          return (users || []).filter(function (u) {
+            if (adminUserFilter === 'connected' && !(u.connected_accounts > 0 || (u.platforms && u.platforms.length))) return false;
+            if (adminUserFilter === 'unconnected' && (u.connected_accounts > 0 || (u.platforms && u.platforms.length))) return false;
+            if (adminUserFilter === 'admins' && !u.is_admin) return false;
+            if (!q) return true;
+            var plats = (u.platforms || []).map(function (p) { return p.platform + ' ' + (p.handle || ''); }).join(' ');
+            var hay = ((u.email || '') + ' ' + (u.display_name || '') + ' ' + (u.username || '') + ' ' + (u.sign_in_method || '') + ' ' + plats).toLowerCase();
+            return hay.indexOf(q) !== -1;
+          });
+        }
+
+        function renderUsersRows(users, query) {
+          var filtered = getFilteredUsers(users, query);
+          if (!filtered.length) {
+            return '<tr><td colspan="5" class="muted" style="text-align:center;padding:24px;">No matching users found.</td></tr>';
+          }
         return filtered.map(function (u) {
           var name = u.display_name || u.username || u.email.split('@')[0];
           var platHtml = (u.platforms && u.platforms.length)
@@ -220,7 +235,16 @@
           '<section class="admin-section">' +
             '<div class="admin-section-head">' +
               '<h2 style="margin:0;font-size:16px;">Registered Users (' + (data.users ? data.users.length : 0) + ')</h2>' +
-              '<input class="input" id="admin-user-search" type="search" placeholder="Search by name, email, sign-in, or platform…" style="max-width:320px;">' +
+              '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">' +
+                '<div class="admin-pills" role="group" aria-label="Filter users">' +
+                  '<button type="button" class="btn btn-sm btn-primary" data-admin-ufilter="all">All</button>' +
+                  '<button type="button" class="btn btn-sm" data-admin-ufilter="connected">With Channels</button>' +
+                  '<button type="button" class="btn btn-sm" data-admin-ufilter="unconnected">No Channels</button>' +
+                  '<button type="button" class="btn btn-sm" data-admin-ufilter="admins">Admins</button>' +
+                '</div>' +
+                '<input class="input" id="admin-user-search" type="search" placeholder="Search by name, email, sign-in, or platform…" style="max-width:260px;">' +
+                '<button type="button" class="btn btn-sm" id="admin-export-users-csv">Export CSV</button>' +
+              '</div>' +
             '</div>' +
             '<div class="admin-table-wrap">' +
               '<table class="admin-table">' +
@@ -254,12 +278,36 @@
           '</section>';
 
         var searchEl = document.getElementById('admin-user-search');
-        if (searchEl) {
-          searchEl.oninput = function () {
-            var tbody = document.getElementById('admin-users-tbody');
-            if (tbody && latestData) tbody.innerHTML = renderUsersRows(latestData.users, searchEl.value);
+        var rerenderUsers = function () {
+          var tbody = document.getElementById('admin-users-tbody');
+          if (tbody && latestData) tbody.innerHTML = renderUsersRows(latestData.users, searchEl ? searchEl.value : '');
+        };
+        if (searchEl) searchEl.oninput = rerenderUsers;
+        document.querySelectorAll('[data-admin-ufilter]').forEach(function (fb) {
+          fb.onclick = function () {
+            adminUserFilter = fb.dataset.adminUfilter || 'all';
+            document.querySelectorAll('[data-admin-ufilter]').forEach(function (o) { o.classList.toggle('btn-primary', o === fb); });
+            rerenderUsers();
           };
-        }
+        });
+        var csvBtn = document.getElementById('admin-export-users-csv');
+        if (csvBtn) csvBtn.onclick = function () {
+          if (!latestData) return;
+          var rows = getFilteredUsers(latestData.users, searchEl ? searchEl.value : '');
+          var header = ['Email', 'Display Name', 'Username', 'Sign-In Method', 'Verified', 'Admin', 'Signed Up', 'Last Active', 'Connected Channels', 'Platforms'];
+          var lines = [header.map(csvSafeCell).join(',')];
+          rows.forEach(function (u) {
+            var plats = (u.platforms || []).map(function (p) { return p.platform + (p.handle ? ':@' + String(p.handle).replace(/^@/, '') : ''); }).join(' | ');
+            lines.push([u.email, u.display_name, u.username, u.sign_in_method, u.email_verified ? 'yes' : 'no', u.is_admin ? 'yes' : 'no', u.signed_up_at, u.last_active_at, u.connected_accounts, plats].map(csvSafeCell).join(','));
+          });
+          var blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+          var a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = 'liftx-users-' + new Date().toISOString().slice(0, 10) + '.csv';
+          a.click();
+          setTimeout(function () { URL.revokeObjectURL(a.href); }, 500);
+          SA.toast('Exported ' + rows.length + ' user rows to CSV');
+        };
         document.querySelectorAll('[data-ddr-export]').forEach(function (btn) {
           btn.onclick = async function () {
             var id = btn.dataset.ddrExport;
