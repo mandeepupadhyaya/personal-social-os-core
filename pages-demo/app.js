@@ -1051,6 +1051,60 @@
     return res.json();
   }
 
+  async function submitDataDeletionRequest(payload) {
+    const s = loadState();
+    const hasToken = Boolean(s.backend && s.backend.token);
+    const body = JSON.stringify({
+      email: String((payload && payload.email) || (s.profile && s.profile.email) || '').trim(),
+      want_copy: Boolean(payload && payload.want_copy),
+      note: String((payload && payload.note) || '').trim()
+    });
+    if (hasToken) {
+      const res = await apiFetch('/data-deletion-requests', { method: 'POST', body });
+      return res.json();
+    }
+    const res = await fetch(BACKEND_API_BASE + '/data-deletion-requests', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const err = new Error((data && (data.detail || data.message || data.title)) || ('Request failed (' + res.status + ')'));
+      err.status = res.status;
+      throw err;
+    }
+    return data;
+  }
+
+  async function listMyDataDeletionRequests() {
+    await ensureBackendSession();
+    const res = await apiFetch('/data-deletion-requests/mine', { method: 'GET' });
+    return res.json();
+  }
+
+  async function fetchAdminDataDeletionRequests(status) {
+    await ensureBackendSession();
+    const qs = status ? ('?status=' + encodeURIComponent(status)) : '';
+    const res = await apiFetch('/admin/data-deletion-requests' + qs, { method: 'GET' });
+    return res.json();
+  }
+
+  async function exportAdminDataDeletionCopy(id) {
+    await ensureBackendSession();
+    const res = await apiFetch('/admin/data-deletion-requests/' + encodeURIComponent(id) + '/export-copy', { method: 'POST' });
+    return res.json();
+  }
+
+  async function resolveAdminDataDeletionRequest(id, action, resolutionNote) {
+    await ensureBackendSession();
+    const res = await apiFetch('/admin/data-deletion-requests/' + encodeURIComponent(id) + '/resolve', {
+      method: 'POST',
+      body: JSON.stringify({ action: String(action || ''), resolution_note: String(resolutionNote || '').trim() })
+    });
+    return res.json();
+  }
+
   async function deactivateBackendAccount(confirmEmail) {
     await ensureBackendSession();
     const res = await apiFetch('/auth/account/deactivate', {
@@ -1860,11 +1914,12 @@
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
             <button type="button" class="btn btn-sm" id="sa-prof-export">Export 1-Yr History (JSON)</button>
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-sm" id="sa-prof-req-delete" title="Submit a request for admin/developer review with optional emailed data copy">Request Data Deletion…</button>
               ${(s.backend && s.backend.token && s.profile.email) ? '<button type="button" class="btn btn-sm" id="sa-prof-deactivate" title="Pause channels and keep up to 1 year of history">Deactivate…</button>' : ''}
               ${(s.backend && s.backend.token && s.profile.email) ? '<button type="button" class="btn btn-sm btn-danger" id="sa-prof-delete">Delete Permanently…</button>' : '<a href="data-deletion.html" class="btn btn-sm btn-danger" style="text-decoration:none;">Delete Permanently…</a>'}
             </div>
           </div>
-          <div style="font-size:11.5px;color:var(--muted);line-height:1.45;">Deactivating pauses channels and retains up to 1 year of analytics history in case you return. Permanent deletion erases everything immediately.</div>
+          <div style="font-size:11.5px;color:var(--muted);line-height:1.45;">Request Data Deletion queues your request for admin review (with an optional copy emailed first). Deactivating pauses channels and retains up to 1 year of history. Permanent deletion erases everything immediately.</div>
         </div>
       `,
       footerHtml: `
@@ -1950,6 +2005,8 @@
         }
       };
     };
+    const reqDelBtn = document.getElementById('sa-prof-req-delete');
+    if (reqDelBtn) reqDelBtn.onclick = () => openDataDeletionRequestModal(() => openProfileModal(onDone));
     const delBtn = document.getElementById('sa-prof-delete');
     if (delBtn) delBtn.onclick = () => openPermanentDeleteModal(() => openProfileModal(onDone));
     document.getElementById('sa-prof-cancel').onclick = closeModal;
@@ -1979,6 +2036,106 @@
         toast('Profile saved');
       }
       if (onDone) onDone();
+    };
+  }
+
+  function openDataDeletionRequestModal(onCancel) {
+    const s = loadState();
+    const isSignedIn = Boolean(s.backend && s.backend.token && s.profile && s.profile.email);
+    const acctEmail = isSignedIn ? String(s.profile.email).trim() : '';
+    openModal({
+      title: 'Request Data Deletion',
+      bodyHtml: `
+        <div style="display:grid;gap:11px;font-size:13px;line-height:1.5;">
+          <div id="sa-ddr-existing" style="display:none;padding:9px 11px;border-radius:10px;border:1px solid rgba(37,99,235,0.28);background:var(--accent-bg, rgba(37,99,235,0.08));font-size:12px;"></div>
+          <p style="margin:0;">Submit a request to have your LIFTX account and data deleted. Once an admin or developer reviews and approves it, all workspace records, OAuth tokens, history ledger rows, and uploaded media will be permanently erased.</p>
+          <div>
+            <label class="field-label" for="sa-ddr-email">Account Email</label>
+            <input class="input" id="sa-ddr-email" type="email" autocomplete="email" placeholder="you@example.com" value="${escapeHtml(acctEmail)}" ${isSignedIn ? 'readonly' : ''}>
+          </div>
+          <label style="display:flex;align-items:flex-start;gap:9px;padding:9px 11px;border:1px solid var(--border);border-radius:10px;background:var(--surface-subtle);cursor:pointer;">
+            <input type="checkbox" id="sa-ddr-copy" style="margin-top:2px;">
+            <span style="font-size:12.5px;"><strong>Send me a copy of my data by email before deleting</strong><br><span class="muted">We'll prepare your export and email it to the address above prior to completing deletion.</span></span>
+          </label>
+          <div>
+            <label class="field-label" for="sa-ddr-note">Optional Note</label>
+            <textarea class="textarea" id="sa-ddr-note" rows="2" maxlength="1000" placeholder="Anything you'd like the team to know (optional)…"></textarea>
+          </div>
+          <div id="sa-ddr-err" style="color:var(--danger, #DC2626);font-size:12px;display:none;"></div>
+          <div id="sa-ddr-success" style="display:none;padding:10px 12px;border-radius:10px;border:1px solid rgba(16,185,129,0.35);background:rgba(16,185,129,0.09);font-size:12.5px;"></div>
+        </div>
+      `,
+      footerHtml: `
+        <button type="button" class="btn" id="sa-ddr-cancel">${onCancel ? 'Back' : 'Close'}</button>
+        <button type="button" class="btn btn-danger" id="sa-ddr-submit">Submit Deletion Request</button>
+      `
+    });
+    const cancelBtn = document.getElementById('sa-ddr-cancel');
+    if (cancelBtn) cancelBtn.onclick = () => { if (onCancel) onCancel(); else closeModal(); };
+    if (isSignedIn) {
+      listMyDataDeletionRequests().then(res => {
+        const list = (res && Array.isArray(res.requests)) ? res.requests : [];
+        const openReq = list.find(r => r.status === 'pending' || r.status === 'copy_sent');
+        const box = document.getElementById('sa-ddr-existing');
+        if (openReq && box) {
+          box.style.display = 'block';
+          const statusLbl = openReq.status === 'copy_sent' ? 'Copy Sent · Awaiting Deletion Approval' : 'Pending Admin Review';
+          box.innerHTML = '<strong>Existing Request (' + escapeHtml(openReq.id) + '):</strong> ' + escapeHtml(statusLbl) + (openReq.want_copy ? ' · Copy requested' : '');
+        }
+      }).catch(() => {});
+    }
+    const submitBtn = document.getElementById('sa-ddr-submit');
+    if (submitBtn) submitBtn.onclick = async () => {
+      const emailEl = document.getElementById('sa-ddr-email');
+      const copyEl = document.getElementById('sa-ddr-copy');
+      const noteEl = document.getElementById('sa-ddr-note');
+      const errEl = document.getElementById('sa-ddr-err');
+      const okEl = document.getElementById('sa-ddr-success');
+      const emailVal = String((emailEl && emailEl.value) || '').trim();
+      const wantCopy = Boolean(copyEl && copyEl.checked);
+      const noteVal = String((noteEl && noteEl.value) || '').trim();
+      if (!emailVal || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal)) {
+        if (errEl) { errEl.textContent = 'Please enter a valid email address.'; errEl.style.display = 'block'; }
+        return;
+      }
+      if (errEl) errEl.style.display = 'none';
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Submitting…';
+      try {
+        const res = await submitDataDeletionRequest({ email: emailVal, want_copy: wantCopy, note: noteVal });
+        if (okEl) {
+          okEl.style.display = 'block';
+          okEl.innerHTML = '<strong>Request submitted (' + escapeHtml(res.id || 'queued') + ')</strong><br>'
+            + escapeHtml(res.message || 'An admin or developer will review your request.')
+            + (isSignedIn && wantCopy ? '<div style="margin-top:8px;"><button type="button" class="btn btn-sm" id="sa-ddr-dl-now">Download Copy Now (JSON)</button></div>' : '');
+          const dlNow = document.getElementById('sa-ddr-dl-now');
+          if (dlNow) dlNow.onclick = async () => {
+            dlNow.disabled = true;
+            dlNow.textContent = 'Preparing…';
+            try {
+              const ledger = await exportLedgerHistory(365);
+              const blob = new Blob([JSON.stringify({ exported_at: new Date().toISOString(), profile: loadState().profile, ledger }, null, 2)], { type: 'application/json' });
+              const a = document.createElement('a');
+              a.href = URL.createObjectURL(blob);
+              a.download = 'liftx-data-copy-' + new Date().toISOString().slice(0, 10) + '.json';
+              a.click();
+              URL.revokeObjectURL(a.href);
+              toast('Data copy downloaded');
+            } catch (_) {
+              toast('Could not prepare download right now — admin will email it before deleting.', true);
+            } finally {
+              dlNow.disabled = false;
+              dlNow.textContent = 'Download Copy Now (JSON)';
+            }
+          };
+        }
+        submitBtn.textContent = 'Submitted ✓';
+        toast('Data deletion request submitted');
+      } catch (err) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Submit Deletion Request';
+        if (errEl) { errEl.textContent = (err && err.message) || 'Could not submit request right now.'; errEl.style.display = 'block'; }
+      }
     };
   }
 
@@ -2341,6 +2498,7 @@
     openSetupModal,
     openManageModal,
     openProfileModal,
+    openDataDeletionRequestModal,
     openPermanentDeleteModal,
     openAccountsModal,
     openRulesDrawer,
@@ -2351,7 +2509,7 @@
     logOut,
     renderTopbar,
     ensureBackendSession,
-    computeInitials, syncWorkspaceState, syncBackendAccounts, syncBackendProfile, updateBackendProfile, exportLedgerHistory, deactivateBackendAccount, deleteAccountPermanently, fetchLinkPreview, syncBackendPublications, syncBackendAnalytics, refreshBackendAnalytics, syncAccountFeatures, enableAccountAnalytics, enableAccountEngagement, ensureAnalyticsEnabledForConnected, fetchPostComments, replyToComment, hideComment, deleteComment, fetchAccountStories, fetchAccountAudience, syncAccountPostImports, setAccountPostImports, syncAllPostImports, enableAllSupportedPostImports, getAccountsPendingHistoryChoice, openSyncPreferenceModal, mapBackendPublication, retryFailedPublication, cancelPublication, deletePublication, apiFetch, wakeBackend, createPublication, upsertPublicationRenditions, approvePublication, getPublication, publishPublication, uploadMedia,
+    computeInitials, syncWorkspaceState, syncBackendAccounts, syncBackendProfile, updateBackendProfile, exportLedgerHistory, deactivateBackendAccount, deleteAccountPermanently, submitDataDeletionRequest, listMyDataDeletionRequests, fetchAdminDataDeletionRequests, exportAdminDataDeletionCopy, resolveAdminDataDeletionRequest, fetchLinkPreview, syncBackendPublications, syncBackendAnalytics, refreshBackendAnalytics, syncAccountFeatures, enableAccountAnalytics, enableAccountEngagement, ensureAnalyticsEnabledForConnected, fetchPostComments, replyToComment, hideComment, deleteComment, fetchAccountStories, fetchAccountAudience, syncAccountPostImports, setAccountPostImports, syncAllPostImports, enableAllSupportedPostImports, getAccountsPendingHistoryChoice, openSyncPreferenceModal, mapBackendPublication, retryFailedPublication, cancelPublication, deletePublication, apiFetch, wakeBackend, createPublication, upsertPublicationRenditions, approvePublication, getPublication, publishPublication, uploadMedia,
     fetchAdminOverview: async function () {
       await ensureBackendSession();
       const res = await apiFetch('/personal-os/admin/overview', { method: 'GET' });

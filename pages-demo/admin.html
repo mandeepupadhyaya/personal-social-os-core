@@ -17,7 +17,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=20261223t">
+  <link rel="stylesheet" href="styles.css?v=20261223u">
   <style>
     .admin-shell { max-width: 1120px; margin: 0 auto; padding: 28px 20px 64px; }
     .admin-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 22px; }
@@ -65,7 +65,7 @@
     </div>
   </main>
 
-  <script src="app.js?v=20261223t"></script>
+  <script src="app.js?v=20261223u"></script>
   <script>
     (function () {
       var SA = window.SocialAgent;
@@ -146,7 +146,37 @@
         }).join('');
       }
 
-      function renderDashboard(data) {
+      function renderDeletionRequestsRows(reqData) {
+        var list = (reqData && Array.isArray(reqData.requests)) ? reqData.requests : [];
+        if (!list.length) {
+          return '<tr><td colspan="5" class="muted" style="text-align:center;padding:18px;">No data deletion requests submitted yet.</td></tr>';
+        }
+        return list.map(function (r) {
+          var isOpen = (r.status === 'pending' || r.status === 'copy_sent');
+          var statusText = r.status === 'pending' ? 'Pending Review'
+            : (r.status === 'copy_sent' ? 'Copy Sent'
+              : (r.status === 'approved_deleted' ? 'Approved & Deleted' : 'Rejected'));
+          var statusColor = r.status === 'approved_deleted' ? '#059669'
+            : (r.status === 'rejected' ? '#64748B' : (r.status === 'copy_sent' ? '#2563EB' : '#D97706'));
+          var actionsHtml = isOpen
+            ? '<div style="display:flex;gap:6px;flex-wrap:wrap;">'
+                + '<button type="button" class="btn btn-sm" data-ddr-export="' + SA.escapeHtml(r.id) + '">Download Copy</button>'
+                + (r.status === 'pending' && r.want_copy ? '<button type="button" class="btn btn-sm" data-ddr-mark-copy="' + SA.escapeHtml(r.id) + '">Mark Copy Sent</button>' : '')
+                + '<button type="button" class="btn btn-sm btn-danger" data-ddr-approve="' + SA.escapeHtml(r.id) + '" data-ddr-email="' + SA.escapeHtml(r.email) + '" data-ddr-copy="' + (r.want_copy ? '1' : '0') + '" data-ddr-status="' + SA.escapeHtml(r.status) + '">Approve &amp; Delete</button>'
+                + '<button type="button" class="btn btn-sm" data-ddr-reject="' + SA.escapeHtml(r.id) + '" data-ddr-email="' + SA.escapeHtml(r.email) + '">Reject</button>'
+              + '</div>'
+            : '<span class="muted small">' + (r.resolved_at ? SA.escapeHtml(fmtDate(r.resolved_at)) : 'Closed') + '</span>';
+          return '<tr>'
+            + '<td><div style="font-weight:600;">' + SA.escapeHtml(r.email) + '</div><div class="muted small">' + SA.escapeHtml(r.id) + (r.note ? ' · ' + SA.escapeHtml(r.note) : '') + '</div></td>'
+            + '<td>' + (r.want_copy ? '<span class="admin-plat-tag" style="background:rgba(217,119,6,0.12);color:#B45309;">Copy Requested</span>' + (r.copy_sent_at ? '<div class="muted small">Sent ' + SA.escapeHtml(fmtDate(r.copy_sent_at)) + '</div>' : '') : '<span class="muted small">No</span>') + '</td>'
+            + '<td><span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:600;border:1px solid ' + statusColor + '33;color:' + statusColor + ';background:' + statusColor + '14;">' + SA.escapeHtml(statusText) + '</span></td>'
+            + '<td>' + SA.escapeHtml(fmtDate(r.created_at)) + '</td>'
+            + '<td>' + actionsHtml + '</td>'
+            + '</tr>';
+        }).join('');
+      }
+
+      function renderDashboard(data, delReqData) {
         latestData = data;
         var updatedEl = document.getElementById('admin-updated-at');
         if (updatedEl) updatedEl.textContent = 'Last refreshed ' + fmtDate(data.generated_at);
@@ -201,6 +231,19 @@
           '</section>' +
 
           '<section class="admin-section">' +
+            '<div class="admin-section-head">' +
+              '<h2 style="margin:0;font-size:16px;">Data Deletion Requests (' + Number((delReqData && delReqData.pending_count) || 0) + ' Pending)</h2>' +
+              '<span class="muted small">Review copy requests &amp; approve erasure</span>' +
+            '</div>' +
+            '<div class="admin-table-wrap">' +
+              '<table class="admin-table">' +
+                '<thead><tr><th>Requester &amp; Note</th><th>Data Copy</th><th>Status</th><th>Submitted</th><th>Actions</th></tr></thead>' +
+                '<tbody id="admin-ddr-tbody">' + renderDeletionRequestsRows(delReqData) + '</tbody>' +
+              '</table>' +
+            '</div>' +
+          '</section>' +
+
+          '<section class="admin-section">' +
             '<div class="admin-section-head"><h2 style="margin:0;font-size:16px;">Recent Sign-In Activity</h2><span class="muted small">Swipe table on small screens →</span></div>' +
             '<div class="admin-table-wrap">' +
               '<table class="admin-table">' +
@@ -217,6 +260,108 @@
             if (tbody && latestData) tbody.innerHTML = renderUsersRows(latestData.users, searchEl.value);
           };
         }
+        document.querySelectorAll('[data-ddr-export]').forEach(function (btn) {
+          btn.onclick = async function () {
+            var id = btn.dataset.ddrExport;
+            btn.disabled = true; btn.textContent = 'Exporting…';
+            try {
+              var res = await SA.exportAdminDataDeletionCopy(id);
+              var blob = new Blob([JSON.stringify(res.data || res, null, 2)], { type: 'application/json' });
+              var a = document.createElement('a');
+              a.href = URL.createObjectURL(blob);
+              a.download = res.filename || ('liftx-data-copy-' + id + '.json');
+              a.click();
+              URL.revokeObjectURL(a.href);
+              SA.toast('Data copy downloaded — email to ' + (res.email || 'requester') + ' then click Mark Copy Sent.');
+            } catch (e) {
+              SA.toast((e && e.message) || 'Could not export data copy.', true);
+            } finally {
+              btn.disabled = false; btn.textContent = 'Download Copy';
+            }
+          };
+        });
+        document.querySelectorAll('[data-ddr-mark-copy]').forEach(function (btn) {
+          btn.onclick = async function () {
+            var id = btn.dataset.ddrMarkCopy;
+            btn.disabled = true;
+            try {
+              await SA.resolveAdminDataDeletionRequest(id, 'mark_copy_sent', 'Data copy emailed to requester.');
+              SA.toast('Marked data copy as sent');
+              loadOverview();
+            } catch (e) {
+              btn.disabled = false;
+              SA.toast((e && e.message) || 'Could not update request.', true);
+            }
+          };
+        });
+        document.querySelectorAll('[data-ddr-approve]').forEach(function (btn) {
+          btn.onclick = function () {
+            var id = btn.dataset.ddrApprove;
+            var email = btn.dataset.ddrEmail || '';
+            var needsCopy = btn.dataset.ddrCopy === '1' && btn.dataset.ddrStatus !== 'copy_sent';
+            SA.openModal({
+              title: 'Approve & Permanently Delete Account',
+              bodyHtml:
+                '<div style="display:grid;gap:10px;font-size:13px;line-height:1.5;">' +
+                (needsCopy ? '<div style="padding:9px 11px;border-radius:10px;border:1px solid rgba(217,119,6,0.45);background:rgba(254,243,199,0.3);color:#92400E;"><strong>Warning:</strong> This user requested a copy of their data and it has not been marked sent yet. Download &amp; email the copy first if needed.</div>' : '') +
+                '<p style="margin:0;">Approving will permanently erase <strong>' + SA.escapeHtml(email) + '</strong>, all connected OAuth tokens, workspaces, posts, 1-year metric ledger, and uploaded media.</p>' +
+                '<label class="field-label" for="admin-ddr-res-note">Optional Admin Note</label>' +
+                '<textarea class="textarea" id="admin-ddr-res-note" rows="2" placeholder="Verified request and approved permanent deletion."></textarea>' +
+                '</div>',
+              footerHtml:
+                '<button type="button" class="btn" id="admin-ddr-cancel">Cancel</button>' +
+                '<button type="button" class="btn btn-danger" id="admin-ddr-do-approve">Approve &amp; Delete Data</button>'
+            });
+            document.getElementById('admin-ddr-cancel').onclick = SA.closeModal;
+            document.getElementById('admin-ddr-do-approve').onclick = async function () {
+              var okBtn = document.getElementById('admin-ddr-do-approve');
+              var note = (document.getElementById('admin-ddr-res-note') || {}).value || '';
+              okBtn.disabled = true; okBtn.textContent = 'Deleting…';
+              try {
+                await SA.resolveAdminDataDeletionRequest(id, 'approve_delete', note);
+                SA.closeModal();
+                SA.toast('Approved & permanently deleted account data');
+                loadOverview();
+              } catch (e) {
+                okBtn.disabled = false; okBtn.textContent = 'Approve & Delete Data';
+                SA.toast((e && e.message) || 'Deletion failed.', true);
+              }
+            };
+          };
+        });
+        document.querySelectorAll('[data-ddr-reject]').forEach(function (btn) {
+          btn.onclick = function () {
+            var id = btn.dataset.ddrReject;
+            var email = btn.dataset.ddrEmail || '';
+            SA.openModal({
+              title: 'Reject Data Deletion Request',
+              bodyHtml:
+                '<div style="display:grid;gap:8px;font-size:13px;">' +
+                '<p style="margin:0;">Reject deletion request for <strong>' + SA.escapeHtml(email) + '</strong>.</p>' +
+                '<label class="field-label" for="admin-ddr-rej-note">Reason / Note (optional)</label>' +
+                '<textarea class="textarea" id="admin-ddr-rej-note" rows="2" placeholder="e.g., Duplicate request or cancelled by user."></textarea>' +
+                '</div>',
+              footerHtml:
+                '<button type="button" class="btn" id="admin-ddr-rej-cancel">Cancel</button>' +
+                '<button type="button" class="btn btn-primary" id="admin-ddr-do-rej">Reject Request</button>'
+            });
+            document.getElementById('admin-ddr-rej-cancel').onclick = SA.closeModal;
+            document.getElementById('admin-ddr-do-rej').onclick = async function () {
+              var rBtn = document.getElementById('admin-ddr-do-rej');
+              var note = (document.getElementById('admin-ddr-rej-note') || {}).value || '';
+              rBtn.disabled = true; rBtn.textContent = 'Saving…';
+              try {
+                await SA.resolveAdminDataDeletionRequest(id, 'reject', note);
+                SA.closeModal();
+                SA.toast('Request rejected');
+                loadOverview();
+              } catch (e) {
+                rBtn.disabled = false; rBtn.textContent = 'Reject Request';
+                SA.toast((e && e.message) || 'Reject failed.', true);
+              }
+            };
+          };
+        });
       }
 
       async function loadOverview() {
@@ -230,7 +375,8 @@
         if (btn) { btn.disabled = true; btn.textContent = 'Refreshing…'; }
         try {
           var data = await SA.fetchAdminOverview();
-          renderDashboard(data);
+          var delReqData = await SA.fetchAdminDataDeletionRequests().catch(function () { return { pending_count: 0, requests: [] }; });
+          renderDashboard(data, delReqData);
         } catch (err) {
           if (err && (err.status === 401 || err.status === 403)) {
             renderDenied('Access denied. This page is restricted to verified LIFTX administrators.', false);
