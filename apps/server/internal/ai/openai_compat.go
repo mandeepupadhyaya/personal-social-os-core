@@ -60,7 +60,7 @@ func NewOpenAICompatibleProviderFromEnv(defaultModel string, enableFallback bool
 		Model:                 model,
 		ProviderName:          ProviderOpenAICompat,
 		DeterministicFallback: enableFallback,
-		HTTPClient:            &http.Client{Timeout: 120 * time.Second},
+		HTTPClient:            SharedHTTPClient(60 * time.Second),
 	}
 }
 
@@ -128,6 +128,7 @@ func redactSecret(msg, secret string) string {
 type openAIChatRequest struct {
 	Model          string              `json:"model"`
 	Temperature    float64             `json:"temperature"`
+	MaxTokens      int                 `json:"max_tokens,omitempty"`
 	ResponseFormat map[string]string   `json:"response_format,omitempty"`
 	Messages       []openAIChatMessage `json:"messages"`
 }
@@ -192,6 +193,7 @@ func (p *OpenAICompatibleProvider) DraftPlatformVariants(ctx context.Context, re
 	payload := openAIChatRequest{
 		Model:          model,
 		Temperature:    0.3,
+		MaxTokens:      1200,
 		ResponseFormat: map[string]string{"type": "json_object"},
 		Messages: []openAIChatMessage{
 			{
@@ -220,11 +222,13 @@ func (p *OpenAICompatibleProvider) DraftPlatformVariants(ctx context.Context, re
 
 	client := p.HTTPClient
 	if client == nil {
-		client = &http.Client{Timeout: 120 * time.Second}
+		client = SharedHTTPClient(60 * time.Second)
 	}
 
+	cdKey := modelCooldownKey(provName, baseURL, model)
 	resp, err := client.Do(httpReq)
 	if err != nil {
+		recordModelFailure(cdKey, 0)
 		return fallback("upstream_transport_error: " + redactSecret(err.Error(), p.APIKey))
 	}
 	defer resp.Body.Close()
@@ -234,8 +238,10 @@ func (p *OpenAICompatibleProvider) DraftPlatformVariants(ctx context.Context, re
 		return fallback("upstream_read_error")
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		recordModelFailure(cdKey, resp.StatusCode)
 		return fallback(fmt.Sprintf("upstream_http_%d", resp.StatusCode))
 	}
+	recordModelSuccess(cdKey)
 
 	var parsed openAIChatResponse
 	if err := json.Unmarshal(rawBody, &parsed); err != nil {

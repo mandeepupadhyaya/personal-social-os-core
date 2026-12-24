@@ -139,7 +139,7 @@ func NewGeminiClientFromEnv(model string, enableFallback bool) *GeminiClient {
 		Model:                 resolvedModel,
 		ThinkingLevel:         thinkingLevel,
 		DeterministicFallback: enableFallback,
-		HTTPClient:            &http.Client{Timeout: 20 * time.Second},
+		HTTPClient:            SharedHTTPClient(15 * time.Second),
 	}
 }
 
@@ -181,6 +181,7 @@ func (c *GeminiClient) callLiveAPI(ctx context.Context, req TextVariantRequest, 
 
 	generationConfig := map[string]any{
 		"responseMimeType": "application/json",
+		"maxOutputTokens":  1200,
 	}
 	if !isGeminiHeliumOrV4(model) {
 		generationConfig["temperature"] = 0.35
@@ -220,18 +221,22 @@ func (c *GeminiClient) callLiveAPI(ctx context.Context, req TextVariantRequest, 
 
 	client := c.HTTPClient
 	if client == nil {
-		client = &http.Client{Timeout: 20 * time.Second}
+		client = SharedHTTPClient(15 * time.Second)
 	}
 
+	cdKey := modelCooldownKey(ProviderGemini, c.BaseURL, model)
 	httpResp, err := client.Do(httpReq)
 	if err != nil {
+		recordModelFailure(cdKey, 0)
 		return nil, err
 	}
 	defer httpResp.Body.Close()
 
 	if httpResp.StatusCode < 200 || httpResp.StatusCode >= 300 {
-		return nil, fmt.Errorf("gemini status %d", httpResp.StatusCode)
+		recordModelFailure(cdKey, httpResp.StatusCode)
+		return nil, &upstreamStatusError{provider: ProviderGemini, statusCode: httpResp.StatusCode}
 	}
+	recordModelSuccess(cdKey)
 
 	var decoded struct {
 		Candidates []struct {

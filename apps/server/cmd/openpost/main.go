@@ -295,12 +295,26 @@ func main() {
 	e.Use(capturePanics(telemetryRecorder, diagnosticsReporter))
 	e.Use(observeHTTPFailures(telemetryRecorder, diagnosticsReporter))
 	e.Use(middleware.Secure())
+	e.Use(middleware.GzipWithConfig(middleware.GzipConfig{
+		Level:     5,
+		MinLength: 1024,
+		Skipper: func(c echo.Context) bool {
+			p := c.Request().URL.Path
+			if strings.HasPrefix(p, "/media/") || strings.HasPrefix(p, "/api/v1/media/") {
+				return true
+			}
+			return strings.Contains(strings.ToLower(c.Request().Header.Get("Accept")), "text/event-stream")
+		},
+	}))
 	e.Use(middleware.CORSWithConfig(middleware.CORSConfig{
 		AllowOrigins:     cfg.CORSOrigins,
-		AllowMethods:     []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodOptions},
-		AllowHeaders:     []string{echo.HeaderOrigin, echo.HeaderContentType, echo.HeaderAuthorization, "MCP-Protocol-Version", "Mcp-Session-Id", "Last-Event-ID", "X-PostHog-Distinct-ID", "X-PostHog-Session-ID", "X-OpenPost-Client"},
+		AllowMethods:     []string{http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodOptions},
+		AllowHeaders:     []string{echo.HeaderOrigin, echo.HeaderContentType, echo.HeaderAuthorization, "Idempotency-Key", "MCP-Protocol-Version", "Mcp-Session-Id", "Last-Event-ID", "X-PostHog-Distinct-ID", "X-PostHog-Session-ID", "X-OpenPost-Client"},
 		AllowCredentials: true,
 	}))
+	e.HEAD("/api/v1/health", func(c echo.Context) error {
+		return c.NoContent(http.StatusOK)
+	})
 	e.HTTPErrorHandler = handlers.ProblemHTTPErrorHandler(e.DefaultHTTPErrorHandler)
 	installTelemetryErrorHandler(e, telemetryRecorder, diagnosticsReporter)
 

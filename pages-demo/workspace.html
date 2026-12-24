@@ -28,7 +28,7 @@
   </script>
   <meta name="description" content="LIFTX Workspace — compose, adapt, schedule, and measure content across LinkedIn, X, Instagram, Threads, and Facebook.">
   <link rel="apple-touch-icon" href="liftx-favicon.png">
-  <link rel="stylesheet" href="styles.css?v=20261223u">
+  <link rel="stylesheet" href="styles.css?v=20261225a">
   <style>
     /* LIFTX v2 — Collapsible Slim-Rail Shell + Graph-First Portfolio Dashboard */
     :root {
@@ -399,7 +399,7 @@
 <body>
   <div id="workspace-app"></div>
   <div id="alex-root" class="alex-dock"></div>
-  <script src="app.js?v=20261223u"></script>
+  <script src="app.js?v=20261225a"></script>
   <script>
     (function () {
       const A = window.App;
@@ -4601,10 +4601,16 @@
           if (addBtn) addBtn.onclick = () => fileInput && fileInput.click();
           if (fileInput) {
             fileInput.onchange = async () => {
-              for (const f of Array.from(fileInput.files || []).slice(0, 4)) {
+              const allFiles = Array.from(fileInput.files || []);
+              const maxPick = 10;
+              const picked = allFiles.slice(0, maxPick);
+              if (allFiles.length > maxPick) {
+                A.toast(`Added first ${maxPick} files (max per post).`, false);
+              }
+              const added = await Promise.all(picked.map(async (f) => {
                 const isVideo = Boolean((f.type && f.type.startsWith('video/')) || /\.(mp4|mov|m4v|webm)$/i.test(f.name || ''));
+                const url = URL.createObjectURL(f);
                 if (isVideo) {
-                  const url = URL.createObjectURL(f);
                   const dims = await new Promise(resolve => {
                     const v = document.createElement('video');
                     v.preload = 'metadata';
@@ -4615,13 +4621,12 @@
                     v.onerror = () => resolve({ width: 1080, height: 1920, ratio: 9 / 16, ratioLabel: 'Video', igValid: true, duration: 0 });
                     v.src = url;
                   });
-                  draft.photos.push(Object.assign({ id: 'vid-' + Date.now() + Math.random(), name: f.name, url, file: f, isVideo: true }, dims));
-                } else {
-                  const url = await new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(f); });
-                  const dims = await measureImage(url);
-                  draft.photos.push(Object.assign({ id: 'ph-' + Date.now() + Math.random(), name: f.name, url, file: f, isVideo: false }, dims));
+                  return Object.assign({ id: 'vid-' + Date.now() + Math.random(), name: f.name, url, isObjectUrl: true, file: f, isVideo: true }, dims);
                 }
-              }
+                const dims = await measureImage(url);
+                return Object.assign({ id: 'ph-' + Date.now() + Math.random(), name: f.name, url, isObjectUrl: true, file: f, isVideo: false }, dims);
+              }));
+              draft.photos.push(...added);
               fileInput.value = ''; render();
             };
           }
@@ -4638,7 +4643,7 @@
           const sWide = document.getElementById('add-sample-wide-btn');
           if (sWide) sWide.onclick = () => addSample(720, 1280, '9:16');
 
-          document.querySelectorAll('[data-rm-photo]').forEach(btn => { btn.onclick = (e) => { e.stopPropagation(); draft.photos.splice(Number(btn.dataset.rmPhoto), 1); render(); }; });
+          document.querySelectorAll('[data-rm-photo]').forEach(btn => { btn.onclick = (e) => { e.stopPropagation(); const removed = draft.photos.splice(Number(btn.dataset.rmPhoto), 1)[0]; if (removed && removed.isObjectUrl && removed.url) { try { URL.revokeObjectURL(removed.url); } catch (_) {} } if (igSlideIdx >= draft.photos.length) igSlideIdx = Math.max(0, draft.photos.length - 1); render(); }; });
           document.querySelectorAll('[data-move-photo]').forEach(btn => {
             btn.onclick = (e) => {
               e.stopPropagation();
@@ -4907,10 +4912,10 @@
             try {
               if (schedBtn) { schedBtn.disabled = true; if (isSchedule) schedBtn.textContent = 'Uploading…'; }
               if (postNowBtn) { postNowBtn.disabled = true; if (!isSchedule) postNowBtn.textContent = 'Uploading & Publishing…'; }
-              const uploadedMedia = [];
-              for (const photo of draft.photos) {
-                if (photo.file instanceof File) uploadedMedia.push(await A.uploadMedia(photo.file, { alt_text: photo.name }));
-              }
+              const filesToUpload = draft.photos.filter(photo => photo.file instanceof File);
+              const uploadedMedia = filesToUpload.length
+                ? await Promise.all(filesToUpload.map(photo => A.uploadMedia(photo.file, { alt_text: photo.name })))
+                : [];
               const media = uploadedMedia.filter(item => item && (item.id || item.media_id)).map(item => ({ media_id: item.id || item.media_id, role: 'attachment' }));
               if (isStoryOnly) {
                 const igAccId = st.accounts.ig.backendAccountId;
@@ -5405,7 +5410,7 @@
           const st = A.getState();
           if (document.hidden || !(st.backend && st.backend.token)) return;
           if (A.PLATFORMS.filter(p => st.accounts[p.id] && st.accounts[p.id].connected).length === 0) return;
-          if (Date.now() - lastLiveSyncMs < 20000) return;
+          if (Date.now() - lastLiveSyncMs < 60000) return;
           lastLiveSyncMs = Date.now();
           if (A.refreshBackendAnalytics) A.refreshBackendAnalytics().catch(() => {});
           setTimeout(() => {
@@ -5418,7 +5423,7 @@
         };
         document.addEventListener('visibilitychange', () => { if (!document.hidden) triggerFastLiveSync(); });
         window.addEventListener('focus', triggerFastLiveSync);
-        setInterval(() => { if (!document.hidden && space === 'dashboard') triggerFastLiveSync(); }, 60000);
+        setInterval(() => { if (!document.hidden && space === 'dashboard') triggerFastLiveSync(); }, 120000);
       }
 
       /* ===== Alex — Autonomous LIFTX AI Bot (Voice + Chat + Guardrailed Actions) ===== */
@@ -5612,7 +5617,7 @@
             top_posts: topPosts
           },
           schedule_counts: scheduleCounts,
-          queue_items: queueArr.slice(0, 40).map(q => ({
+          queue_items: queueArr.slice(0, 20).map(q => ({
             id: q.id || '',
             headline: String(q.headline || '').slice(0, 80),
             bucket: queueItemBucket(q),
@@ -5623,7 +5628,7 @@
             date_key: alexDateKey(q.scheduledFor || q.createdAt),
             platforms: (Array.isArray(q.destinations) ? q.destinations : []).map(d => (normalizeAlexPlatform(d.platformId || d.platform) || 'other') + ':' + String(d.status || 'queued').toLowerCase())
           })),
-          library_drafts: (Array.isArray(st.achievements) ? st.achievements : []).slice(0, 25).map((a, idx) => ({
+          library_drafts: (Array.isArray(st.achievements) ? st.achievements : []).slice(0, 12).map((a, idx) => ({
             id: a.id || '',
             index: idx,
             headline: String(a.headline || '').slice(0, 80),
@@ -5632,16 +5637,16 @@
             favorite: !!a.favorite,
             date_key: alexDateKey(a.createdAt)
           })),
-          templates: (Array.isArray(st.templates) ? st.templates : []).slice(0, 15).map((t, idx) => ({
+          templates: (Array.isArray(st.templates) ? st.templates : []).slice(0, 10).map((t, idx) => ({
             id: t.id || '',
             index: idx,
             title: t.title || t.headline || '',
             category: t.category || ''
           })),
-          custom_hashtag_groups: (Array.isArray(st.customHashtagGroups) ? st.customHashtagGroups : []).slice(0, 20).map(g => ({ name: String(g.name || ''), tags: String(g.tags || '') })),
-          story_presets: (Array.isArray(st.storyPresets) ? st.storyPresets : []).slice(0, 15).map(pr => ({ name: String(pr.name || ''), font: String(pr.font || ''), theme: String(pr.theme || '') })),
-          notifications: (Array.isArray(st.notifications) ? st.notifications : []).filter(n => !n.read).slice(0, 10).map(n => ({ title: n.title || '', body: String(n.body || '').slice(0, 100) })),
-          audit_recent: (Array.isArray(st.auditLog) ? st.auditLog : []).slice(0, 8).map(a => ({ action: String(a.action || ''), detail: String(a.detail || '').slice(0, 80) })),
+          custom_hashtag_groups: (Array.isArray(st.customHashtagGroups) ? st.customHashtagGroups : []).slice(0, 12).map(g => ({ name: String(g.name || ''), tags: String(g.tags || '') })),
+          story_presets: (Array.isArray(st.storyPresets) ? st.storyPresets : []).slice(0, 10).map(pr => ({ name: String(pr.name || ''), font: String(pr.font || ''), theme: String(pr.theme || '') })),
+          notifications: (Array.isArray(st.notifications) ? st.notifications : []).filter(n => !n.read).slice(0, 5).map(n => ({ title: n.title || '', body: String(n.body || '').slice(0, 100) })),
+          audit_recent: (Array.isArray(st.auditLog) ? st.auditLog : []).slice(0, 5).map(a => ({ action: String(a.action || ''), detail: String(a.detail || '').slice(0, 80) })),
           scheduled_count: scheduleCounts.scheduled,
           library_count: Array.isArray(st.achievements) ? st.achievements.length : 0,
           global_pause: !!st.globalPause,
@@ -6523,7 +6528,7 @@
         alexState.busy = true;
         renderAlex();
         try {
-          const history = alexState.messages.slice(-12, -1).map(m => ({ role: m.role, content: m.text }));
+          const history = alexState.messages.slice(-9, -1).map(m => ({ role: m.role, content: m.text }));
           const resp = await A.chatWithAlex({ message: text, history, context: buildAlexContext() });
           const actions = Array.isArray(resp && resp.actions)
             ? resp.actions.filter(a => a && ALEX_ALLOWED_ACTIONS.has(a.type)).map(a => Object.assign({}, a, { done: false }))
@@ -6670,7 +6675,7 @@
           });
           const base64 = String(dataUrl || '').split(',')[1] || '';
           const mime = (blob.type || 'audio/webm').split(';')[0];
-          const history = alexState.messages.slice(-12, -1).map(m => ({ role: m.role, content: m.text }));
+          const history = alexState.messages.slice(-9, -1).map(m => ({ role: m.role, content: m.text }));
           const resp = await A.chatWithAlex({
             audio_base64: base64,
             audio_mime_type: mime,
@@ -6896,12 +6901,13 @@
 
       function makeAlexDraggable(handle, root, onRealClick) {
         if (!handle || !root) return;
-        let dragging = false, moved = false, startX = 0, startY = 0, origLeft = 0, origTop = 0;
+        let dragging = false, moved = false, suppressClick = false, startX = 0, startY = 0, origLeft = 0, origTop = 0;
         handle.style.cursor = 'grab';
         handle.addEventListener('pointerdown', (e) => {
           if (e.target && e.target.closest && e.target.closest('button.alex-greet-close')) return;
           dragging = true;
           moved = false;
+          suppressClick = false;
           const rect = root.getBoundingClientRect();
           startX = e.clientX;
           startY = e.clientY;
@@ -6933,13 +6939,25 @@
           handle.style.cursor = 'grab';
           try { handle.releasePointerCapture(e.pointerId); } catch (err) {}
           if (moved && alexPos) {
+            suppressClick = true;
             try { localStorage.setItem(ALEX_POS_KEY, JSON.stringify(alexPos)); } catch (err) {}
-          } else if (!moved && typeof onRealClick === 'function') {
-            onRealClick();
           }
         };
         handle.addEventListener('pointerup', endDrag);
         handle.addEventListener('pointercancel', endDrag);
+        if (typeof onRealClick === 'function') {
+          handle.addEventListener('click', (e) => {
+            if (e.target && e.target.closest && e.target.closest('button.alex-greet-close')) return;
+            if (suppressClick) { suppressClick = false; return; }
+            onRealClick();
+          });
+          handle.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              onRealClick();
+            }
+          });
+        }
       }
 
       window.addEventListener('resize', () => {
@@ -6964,7 +6982,7 @@
             </button>
           `;
           applyAlexPosition(root);
-          const openAlex = () => { alexState.open = true; alexState.greetDismissed = true; renderAlex(); };
+          const openAlex = () => { alexState.open = true; alexState.greetDismissed = true; if (A.wakeBackend) A.wakeBackend(); renderAlex(); };
           const fab = document.getElementById('alex-fab-btn');
           const pill = document.getElementById('alex-greet-pill');
           const dismiss = document.getElementById('alex-greet-close');

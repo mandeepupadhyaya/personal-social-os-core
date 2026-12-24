@@ -16,7 +16,7 @@ import (
 
 const (
 	defaultWebSearchModel    = "gemini-2.5-flash"
-	defaultWebSearchTimeout  = 2500 * time.Millisecond
+	defaultWebSearchTimeout  = 1800 * time.Millisecond
 	defaultWebSearchCacheTTL = 30 * time.Minute
 	maxWebSearchCacheEntries = 128
 )
@@ -264,7 +264,7 @@ func FetchLiveWebContext(ctx context.Context, apiKey, baseURL string, client *ht
 	httpReq.Header.Set("Content-Type", "application/json")
 
 	if client == nil {
-		client = &http.Client{Timeout: timeout + 500*time.Millisecond}
+		client = SharedHTTPClient(timeout + 500*time.Millisecond)
 	}
 	httpResp, err := client.Do(httpReq)
 	if err != nil {

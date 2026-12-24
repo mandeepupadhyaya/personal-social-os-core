@@ -3,14 +3,74 @@ package ai
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 	"time"
 )
+
+const (
+	commentReplyCacheTTL     = 5 * time.Minute
+	commentReplyCacheMaxSize = 128
+)
+
+type commentReplyCacheEntry struct {
+	expiresAt time.Time
+	resp      CommentReplyResponse
+}
+
+var (
+	commentReplyCacheMu sync.RWMutex
+	commentReplyCache   = make(map[string]commentReplyCacheEntry)
+)
+
+func commentReplyCacheKey(platform, postText, comment string) string {
+	h := sha256.Sum256([]byte(platform + "\x00" + postText + "\x00" + comment))
+	return hex.EncodeToString(h[:])
+}
+
+func getCachedCommentReplies(key string) (*CommentReplyResponse, bool) {
+	commentReplyCacheMu.RLock()
+	entry, ok := commentReplyCache[key]
+	commentReplyCacheMu.RUnlock()
+	if !ok || !time.Now().Before(entry.expiresAt) {
+		return nil, false
+	}
+	cp := entry.resp
+	return &cp, true
+}
+
+func setCachedCommentReplies(key string, resp *CommentReplyResponse) {
+	if resp == nil || len(resp.Replies) == 0 || resp.Provider == "deterministic" {
+		return
+	}
+	now := time.Now()
+	commentReplyCacheMu.Lock()
+	defer commentReplyCacheMu.Unlock()
+	if len(commentReplyCache) >= commentReplyCacheMaxSize {
+		for k, v := range commentReplyCache {
+			if !now.Before(v.expiresAt) {
+				delete(commentReplyCache, k)
+			}
+		}
+		if len(commentReplyCache) >= commentReplyCacheMaxSize {
+			for k := range commentReplyCache {
+				delete(commentReplyCache, k)
+				break
+			}
+		}
+	}
+	commentReplyCache[key] = commentReplyCacheEntry{
+		expiresAt: now.Add(commentReplyCacheTTL),
+		resp:      *resp,
+	}
+}
 
 // CommentReplyRequest holds the post + comment context for 1-click AI reply drafting.
 type CommentReplyRequest struct {
@@ -60,22 +120,14 @@ func DraftCommentReplies(ctx context.Context, req CommentReplyRequest) (*Comment
 		"comment_text":   truncateRunes(comment, 400),
 	})
 
-	client := &http.Client{Timeout: 8 * time.Second}
-
-	// 1. Gemini fast lane (flash-lite -> helium, minimal thinking)
-	if geminiKey := strings.TrimSpace(os.Getenv("GEMINI_API_KEY")); geminiKey != "" {
-		for _, model := range []string{DefaultAutoGemini3, DefaultAutoGemini1} {
-			if replies, err := callGeminiCommentReplies(ctx, client, geminiKey, model, systemPrompt, string(userPayload)); err == nil && len(replies) > 0 {
-				return &CommentReplyResponse{
-					Replies:  replies,
-					Provider: ProviderGemini,
-					Model:    model,
-				}, nil
-			}
-		}
+	cKey := commentReplyCacheKey(platform, postSnippet, comment)
+	if cached, hit := getCachedCommentReplies(cKey); hit {
+		return cached, nil
 	}
 
-	// 2. Groq fast lane (20B first for sub-second speed, then 120B)
+	client := SharedHTTPClient(5 * time.Second)
+
+	// 1. Groq fast lane first (20B -> 120B) for sub-second 3-option replies.
 	groqKey := strings.TrimSpace(os.Getenv("GROQ_API_KEY"))
 	if groqKey == "" {
 		groqKey = strings.TrimSpace(os.Getenv("PERSONAL_OS_OPENAI_API_KEY"))
@@ -86,13 +138,44 @@ func DraftCommentReplies(ctx context.Context, req CommentReplyRequest) (*Comment
 			groqBase = DefaultGroqBaseURL
 		}
 		for _, model := range []string{FallbackGroqModel, DefaultGroqModel} {
-			if replies, err := callOpenAICompatCommentReplies(ctx, client, groqBase, groqKey, model, systemPrompt, string(userPayload)); err == nil && len(replies) > 0 {
-				return &CommentReplyResponse{
+			cdKey := modelCooldownKey(ProviderGroq, groqBase, model)
+			if isModelCoolingDown(cdKey) {
+				continue
+			}
+			replies, err := callOpenAICompatCommentReplies(ctx, client, groqBase, groqKey, model, systemPrompt, string(userPayload))
+			if err == nil && len(replies) > 0 {
+				recordModelSuccess(cdKey)
+				out := &CommentReplyResponse{
 					Replies:  replies,
 					Provider: ProviderGroq,
 					Model:    model,
-				}, nil
+				}
+				setCachedCommentReplies(cKey, out)
+				return out, nil
 			}
+			recordModelFailure(cdKey, statusCodeFromError(err))
+		}
+	}
+
+	// 2. Gemini fast lane backup (flash-lite -> helium, minimal thinking)
+	if geminiKey := strings.TrimSpace(os.Getenv("GEMINI_API_KEY")); geminiKey != "" {
+		for _, model := range []string{DefaultAutoGemini3, DefaultAutoGemini1} {
+			cdKey := modelCooldownKey(ProviderGemini, "", model)
+			if isModelCoolingDown(cdKey) {
+				continue
+			}
+			replies, err := callGeminiCommentReplies(ctx, client, geminiKey, model, systemPrompt, string(userPayload))
+			if err == nil && len(replies) > 0 {
+				recordModelSuccess(cdKey)
+				out := &CommentReplyResponse{
+					Replies:  replies,
+					Provider: ProviderGemini,
+					Model:    model,
+				}
+				setCachedCommentReplies(cKey, out)
+				return out, nil
+			}
+			recordModelFailure(cdKey, statusCodeFromError(err))
 		}
 	}
 
@@ -157,7 +240,7 @@ func callGeminiCommentReplies(ctx context.Context, client *http.Client, apiKey, 
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("gemini status %d", resp.StatusCode)
+		return nil, &upstreamStatusError{provider: ProviderGemini, statusCode: resp.StatusCode}
 	}
 	var decoded struct {
 		Candidates []struct {
@@ -179,7 +262,8 @@ func callGeminiCommentReplies(ctx context.Context, client *http.Client, apiKey, 
 
 func callOpenAICompatCommentReplies(ctx context.Context, client *http.Client, baseURL, apiKey, model, systemPrompt, userJSON string) ([]string, error) {
 	payload := map[string]any{
-		"model": model,
+		"model":      model,
+		"max_tokens": 240,
 		"messages": []map[string]string{
 			{"role": "system", "content": systemPrompt},
 			{"role": "user", "content": userJSON},
@@ -204,7 +288,7 @@ func callOpenAICompatCommentReplies(ctx context.Context, client *http.Client, ba
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("openai-compat status %d", resp.StatusCode)
+		return nil, &upstreamStatusError{provider: "openai-compat", statusCode: resp.StatusCode}
 	}
 	var decoded struct {
 		Choices []struct {

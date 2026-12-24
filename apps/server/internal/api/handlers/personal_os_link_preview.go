@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"net/url"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -17,7 +18,55 @@ import (
 	"golang.org/x/net/html"
 )
 
-const linkPreviewMaxBytes = 256 * 1024
+const (
+	linkPreviewMaxBytes     = 256 * 1024
+	linkPreviewCacheTTL     = 5 * time.Minute
+	linkPreviewCacheMaxSize = 128
+)
+
+type linkPreviewCacheEntry struct {
+	expiresAt time.Time
+	output    LinkPreviewOutput
+}
+
+var (
+	linkPreviewCacheMu sync.RWMutex
+	linkPreviewCache   = make(map[string]linkPreviewCacheEntry)
+)
+
+func getCachedLinkPreview(rawURL string) (LinkPreviewOutput, bool) {
+	now := time.Now()
+	linkPreviewCacheMu.RLock()
+	entry, ok := linkPreviewCache[rawURL]
+	linkPreviewCacheMu.RUnlock()
+	if !ok || !now.Before(entry.expiresAt) {
+		return LinkPreviewOutput{}, false
+	}
+	return entry.output, true
+}
+
+func setCachedLinkPreview(rawURL string, out LinkPreviewOutput) {
+	now := time.Now()
+	linkPreviewCacheMu.Lock()
+	defer linkPreviewCacheMu.Unlock()
+	if len(linkPreviewCache) >= linkPreviewCacheMaxSize {
+		for k, v := range linkPreviewCache {
+			if !now.Before(v.expiresAt) {
+				delete(linkPreviewCache, k)
+			}
+		}
+		if len(linkPreviewCache) >= linkPreviewCacheMaxSize {
+			for k := range linkPreviewCache {
+				delete(linkPreviewCache, k)
+				break
+			}
+		}
+	}
+	linkPreviewCache[rawURL] = linkPreviewCacheEntry{
+		expiresAt: now.Add(linkPreviewCacheTTL),
+		output:    out,
+	}
+}
 
 type LinkPreviewInput struct {
 	Body struct {
@@ -284,6 +333,13 @@ func (h *PersonalOSHandler) handleLinkPreview(ctx context.Context, input *LinkPr
 	if err != nil {
 		return nil, huma.Error422UnprocessableEntity(err.Error())
 	}
+	cacheKey := parsedURL.String()
+	if cached, hit := getCachedLinkPreview(cacheKey); hit {
+		return &cached, nil
+	}
+	if err := h.checkScopedRateLimit("link_preview", input.Body.WorkspaceID, 20, 200, time.Now().UTC()); err != nil {
+		return nil, huma.Error429TooManyRequests(err.Error())
+	}
 
 	reqCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
@@ -317,5 +373,6 @@ func (h *PersonalOSHandler) handleLinkPreview(ctx context.Context, input *LinkPr
 	out.Body.Description = desc
 	out.Body.ImageURL = imgURL
 	out.Body.SiteName = siteName
+	setCachedLinkPreview(cacheKey, *out)
 	return out, nil
 }

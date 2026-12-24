@@ -292,7 +292,7 @@ func NewBotAgentFromEnv() *BotAgent {
 		GroqAPIKey:       groqKey,
 		GroqBaseURL:      strings.TrimRight(groqBase, "/"),
 		OpenRouterAPIKey: strings.TrimSpace(os.Getenv("OPENROUTER_API_KEY")),
-		HTTPClient:       &http.Client{Timeout: 30 * time.Second},
+		HTTPClient:       SharedHTTPClient(25 * time.Second),
 	}
 }
 
@@ -334,7 +334,7 @@ func (b *BotAgent) Chat(ctx context.Context, req BotChatRequest) (*BotChatRespon
 
 	payloadMap := map[string]any{
 		"message": msg,
-		"history": trimBotHistory(req.History, 12),
+		"history": trimBotHistory(req.History, 8),
 		"context": req.Context,
 	}
 	if liveWebContext != "" {
@@ -355,6 +355,97 @@ func (b *BotAgent) Chat(ctx context.Context, req BotChatRequest) (*BotChatRespon
 	}
 
 	simple := audioData == "" && liveWebContext == "" && isSimpleBotQuery(msg)
+	groqBase := b.GroqBaseURL
+	if groqBase == "" {
+		groqBase = DefaultGroqBaseURL
+	}
+
+	// Ultra-fast lane for simple greetings/help/theme/navigation: Groq 20B (~0.35s) wins immediately when configured.
+	if simple && b.GroqAPIKey != "" {
+		cdKey := modelCooldownKey(ProviderGroq, groqBase, FallbackGroqModel)
+		if !isModelCoolingDown(cdKey) {
+			if resp, callErr := b.callOpenAICompat(ctx, ProviderGroq, groqBase, b.GroqAPIKey, FallbackGroqModel, systemPrompt, string(userPayload)); callErr == nil && resp != nil {
+				recordModelSuccess(cdKey)
+				return attachTranscript(resp), nil
+			} else {
+				recordModelFailure(cdKey, statusCodeFromError(callErr))
+			}
+		}
+	}
+
+	// Smart lane hedge: when both Gemini and Groq are configured for text requests, give Gemini a short
+	// head-start (default 400ms) then race Groq LPU in parallel — first live response wins and cancels the other.
+	if audioData == "" && b.GeminiAPIKey != "" && b.GroqAPIKey != "" {
+		primaryGemini := DefaultAutoGemini1
+		primaryLevel := b.ThinkingLevel
+		groqModel := DefaultGroqModel
+		if simple {
+			primaryGemini = DefaultAutoGemini3
+			primaryLevel = "minimal"
+			groqModel = FallbackGroqModel
+		}
+		gKey := modelCooldownKey(ProviderGemini, b.GeminiBaseURL, primaryGemini)
+		qKey := modelCooldownKey(ProviderGroq, groqBase, groqModel)
+		if !isModelCoolingDown(gKey) && !isModelCoolingDown(qKey) {
+			type botRaceRes struct {
+				resp *BotChatResponse
+				err  error
+			}
+			raceCtx, cancel := context.WithCancel(ctx)
+			defer cancel()
+			ch := make(chan botRaceRes, 2)
+			go func() {
+				r, e := b.callGeminiWithLevel(raceCtx, primaryGemini, primaryLevel, systemPrompt, string(userPayload), "", "")
+				if e == nil && r != nil {
+					recordModelSuccess(gKey)
+				} else if raceCtx.Err() == nil {
+					recordModelFailure(gKey, statusCodeFromError(e))
+				}
+				ch <- botRaceRes{resp: r, err: e}
+			}()
+			launched := 1
+			launchGroq := func() {
+				launched = 2
+				go func() {
+					r, e := b.callOpenAICompat(raceCtx, ProviderGroq, groqBase, b.GroqAPIKey, groqModel, systemPrompt, string(userPayload))
+					if e == nil && r != nil {
+						recordModelSuccess(qKey)
+					} else if raceCtx.Err() == nil {
+						recordModelFailure(qKey, statusCodeFromError(e))
+					}
+					ch <- botRaceRes{resp: r, err: e}
+				}()
+			}
+			timer := time.NewTimer(resolveAIHedgeDelay())
+			defer timer.Stop()
+			for finished := 0; finished < launched; {
+				select {
+				case res := <-ch:
+					finished++
+					if res.err == nil && res.resp != nil {
+						cancel()
+						return attachTranscript(res.resp), nil
+					}
+					if launched == 1 {
+						if !timer.Stop() {
+							select {
+							case <-timer.C:
+							default:
+							}
+						}
+						launchGroq()
+					}
+				case <-timer.C:
+					if launched == 1 {
+						launchGroq()
+					}
+				case <-ctx.Done():
+					cancel()
+					return nil, ctx.Err()
+				}
+			}
+		}
+	}
 
 	// 1. Gemini chain:
 	// - Fast lane (simple chat/help/theme/navigation): gemini-3.5-flash-lite (minimal) -> gemini-helium (minimal)
@@ -377,10 +468,16 @@ func (b *BotAgent) Chat(ctx context.Context, req BotChatRequest) (*BotChatRespon
 			}
 		}
 		for _, gm := range geminiModels {
+			cdKey := modelCooldownKey(ProviderGemini, b.GeminiBaseURL, gm.model)
+			if isModelCoolingDown(cdKey) {
+				continue
+			}
 			resp, callErr := b.callGeminiWithLevel(ctx, gm.model, gm.level, systemPrompt, string(userPayload), audioData, audioMime)
 			if callErr == nil && resp != nil {
+				recordModelSuccess(cdKey)
 				return attachTranscript(resp), nil
 			}
+			recordModelFailure(cdKey, statusCodeFromError(callErr))
 		}
 	}
 
@@ -402,10 +499,16 @@ func (b *BotAgent) Chat(ctx context.Context, req BotChatRequest) (*BotChatRespon
 			groqModels = []string{FallbackGroqModel, DefaultGroqModel}
 		}
 		for _, model := range groqModels {
+			cdKey := modelCooldownKey(ProviderGroq, baseURL, model)
+			if isModelCoolingDown(cdKey) {
+				continue
+			}
 			resp, callErr := b.callOpenAICompat(ctx, ProviderGroq, baseURL, b.GroqAPIKey, model, systemPrompt, string(userPayload))
 			if callErr == nil && resp != nil {
+				recordModelSuccess(cdKey)
 				return attachTranscript(resp), nil
 			}
+			recordModelFailure(cdKey, statusCodeFromError(callErr))
 		}
 	}
 
@@ -472,7 +575,7 @@ func (b *BotAgent) transcribeWithGroqWhisper(ctx context.Context, audioBase64, a
 
 	client := b.HTTPClient
 	if client == nil {
-		client = &http.Client{Timeout: 20 * time.Second}
+		client = SharedHTTPClient(10 * time.Second)
 	}
 	httpResp, err := client.Do(httpReq)
 	if err != nil {
@@ -480,7 +583,7 @@ func (b *BotAgent) transcribeWithGroqWhisper(ctx context.Context, audioBase64, a
 	}
 	defer httpResp.Body.Close()
 	if httpResp.StatusCode < 200 || httpResp.StatusCode >= 300 {
-		return "", fmt.Errorf("groq whisper status %d", httpResp.StatusCode)
+		return "", &upstreamStatusError{provider: "groq-whisper", statusCode: httpResp.StatusCode}
 	}
 	var decoded struct {
 		Text string `json:"text"`
@@ -522,6 +625,7 @@ func (b *BotAgent) callGeminiWithLevel(ctx context.Context, model, configuredLev
 	}
 	genCfg := map[string]any{
 		"responseMimeType": "application/json",
+		"maxOutputTokens":  550,
 		"thinkingConfig": map[string]any{
 			"thinkingLevel": level,
 		},
@@ -554,8 +658,8 @@ func (b *BotAgent) callGeminiWithLevel(ctx context.Context, model, configuredLev
 	if strings.TrimSpace(b.GeminiBaseURL) != "" {
 		endpoint = strings.TrimRight(b.GeminiBaseURL, "/") + fmt.Sprintf("/v1beta/models/%s:generateContent?key=%s", model, b.GeminiAPIKey)
 	}
-	// Fail over quickly (9s) to Groq's ~0.7s LPU if Gemini Free Tier stalls.
-	callCtx, cancel := context.WithTimeout(ctx, 9*time.Second)
+	// Fail over quickly (7s) to Groq's ~0.7s LPU if Gemini Free Tier stalls.
+	callCtx, cancel := context.WithTimeout(ctx, 7*time.Second)
 	defer cancel()
 	httpReq, err := http.NewRequestWithContext(callCtx, http.MethodPost, endpoint, bytes.NewReader(raw))
 	if err != nil {
@@ -565,7 +669,7 @@ func (b *BotAgent) callGeminiWithLevel(ctx context.Context, model, configuredLev
 
 	client := b.HTTPClient
 	if client == nil {
-		client = &http.Client{Timeout: 10 * time.Second}
+		client = SharedHTTPClient(8 * time.Second)
 	}
 	httpResp, err := client.Do(httpReq)
 	if err != nil {
@@ -573,7 +677,7 @@ func (b *BotAgent) callGeminiWithLevel(ctx context.Context, model, configuredLev
 	}
 	defer httpResp.Body.Close()
 	if httpResp.StatusCode < 200 || httpResp.StatusCode >= 300 {
-		return nil, fmt.Errorf("gemini bot status %d", httpResp.StatusCode)
+		return nil, &upstreamStatusError{provider: ProviderGemini, statusCode: httpResp.StatusCode}
 	}
 
 	var decoded struct {
@@ -596,7 +700,8 @@ func (b *BotAgent) callGeminiWithLevel(ctx context.Context, model, configuredLev
 
 func (b *BotAgent) callOpenAICompat(ctx context.Context, providerName, baseURL, apiKey, model, systemPrompt, userJSON string) (*BotChatResponse, error) {
 	payload := map[string]any{
-		"model": model,
+		"model":      model,
+		"max_tokens": 550,
 		"messages": []map[string]string{
 			{"role": "system", "content": systemPrompt},
 			{"role": "user", "content": userJSON},
@@ -607,7 +712,9 @@ func (b *BotAgent) callOpenAICompat(ctx context.Context, providerName, baseURL, 
 	if err != nil {
 		return nil, err
 	}
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(baseURL, "/")+"/chat/completions", bytes.NewReader(raw))
+	callCtx, cancel := context.WithTimeout(ctx, 12*time.Second)
+	defer cancel()
+	httpReq, err := http.NewRequestWithContext(callCtx, http.MethodPost, strings.TrimRight(baseURL, "/")+"/chat/completions", bytes.NewReader(raw))
 	if err != nil {
 		return nil, err
 	}
@@ -616,7 +723,7 @@ func (b *BotAgent) callOpenAICompat(ctx context.Context, providerName, baseURL, 
 
 	client := b.HTTPClient
 	if client == nil {
-		client = &http.Client{Timeout: 30 * time.Second}
+		client = SharedHTTPClient(10 * time.Second)
 	}
 	httpResp, err := client.Do(httpReq)
 	if err != nil {
@@ -624,7 +731,7 @@ func (b *BotAgent) callOpenAICompat(ctx context.Context, providerName, baseURL, 
 	}
 	defer httpResp.Body.Close()
 	if httpResp.StatusCode < 200 || httpResp.StatusCode >= 300 {
-		return nil, fmt.Errorf("%s bot status %d", providerName, httpResp.StatusCode)
+		return nil, &upstreamStatusError{provider: providerName, statusCode: httpResp.StatusCode}
 	}
 
 	var decoded struct {

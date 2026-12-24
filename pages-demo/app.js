@@ -216,18 +216,21 @@
 
   function scheduleCloudWorkspaceSave(s) {
     if (!cloudStateHydrated || !s || !s.backend || !s.backend.token || !s.backend.workspaceId) return;
-    const payload = extractCloudStatePayload(s);
-    const hash = JSON.stringify(payload);
-    if (hash === lastCloudStateHash) return;
     if (cloudSaveTimer) clearTimeout(cloudSaveTimer);
+    const wsId = s.backend.workspaceId;
     cloudSaveTimer = setTimeout(() => {
       cloudSaveTimer = null;
+      const latest = loadState();
+      if (!latest || !latest.backend || !latest.backend.token || latest.backend.workspaceId !== wsId) return;
+      const payload = extractCloudStatePayload(latest);
+      const hash = JSON.stringify(payload);
+      if (hash === lastCloudStateHash) return;
       lastCloudStateHash = hash;
       apiFetch('/personal-os/workspace-state', {
         method: 'PUT',
-        body: JSON.stringify({ workspace_id: s.backend.workspaceId, state: payload })
+        body: JSON.stringify({ workspace_id: wsId, state: payload })
       }).catch(() => {});
-    }, 600);
+    }, 900);
   }
 
   let _syncStatePromise = null;
@@ -722,31 +725,42 @@
     return { token, workspaceId };
     }
   
+  let _lastWakeToastMs = 0;
+  function maybeToastWaking(attemptNum, maxTries) {
+    const now = Date.now();
+    if (now - _lastWakeToastMs < 8000) return;
+    _lastWakeToastMs = now;
+    toast(`Waking up server… retrying (${attemptNum}/${maxTries})`, false);
+  }
+
   async function apiFetch(path, options, attempt) {
     const opts = Object.assign({}, options || {});
     opts.headers = Object.assign({ 'Content-Type': 'application/json' }, opts.headers || {});
+    const method = String(opts.method || 'GET').toUpperCase();
+    const isIdempotent = method === 'GET' || method === 'HEAD' || method === 'OPTIONS';
     const state = loadState();
     if (state.backend && state.backend.token && !opts.headers.Authorization) {
       opts.headers.Authorization = 'Bearer ' + state.backend.token;
     }
     const tries = attempt || 0;
-    const maxColdStartTries = 8;
+    const maxColdStartTries = isIdempotent ? 5 : 1;
+    const retryDelay = () => Math.min(8000, Math.round(1200 * Math.pow(1.6, tries) + Math.random() * 600));
     let res;
     try {
       res = await fetch(BACKEND_API_BASE + path, opts);
     } catch (err) {
-      if (tries < maxColdStartTries) {
-        toast(`Waking up server… retrying (${tries + 1}/${maxColdStartTries})`, false);
-        await new Promise(resolve => setTimeout(resolve, Math.min(6000, 2500 + tries * 1000)));
+      if (isIdempotent && tries < maxColdStartTries) {
+        maybeToastWaking(tries + 1, maxColdStartTries);
+        await new Promise(resolve => setTimeout(resolve, retryDelay()));
         return apiFetch(path, options, tries + 1);
       }
-      throw new Error('Server is still waking up — please try again in a few seconds.');
+      throw new Error('Server is temporarily unreachable — please try again in a few seconds.');
     }
     const ct = (res.headers.get('content-type') || '').toLowerCase();
     const isJsonError = ct.includes('json');
-    if ((res.status === 502 || res.status === 503 || res.status === 504) && !isJsonError && tries < maxColdStartTries) {
-      toast(`Waking up server… retrying (${tries + 1}/${maxColdStartTries})`, false);
-      await new Promise(resolve => setTimeout(resolve, Math.min(6000, 2500 + tries * 1000)));
+    if ((res.status === 502 || res.status === 503 || res.status === 504) && !isJsonError && isIdempotent && tries < maxColdStartTries) {
+      maybeToastWaking(tries + 1, maxColdStartTries);
+      await new Promise(resolve => setTimeout(resolve, retryDelay()));
       return apiFetch(path, options, tries + 1);
     }
     if (res.status === 401 && tries === 0) {
@@ -775,19 +789,19 @@
     return res;
   }
 
+  let _lastWakePingMs = 0;
   function wakeBackend() {
     try {
-      const state = loadState();
-      if (state.backend && state.backend.token) {
-        fetch(BACKEND_API_BASE + '/workspaces', {
-          method: 'GET',
-          headers: { Authorization: 'Bearer ' + state.backend.token }
-        }).catch(() => {});
-      }
+      const now = Date.now();
+      if (now - _lastWakePingMs < 30000) return;
+      _lastWakePingMs = now;
+      fetch(BACKEND_API_BASE + '/health', { method: 'GET', cache: 'no-store' }).catch(() => {});
     } catch (e) {}
   }
 
-  async function uploadMediaViaProxy(file, workspaceId, token, opts) {
+  let _directUploadBypassedForSession = false;
+
+  async function uploadMediaViaProxy(file, workspaceId, token, opts, retriedAuth) {
     const fd = new FormData();
     fd.append('workspace_id', workspaceId);
     fd.append('file', file, file.name || 'upload');
@@ -799,6 +813,12 @@
       headers: token ? { Authorization: 'Bearer ' + token } : {},
       body: fd
     });
+    if (res.status === 401 && !retriedAuth) {
+      const fresh = loadState();
+      if (fresh.backend) { delete fresh.backend.token; saveState(fresh); }
+      const refreshed = await ensureBackendSession();
+      return uploadMediaViaProxy(file, refreshed.workspaceId, refreshed.token, opts, true);
+    }
     if (!res.ok) {
       const body = await res.json().catch(() => ({}));
       throw new Error(body.detail || body.message || ('Media upload failed (' + res.status + ')'));
@@ -809,6 +829,10 @@
   async function uploadMedia(file, options) {
     const { token, workspaceId } = await ensureBackendSession();
     const opts = options || {};
+    if (_directUploadBypassedForSession) {
+      const done = await uploadMediaViaProxy(file, workspaceId, token, opts);
+      return await waitForVideoAnalysis(done, workspaceId, file);
+    }
     try {
       const session = await apiFetch('/media/upload-session', {
         method: 'POST',
@@ -843,8 +867,8 @@
       }).then(r => r.json());
       return await waitForVideoAnalysis(done, workspaceId, file);
     } catch (directErr) {
-      // Cross-origin S3/R2 presigned PUT fails with "Failed to fetch" if bucket CORS isn't set for liftx.me.
-      // Automatically fall back to Render's authenticated multipart proxy upload (/api/v1/media/upload).
+      // Remember CORS/network failures for this session so subsequent photos skip the wasted round-trip.
+      _directUploadBypassedForSession = true;
       const done = await uploadMediaViaProxy(file, workspaceId, token, opts);
       return await waitForVideoAnalysis(done, workspaceId, file);
     }
@@ -857,8 +881,9 @@
     const initStatus = String((uploaded && uploaded.analysis_status) || '').toLowerCase();
     if (initStatus === 'ready') return uploaded;
     toast('Analyzing video before publishing…');
-    for (let i = 0; i < 30; i++) {
-      await new Promise(r => setTimeout(r, 1500));
+    for (let i = 0; i < 24; i++) {
+      const waitMs = Math.min(4000, 1500 + i * 200) + Math.floor(Math.random() * 250);
+      await new Promise(r => setTimeout(r, waitMs));
       try {
         const res = await apiFetch('/media/' + encodeURIComponent(mediaId) + '?workspace_id=' + encodeURIComponent(workspaceId), { method: 'GET' });
         const item = await res.json();
