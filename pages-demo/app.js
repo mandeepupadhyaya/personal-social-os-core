@@ -194,6 +194,7 @@
     };
   }
 
+  let lastMinimalSessionJSON = '';
   function persistMinimalAuthSession(s) {
     try {
       // Keep zero workspace data in browser localStorage; persist only minimal auth session pointer.
@@ -204,7 +205,10 @@
         auth: s.auth || null,
         backend: s.backend || null
       };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(minimal));
+      const serialized = JSON.stringify(minimal);
+      if (serialized === lastMinimalSessionJSON) return;
+      lastMinimalSessionJSON = serialized;
+      localStorage.setItem(STORAGE_KEY, serialized);
       if (typeof document !== 'undefined') {
         const isSignedInFlag = Boolean(s && (s.sessionActive || (s.auth && s.auth.signedIn)));
         document.cookie = isSignedInFlag
@@ -307,7 +311,10 @@
   }
 
   function applyTheme(theme) {
-    if (theme === 'dark') {
+    const isDark = theme === 'dark';
+    const curDark = document.documentElement.dataset.theme === 'dark';
+    if (isDark === curDark) return;
+    if (isDark) {
       document.documentElement.dataset.theme = 'dark';
     } else {
       delete document.documentElement.dataset.theme;
@@ -332,8 +339,9 @@
     el.textContent = msg;
     container.appendChild(el);
     setTimeout(() => {
-      el.remove();
-    }, isError ? 7500 : 3400);
+      el.classList.add('toast-exit');
+      setTimeout(() => { el.remove(); }, 200);
+    }, isError ? 7500 : 3200);
   }
 
   function addAudit(action, detail) {

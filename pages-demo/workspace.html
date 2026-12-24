@@ -28,7 +28,7 @@
   </script>
   <meta name="description" content="LIFTX Workspace — compose, adapt, schedule, and measure content across LinkedIn, X, Instagram, Threads, and Facebook.">
   <link rel="apple-touch-icon" href="liftx-favicon.png">
-  <link rel="stylesheet" href="styles.css?v=20261225b">
+  <link rel="stylesheet" href="styles.css?v=20261225c">
   <style>
     /* LIFTX v2 — Collapsible Slim-Rail Shell + Graph-First Portfolio Dashboard */
     :root {
@@ -197,9 +197,10 @@
       position: absolute; top: calc(100% + 12px); right: 0; width: 224px;
       background: var(--lx-surface); border: 1px solid var(--lx-border);
       border-radius: 14px; box-shadow: 0 18px 44px rgba(15, 23, 42, 0.16);
-      padding: 6px; display: none; z-index: 80;
+      padding: 6px; display: none; z-index: 80; transform-origin: top right;
     }
-    .lx-profile-menu.open { display: block; }
+    .lx-profile-menu.open { display: block; animation: lxMenuPop 0.14s cubic-bezier(0.22, 1, 0.36, 1) both; }
+    @keyframes lxMenuPop { from { opacity: 0; transform: translateY(-4px) scale(0.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
     .lx-profile-menu::before {
       content: ''; position: absolute; top: -7px; right: 20px;
       width: 12px; height: 12px; background: var(--lx-surface);
@@ -407,7 +408,7 @@
 <body>
   <div id="workspace-app"></div>
   <div id="alex-root" class="alex-dock"></div>
-  <script src="app.js?v=20261225a"></script>
+  <script src="app.js?v=20261225c"></script>
   <script>
     (function () {
       const A = window.App;
@@ -3697,13 +3698,18 @@
         if (sideBg) sideBg.onclick = () => { sidebarOpen = false; render(); };
 
         const profBtn = document.getElementById('profile-menu-btn');
-        if (profBtn) profBtn.onclick = (e) => { e.stopPropagation(); popoverOpen = !popoverOpen; render(); };
         const closePopoverNow = () => {
           popoverOpen = false;
           const pop = document.getElementById('profile-popover');
           if (pop) pop.classList.remove('open');
-          const pBtn = document.getElementById('profile-menu-btn');
-          if (pBtn) pBtn.setAttribute('aria-expanded', 'false');
+          if (profBtn) profBtn.setAttribute('aria-expanded', 'false');
+        };
+        if (profBtn) profBtn.onclick = (e) => {
+          e.stopPropagation();
+          popoverOpen = !popoverOpen;
+          const pop = document.getElementById('profile-popover');
+          if (pop) pop.classList.toggle('open', popoverOpen);
+          profBtn.setAttribute('aria-expanded', String(popoverOpen));
         };
         const popProf = document.getElementById('pop-profile');
         if (popProf) popProf.onclick = () => { closePopoverNow(); A.openProfileModal(render); };
@@ -5294,6 +5300,10 @@
 
       let lastRenderedSpace = null;
       function renderApp() {
+        if (typeof subRenderTimer !== 'undefined' && subRenderTimer) {
+          clearTimeout(subRenderTimer);
+          subRenderTimer = null;
+        }
         const s = A.getState();
         A.applyTheme(s.theme);
         const spaceChanged = lastRenderedSpace !== null && lastRenderedSpace !== space;
@@ -5357,10 +5367,25 @@
           if (changed) render();
         }, 120);
       });
-      document.addEventListener('click', () => { if (popoverOpen) { popoverOpen = false; render(); } });
+      document.addEventListener('click', () => {
+        if (popoverOpen) {
+          popoverOpen = false;
+          const pop = document.getElementById('profile-popover');
+          const pBtn = document.getElementById('profile-menu-btn');
+          if (pop) pop.classList.remove('open');
+          if (pBtn) pBtn.setAttribute('aria-expanded', 'false');
+        }
+      });
       document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
-          if (popoverOpen) { popoverOpen = false; render(); return; }
+          if (popoverOpen) {
+            popoverOpen = false;
+            const pop = document.getElementById('profile-popover');
+            const pBtn = document.getElementById('profile-menu-btn');
+            if (pop) pop.classList.remove('open');
+            if (pBtn) pBtn.setAttribute('aria-expanded', 'false');
+            return;
+          }
           if (typeof alexState !== 'undefined' && alexState.open) { alexState.open = false; if (typeof renderAlex === 'function') renderAlex(); return; }
         }
         if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openCommandPalette(); return; }
