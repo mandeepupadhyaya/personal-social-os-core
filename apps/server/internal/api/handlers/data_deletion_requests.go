@@ -458,7 +458,7 @@ func (h *DataDeletionRequestHandler) adminList(ctx context.Context, input *Admin
 		CacheControl: "no-store, no-cache, must-revalidate",
 		Pragma:       "no-cache",
 	}
-	out.Body.PendingCount = pendingCount
+	out.Body.PendingCount = int(pendingCount)
 	out.Body.Requests = rows
 	return out, nil
 }
