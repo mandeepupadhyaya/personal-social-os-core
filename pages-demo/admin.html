@@ -17,7 +17,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=20261225f">
+  <link rel="stylesheet" href="styles.css?v=20261225g">
   <style>
     .admin-shell { max-width: 1120px; margin: 0 auto; padding: 28px 20px 64px; }
     .admin-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 22px; }
@@ -40,7 +40,20 @@
     .admin-table tr:last-child td { border-bottom: none; }
     .admin-plat-tag { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; margin: 2px 4px 2px 0; background: rgba(37, 99, 235, 0.1); color: var(--accent, #2563eb); }
     .admin-badge { display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; background: rgba(16, 185, 129, 0.14); color: #059669; margin-left: 6px; }
-    @media (max-width: 640px) { .admin-table { min-width: 500px; font-size: 12.5px; } .admin-table th, .admin-table td { padding: 9px 10px; } }
+    .admin-menu { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px; margin-bottom: 18px; border-radius: 14px; border: 1px solid var(--border); background: var(--surface); }
+    .admin-menu-btn { display: inline-flex; align-items: center; gap: 7px; padding: 8px 14px; border-radius: 10px; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; transition: background 0.15s ease, color 0.15s ease; }
+    .admin-menu-btn:hover { color: var(--text, var(--ink)); background: var(--bg); }
+    .admin-menu-btn.active { background: var(--accent, #2563eb); color: #fff; }
+    .admin-menu-count { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; font-size: 11px; font-weight: 700; background: rgba(100, 116, 139, 0.16); color: inherit; }
+    .admin-menu-count.alert { background: rgba(245, 158, 11, 0.2); color: #B45309; }
+    .admin-menu-btn.active .admin-menu-count { background: rgba(255, 255, 255, 0.24); color: #fff; }
+    .admin-fb-card { padding: 14px 16px; border-radius: 12px; border: 1px solid var(--border); background: var(--bg); display: grid; gap: 8px; }
+    .admin-fb-msg { font-size: 13.5px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; color: var(--text, var(--ink)); }
+    .admin-cat-tag { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; }
+    .admin-cat-tag.bug { background: rgba(239, 68, 68, 0.12); color: #DC2626; }
+    .admin-cat-tag.feature { background: rgba(37, 99, 235, 0.12); color: #2563EB; }
+    .admin-cat-tag.other { background: rgba(100, 116, 139, 0.14); color: #475569; }
+    @media (max-width: 640px) { .admin-table { min-width: 500px; font-size: 12.5px; } .admin-table th, .admin-table td { padding: 9px 10px; } .admin-menu-btn { padding: 7px 10px; font-size: 12.5px; } }
     .admin-empty { text-align: center; padding: 48px 20px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
   </style>
 </head>
@@ -65,11 +78,19 @@
     </div>
   </main>
 
-  <script src="app.js?v=20261225f"></script>
+  <script src="app.js?v=20261225g"></script>
   <script>
     (function () {
       var SA = window.SocialAgent;
       var latestData = null;
+      var latestDelReq = { pending_count: 0, requests: [] };
+      var latestFeedback = { total_count: 0, new_count: 0, resolved_count: 0, items: [] };
+      var adminTab = (function () {
+        var h = String(window.location.hash || '').replace(/^#/, '').toLowerCase();
+        return ['overview', 'users', 'feedback', 'deletions', 'activity'].indexOf(h) !== -1 ? h : 'overview';
+      })();
+      var adminFeedbackFilter = 'all';
+      var adminFeedbackSearch = '';
 
       var PLATFORM_LABELS = {
         linkedin: 'LinkedIn',
@@ -191,8 +212,54 @@
         }).join('');
       }
 
-      function renderDashboard(data, delReqData) {
+      function renderFeedbackCards(fbData, filter, query) {
+        var list = (fbData && Array.isArray(fbData.items)) ? fbData.items : [];
+        var q = String(query || '').trim().toLowerCase();
+        var filtered = list.filter(function (f) {
+          if (filter === 'new' && f.status === 'resolved') return false;
+          if (filter === 'resolved' && f.status !== 'resolved') return false;
+          if (!q) return true;
+          var hay = ((f.message || '') + ' ' + (f.user_email || '') + ' ' + (f.user_name || '') + ' ' + (f.category || '') + ' ' + (f.page || '')).toLowerCase();
+          return hay.indexOf(q) !== -1;
+        });
+        if (!filtered.length) {
+          return '<div class="muted" style="text-align:center;padding:28px 16px;">' + (list.length ? 'No feedback matches this filter.' : 'No feedback submitted yet. Reports sent via the workspace Feedback button will appear here automatically.') + '</div>';
+        }
+        return '<div style="display:grid;gap:10px;">' + filtered.map(function (f) {
+          var isResolved = f.status === 'resolved';
+          var cat = String(f.category || 'bug').toLowerCase();
+          var catCls = cat === 'bug' ? 'bug' : (cat === 'feature' || cat === 'idea' ? 'feature' : 'other');
+          var who = f.user_name || f.user_email || f.user_id || 'Unknown user';
+          var statusPill = isResolved
+            ? '<span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(16,185,129,0.14);color:#059669;">Resolved</span>'
+            : '<span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(245,158,11,0.18);color:#B45309;">New</span>';
+          return '<article class="admin-fb-card">'
+            + '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">'
+              + '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">'
+                + '<span class="admin-cat-tag ' + catCls + '">' + SA.escapeHtml(cat) + '</span>'
+                + statusPill
+                + '<span class="admin-plat-tag" style="margin:0;">' + SA.escapeHtml(f.page || 'workspace') + '</span>'
+                + '<strong style="font-size:13px;">' + SA.escapeHtml(who) + '</strong>'
+                + (f.user_email && who !== f.user_email ? '<span class="muted small">' + SA.escapeHtml(f.user_email) + '</span>' : '')
+              + '</div>'
+              + '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">'
+                + '<span class="muted small">' + SA.escapeHtml(fmtDate(f.created_at)) + '</span>'
+                + '<button type="button" class="btn btn-sm' + (isResolved ? '' : ' btn-primary') + '" data-fb-toggle="' + SA.escapeHtml(f.id) + '" data-fb-next="' + (isResolved ? 'new' : 'resolved') + '">' + (isResolved ? 'Reopen' : 'Mark Resolved') + '</button>'
+              + '</div>'
+            + '</div>'
+            + '<div class="admin-fb-msg">' + SA.escapeHtml(f.message || '') + '</div>'
+            + ((f.resolved_at || f.user_agent) ? '<div class="muted small" style="display:flex;gap:12px;flex-wrap:wrap;">'
+              + (f.resolved_at ? '<span>Resolved ' + SA.escapeHtml(fmtDate(f.resolved_at)) + (f.resolved_by ? ' by ' + SA.escapeHtml(f.resolved_by) : '') + '</span>' : '')
+              + (f.user_agent ? '<span title="' + SA.escapeHtml(f.user_agent) + '">Client: ' + SA.escapeHtml(String(f.user_agent).slice(0, 72)) + (String(f.user_agent).length > 72 ? '…' : '') + '</span>' : '')
+            + '</div>' : '')
+          + '</article>';
+        }).join('') + '</div>';
+      }
+
+      function renderDashboard(data, delReqData, fbData) {
         latestData = data;
+        latestDelReq = delReqData || { pending_count: 0, requests: [] };
+        latestFeedback = fbData || { total_count: 0, new_count: 0, resolved_count: 0, items: [] };
         var updatedEl = document.getElementById('admin-updated-at');
         if (updatedEl) updatedEl.textContent = 'Last refreshed ' + fmtDate(data.generated_at);
 
@@ -218,29 +285,49 @@
             }).join('')
           : '<tr><td colspan="4" class="muted" style="text-align:center;padding:24px;">No recent sign-ins recorded.</td></tr>';
 
-        document.getElementById('admin-content').innerHTML =
+        var fbNewCount = Number(latestFeedback.new_count || 0);
+        var ddrPendingCount = Number(latestDelReq.pending_count || 0);
+        var userCount = data.users ? data.users.length : 0;
+
+        var menuHtml =
+          '<nav class="admin-menu" role="tablist" aria-label="Admin sections">' +
+            '<button type="button" role="tab" aria-selected="' + (adminTab === 'overview') + '" class="admin-menu-btn' + (adminTab === 'overview' ? ' active' : '') + '" data-admin-tab="overview">Overview</button>' +
+            '<button type="button" role="tab" aria-selected="' + (adminTab === 'users') + '" class="admin-menu-btn' + (adminTab === 'users' ? ' active' : '') + '" data-admin-tab="users">Users <span class="admin-menu-count">' + userCount + '</span></button>' +
+            '<button type="button" role="tab" aria-selected="' + (adminTab === 'feedback') + '" class="admin-menu-btn' + (adminTab === 'feedback' ? ' active' : '') + '" data-admin-tab="feedback">Feedback <span class="admin-menu-count' + (fbNewCount > 0 ? ' alert' : '') + '">' + fbNewCount + '</span></button>' +
+            '<button type="button" role="tab" aria-selected="' + (adminTab === 'deletions') + '" class="admin-menu-btn' + (adminTab === 'deletions' ? ' active' : '') + '" data-admin-tab="deletions">Data Deletion <span class="admin-menu-count' + (ddrPendingCount > 0 ? ' alert' : '') + '">' + ddrPendingCount + '</span></button>' +
+            '<button type="button" role="tab" aria-selected="' + (adminTab === 'activity') + '" class="admin-menu-btn' + (adminTab === 'activity' ? ' active' : '') + '" data-admin-tab="activity">Activity</button>' +
+          '</nav>';
+
+        var overviewHtml =
           '<div class="admin-kpi-grid">' +
             '<div class="admin-kpi"><div class="admin-kpi-label">Total Users</div><div class="admin-kpi-value">' + Number(data.total_users || 0) + '</div><div class="admin-kpi-sub">All registered accounts</div></div>' +
             '<div class="admin-kpi"><div class="admin-kpi-label">Active (7 Days)</div><div class="admin-kpi-value">' + Number(data.active_users_7d || 0) + '</div><div class="admin-kpi-sub">Unique signed-in users</div></div>' +
             '<div class="admin-kpi"><div class="admin-kpi-label">Active (30 Days)</div><div class="admin-kpi-value">' + Number(data.active_users_30d || 0) + '</div><div class="admin-kpi-sub">Monthly active users</div></div>' +
-            '<div class="admin-kpi"><div class="admin-kpi-label">New Sign-Ups (7d)</div><div class="admin-kpi-value">' + Number(data.new_users_7d || 0) + '</div><div class="admin-kpi-sub">Joined this week</div></div>' +
+            '<div class="admin-kpi"><div class="admin-kpi-label">New Feedback</div><div class="admin-kpi-value">' + fbNewCount + '</div><div class="admin-kpi-sub">' + Number(latestFeedback.total_count || 0) + ' total reports</div></div>' +
             '<div class="admin-kpi"><div class="admin-kpi-label">Connected Channels</div><div class="admin-kpi-value">' + Number(data.active_social_accounts || 0) + '</div><div class="admin-kpi-sub">Active OAuth links</div></div>' +
           '</div>' +
-
           '<section class="admin-section">' +
             '<div class="admin-section-head"><h2 style="margin:0;font-size:16px;">Connected Accounts by Platform</h2></div>' +
             '<div class="admin-pills">' + pillsHtml + '</div>' +
           '</section>' +
-
           '<section class="admin-section">' +
             '<div class="admin-section-head">' +
-              '<h2 style="margin:0;font-size:16px;">Registered Users (' + (data.users ? data.users.length : 0) + ')</h2>' +
+              '<h2 style="margin:0;font-size:16px;">Latest Feedback (' + fbNewCount + ' New)</h2>' +
+              '<button type="button" class="btn btn-sm btn-primary" data-admin-tab="feedback">Open Feedback Inbox →</button>' +
+            '</div>' +
+            renderFeedbackCards({ items: (latestFeedback.items || []).slice(0, 3) }, 'all', '') +
+          '</section>';
+
+        var usersHtml =
+          '<section class="admin-section">' +
+            '<div class="admin-section-head">' +
+              '<h2 style="margin:0;font-size:16px;">Registered Users (' + userCount + ')</h2>' +
               '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">' +
                 '<div class="admin-pills" role="group" aria-label="Filter users">' +
-                  '<button type="button" class="btn btn-sm btn-primary" data-admin-ufilter="all">All</button>' +
-                  '<button type="button" class="btn btn-sm" data-admin-ufilter="connected">With Channels</button>' +
-                  '<button type="button" class="btn btn-sm" data-admin-ufilter="unconnected">No Channels</button>' +
-                  '<button type="button" class="btn btn-sm" data-admin-ufilter="admins">Admins</button>' +
+                  '<button type="button" class="btn btn-sm' + (adminUserFilter === 'all' ? ' btn-primary' : '') + '" data-admin-ufilter="all">All</button>' +
+                  '<button type="button" class="btn btn-sm' + (adminUserFilter === 'connected' ? ' btn-primary' : '') + '" data-admin-ufilter="connected">With Channels</button>' +
+                  '<button type="button" class="btn btn-sm' + (adminUserFilter === 'unconnected' ? ' btn-primary' : '') + '" data-admin-ufilter="unconnected">No Channels</button>' +
+                  '<button type="button" class="btn btn-sm' + (adminUserFilter === 'admins' ? ' btn-primary' : '') + '" data-admin-ufilter="admins">Admins</button>' +
                 '</div>' +
                 '<input class="input" id="admin-user-search" type="search" placeholder="Search by name, email, sign-in, or platform…" style="max-width:260px;">' +
                 '<button type="button" class="btn btn-sm" id="admin-export-users-csv">Export CSV</button>' +
@@ -252,21 +339,39 @@
                 '<tbody id="admin-users-tbody">' + renderUsersRows(data.users, '') + '</tbody>' +
               '</table>' +
             '</div>' +
-          '</section>' +
+          '</section>';
 
+        var feedbackHtml =
           '<section class="admin-section">' +
             '<div class="admin-section-head">' +
-              '<h2 style="margin:0;font-size:16px;">Data Deletion Requests (' + Number((delReqData && delReqData.pending_count) || 0) + ' Pending)</h2>' +
+              '<h2 style="margin:0;font-size:16px;">User Feedback &amp; Bug Reports (' + Number(latestFeedback.total_count || 0) + ')</h2>' +
+              '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">' +
+                '<div class="admin-pills" role="group" aria-label="Filter feedback">' +
+                  '<button type="button" class="btn btn-sm' + (adminFeedbackFilter === 'all' ? ' btn-primary' : '') + '" data-fb-filter="all">All (' + Number(latestFeedback.total_count || 0) + ')</button>' +
+                  '<button type="button" class="btn btn-sm' + (adminFeedbackFilter === 'new' ? ' btn-primary' : '') + '" data-fb-filter="new">New (' + fbNewCount + ')</button>' +
+                  '<button type="button" class="btn btn-sm' + (adminFeedbackFilter === 'resolved' ? ' btn-primary' : '') + '" data-fb-filter="resolved">Resolved (' + Number(latestFeedback.resolved_count || 0) + ')</button>' +
+                '</div>' +
+                '<input class="input" id="admin-fb-search" type="search" value="' + SA.escapeHtml(adminFeedbackSearch) + '" placeholder="Search feedback, user, page…" style="max-width:240px;">' +
+              '</div>' +
+            '</div>' +
+            '<div id="admin-fb-list">' + renderFeedbackCards(latestFeedback, adminFeedbackFilter, adminFeedbackSearch) + '</div>' +
+          '</section>';
+
+        var deletionsHtml =
+          '<section class="admin-section">' +
+            '<div class="admin-section-head">' +
+              '<h2 style="margin:0;font-size:16px;">Data Deletion Requests (' + ddrPendingCount + ' Pending)</h2>' +
               '<span class="muted small">Review copy requests &amp; approve erasure</span>' +
             '</div>' +
             '<div class="admin-table-wrap">' +
               '<table class="admin-table">' +
                 '<thead><tr><th>Requester &amp; Note</th><th>Data Copy</th><th>Status</th><th>Submitted</th><th>Actions</th></tr></thead>' +
-                '<tbody id="admin-ddr-tbody">' + renderDeletionRequestsRows(delReqData) + '</tbody>' +
+                '<tbody id="admin-ddr-tbody">' + renderDeletionRequestsRows(latestDelReq) + '</tbody>' +
               '</table>' +
             '</div>' +
-          '</section>' +
+          '</section>';
 
+        var activityHtml =
           '<section class="admin-section">' +
             '<div class="admin-section-head"><h2 style="margin:0;font-size:16px;">Recent Sign-In Activity</h2><span class="muted small">Swipe table on small screens →</span></div>' +
             '<div class="admin-table-wrap">' +
@@ -276,6 +381,60 @@
               '</table>' +
             '</div>' +
           '</section>';
+
+        var panelHtml = adminTab === 'users' ? usersHtml
+          : (adminTab === 'feedback' ? feedbackHtml
+            : (adminTab === 'deletions' ? deletionsHtml
+              : (adminTab === 'activity' ? activityHtml : overviewHtml)));
+
+        document.getElementById('admin-content').innerHTML = menuHtml + panelHtml;
+
+        document.querySelectorAll('[data-admin-tab]').forEach(function (tb) {
+          tb.onclick = function () {
+            adminTab = tb.dataset.adminTab || 'overview';
+            try { history.replaceState(null, '', '#' + adminTab); } catch (e) {}
+            renderDashboard(latestData, latestDelReq, latestFeedback);
+          };
+        });
+
+        var rerenderFb = function () {
+          var box = document.getElementById('admin-fb-list');
+          if (box) box.innerHTML = renderFeedbackCards(latestFeedback, adminFeedbackFilter, adminFeedbackSearch);
+          bindFeedbackToggleButtons();
+        };
+        function bindFeedbackToggleButtons() {
+          document.querySelectorAll('[data-fb-toggle]').forEach(function (btn) {
+            btn.onclick = async function () {
+              var id = btn.dataset.fbToggle;
+              var nextStatus = btn.dataset.fbNext || 'resolved';
+              btn.disabled = true;
+              try {
+                var res = await SA.resolveAdminFeedback(id, nextStatus);
+                var updated = res && res.item;
+                if (updated && Array.isArray(latestFeedback.items)) {
+                  latestFeedback.items = latestFeedback.items.map(function (it) { return it.id === id ? updated : it; });
+                  latestFeedback.new_count = latestFeedback.items.filter(function (it) { return it.status !== 'resolved'; }).length;
+                  latestFeedback.resolved_count = latestFeedback.items.filter(function (it) { return it.status === 'resolved'; }).length;
+                }
+                SA.toast(nextStatus === 'resolved' ? 'Feedback marked resolved' : 'Feedback reopened');
+                renderDashboard(latestData, latestDelReq, latestFeedback);
+              } catch (e) {
+                btn.disabled = false;
+                SA.toast((e && e.message) || 'Could not update feedback status.', true);
+              }
+            };
+          });
+        }
+        bindFeedbackToggleButtons();
+        document.querySelectorAll('[data-fb-filter]').forEach(function (fbBtn) {
+          fbBtn.onclick = function () {
+            adminFeedbackFilter = fbBtn.dataset.fbFilter || 'all';
+            document.querySelectorAll('[data-fb-filter]').forEach(function (o) { o.classList.toggle('btn-primary', o === fbBtn); });
+            rerenderFb();
+          };
+        });
+        var fbSearchEl = document.getElementById('admin-fb-search');
+        if (fbSearchEl) fbSearchEl.oninput = function () { adminFeedbackSearch = fbSearchEl.value; rerenderFb(); };
 
         var searchEl = document.getElementById('admin-user-search');
         var rerenderUsers = function () {
@@ -422,9 +581,12 @@
         var btn = document.getElementById('admin-refresh-btn');
         if (btn) { btn.disabled = true; btn.textContent = 'Refreshing…'; }
         try {
-          var data = await SA.fetchAdminOverview();
-          var delReqData = await SA.fetchAdminDataDeletionRequests().catch(function () { return { pending_count: 0, requests: [] }; });
-          renderDashboard(data, delReqData);
+          var results = await Promise.all([
+            SA.fetchAdminOverview(),
+            SA.fetchAdminDataDeletionRequests().catch(function () { return { pending_count: 0, requests: [] }; }),
+            SA.fetchAdminFeedback ? SA.fetchAdminFeedback().catch(function () { return { total_count: 0, new_count: 0, resolved_count: 0, items: [] }; }) : Promise.resolve({ total_count: 0, new_count: 0, resolved_count: 0, items: [] })
+          ]);
+          renderDashboard(results[0], results[1], results[2]);
         } catch (err) {
           if (err && (err.status === 401 || err.status === 403)) {
             renderDenied('Access denied. This page is restricted to verified LIFTX administrators.', false);
