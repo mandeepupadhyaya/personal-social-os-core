@@ -28,7 +28,6 @@ type TextVariantRequest struct {
 	SourceTitle        string            `json:"source_title"`
 	SourceNotes        string            `json:"source_notes,omitempty" required:"false"`
 	Category           string            `json:"category,omitempty" required:"false"`
-	Tone               string            `json:"tone,omitempty" required:"false"`
 	Platforms          []string          `json:"platforms"`
 	HasAuthenticMedia  bool              `json:"has_authentic_media" required:"false"`
 	PublishedPostCount int               `json:"published_post_count,omitempty" required:"false"`

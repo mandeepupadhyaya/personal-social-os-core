@@ -408,7 +408,7 @@
 <body>
   <div id="workspace-app"></div>
   <div id="alex-root" class="alex-dock"></div>
-  <script src="app.js?v=20261225e"></script>
+  <script src="app.js?v=20261225f"></script>
   <script>
     (function () {
       const A = window.App;
@@ -520,7 +520,6 @@
         category: 'Achievement',
         composerMode: 'single',
         aiAdapt: true,
-        tone: 'auto',
         headline: '',
         body: '',
         threadPosts: [
@@ -560,7 +559,6 @@
             category: draft.category,
             composerMode: draft.composerMode,
             aiAdapt: draft.aiAdapt,
-            tone: draft.tone || 'auto',
             headline: draft.headline,
             body: draft.body,
             threadPosts: draft.threadPosts,
@@ -602,7 +600,7 @@
       try {
         const savedDraft = JSON.parse(localStorage.getItem(ACTIVE_DRAFT_KEY) || 'null');
         if (savedDraft && typeof savedDraft === 'object') {
-          ['category','composerMode','aiAdapt','tone','headline','body','threadPosts','targetPlatforms','previewPlatform','captions','skipped','scheduledFor','storyText','storyFont','storyTheme','storyLinkLabel','storyLinkUrl','autoComment','showAutoComment','linkUrl','linkInFirstComment'].forEach(k => {
+          ['category','composerMode','aiAdapt','headline','body','threadPosts','targetPlatforms','previewPlatform','captions','skipped','scheduledFor','storyText','storyFont','storyTheme','storyLinkLabel','storyLinkUrl','autoComment','showAutoComment','linkUrl','linkInFirstComment'].forEach(k => {
             if (savedDraft[k] !== undefined && savedDraft[k] !== null) draft[k] = savedDraft[k];
           });
         }
@@ -1431,17 +1429,7 @@
                   <button type="button" class="btn btn-sm" id="tb-save-lib">Save Draft</button>
                   <span id="saved-status" class="small muted">${esc(savedLabel)}</span>
                 </div>
-                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                  <select id="ai-tone-select" class="input" aria-label="AI adaptation tone" style="height:36px;min-height:36px;padding:0 10px;font-size:12.5px;width:auto;">
-                    <option value="auto" ${(draft.tone || 'auto') === 'auto' ? 'selected' : ''}>Tone: Auto</option>
-                    <option value="founder" ${draft.tone === 'founder' ? 'selected' : ''}>Founder</option>
-                    <option value="casual" ${draft.tone === 'casual' ? 'selected' : ''}>Casual</option>
-                    <option value="punchy" ${draft.tone === 'punchy' ? 'selected' : ''}>Punchy</option>
-                    <option value="educational" ${draft.tone === 'educational' ? 'selected' : ''}>Educational</option>
-                    <option value="hinglish" ${draft.tone === 'hinglish' ? 'selected' : ''}>Hinglish</option>
-                  </select>
-                  <button type="button" class="btn btn-primary" id="adapt-ai-btn" title="Adapt with AI (Ctrl/⌘ + Enter)">Adapt with AI</button>
-                </div>
+                <button type="button" class="btn btn-primary" id="adapt-ai-btn" title="Adapt with AI (Ctrl/⌘ + Enter)">Adapt with AI</button>
               </div>
             </section>
 
@@ -1993,7 +1981,6 @@
               <button type="button" class="btn btn-sm" data-preview-ach="${a.id}">Preview</button>
               <button type="button" class="btn btn-sm btn-primary" data-queue-ach="${a.id}">Queue</button>
               <button type="button" class="btn btn-sm" data-open-ach="${a.id}">Edit</button>
-              <button type="button" class="btn btn-sm" data-dup-ach="${a.id}">Clone</button>
               <button type="button" class="btn btn-sm btn-danger" data-del-ach="${a.id}">Delete</button>
             </div>
           </article>
@@ -5002,11 +4989,6 @@
             A.toast(draft.aiAdapt ? 'AI Adapt ON' : 'AI Adapt OFF (Original Copy)');
             render();
           };
-          const toneSel = document.getElementById('ai-tone-select');
-          if (toneSel) toneSel.onchange = () => {
-            draft.tone = toneSel.value || 'auto';
-            persistDraft();
-          };
           const adaptBtn = document.getElementById('adapt-ai-btn');
           if (adaptBtn) adaptBtn.onclick = async () => {
             if (!draft.headline.trim() && !draft.body.trim()) {
@@ -5023,7 +5005,7 @@
                 : A.PLATFORMS.map(p => p.id);
               const activeIds = targetIds.length ? targetIds : A.PLATFORMS.map(p => p.id);
               const result = A.adaptWithBackendAI
-                ? await A.adaptWithBackendAI(draft.headline, draft.body, draft.category, activeIds, (draft.photos || []).length > 0, draft.tone || 'auto')
+                ? await A.adaptWithBackendAI(draft.headline, draft.body, draft.category, activeIds, (draft.photos || []).length > 0)
                 : { captions: Object.fromEntries(activeIds.map(id => [id, A.adaptWithAI(draft.headline, draft.body, draft.category, id)])), live: false };
               Object.keys(result.captions || {}).forEach(pid => { draft.captions[pid] = result.captions[pid]; });
               persistDraft();
@@ -5641,27 +5623,6 @@
             btn.onclick = () => {
               const ach = A.getState().achievements.find(a => a.id === btn.dataset.openAch); if (!ach) return;
               draft.headline = ach.headline; draft.body = ach.body; draft.captions = {}; space = 'write'; render();
-            };
-          });
-          document.querySelectorAll('[data-dup-ach]').forEach(btn => {
-            btn.onclick = () => {
-              const st = A.getState();
-              const ach = st.achievements.find(a => a.id === btn.dataset.dupAch);
-              if (!ach) return;
-              st.achievements.unshift({
-                id: 'ach-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
-                headline: (ach.headline || 'Untitled') + ' (Copy)',
-                body: ach.body || '',
-                category: ach.category || 'Achievement',
-                photos: Array.isArray(ach.photos) ? ach.photos.slice() : [],
-                targetPlatforms: Array.isArray(ach.targetPlatforms) ? ach.targetPlatforms.slice() : ['li', 'x'],
-                status: 'Draft',
-                favorite: false,
-                createdAt: new Date().toISOString()
-              });
-              A.saveState(st);
-              A.toast('Draft cloned');
-              render();
             };
           });
           document.querySelectorAll('[data-del-ach]').forEach(btn => {
@@ -7817,8 +7778,6 @@
                 <button type="button" class="alex-quick-chip" data-alex-quick="Analyze my analytics and suggest what I should post next.">Analyze my stats</button>
                 <button type="button" class="alex-quick-chip" data-alex-quick="Is it a good peak time to post right now on my connected platforms?">Peak time now?</button>
                 <button type="button" class="alex-quick-chip" data-alex-quick="Suggest a post idea in my style and ask me before drafting.">Suggest a post</button>
-                <button type="button" class="alex-quick-chip" data-alex-quick="How do I reconnect Instagram?">Reconnect IG</button>
-                <button type="button" class="alex-quick-chip" data-alex-quick="Why are Instagram views showing 0?">Views 0?</button>
               </div>` : ''}
             <form class="alex-input-bar" id="alex-form">
               <button type="button" class="alex-mic-btn ${alexState.recording ? 'recording' : ''}" id="alex-mic-btn" title="${alexState.recording ? 'Mic ON (continuous) — click to turn OFF' : 'Turn ON continuous live mic'}" aria-label="Voice input">
