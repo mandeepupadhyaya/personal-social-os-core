@@ -328,10 +328,32 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 		Method:      http.MethodPost,
 		Path:        "/personal-os/feedback",
 		Summary:     "Submit an in-app bug report or product feedback",
-		Description: "Captures user bug reports and feedback, logs them cleanly, and forwards to LIFTX_FEEDBACK_WEBHOOK_URL when configured.",
+		Description: "Captures user bug reports and feedback, persists them in PostgreSQL for admin review, logs them, and forwards to LIFTX_FEEDBACK_WEBHOOK_URL when configured.",
 		Tags:        []string{"PersonalSocialOS"},
 		Middlewares: huma.Middlewares{authMiddleware},
 	}, h.handleSubmitFeedback)
+
+	huma.Register(api, huma.Operation{
+		OperationID: "admin-list-feedback",
+		Method:      http.MethodGet,
+		Path:        "/admin/feedback",
+		Summary:     "List user feedback and bug reports for admin review",
+		Description: "Restricted to verified human administrators (is_admin=true and LIFTX_ADMIN_EMAILS).",
+		Tags:        []string{"Admin"},
+		Extensions:  humanOnlyAutomationExtensions(),
+		Middlewares: huma.Middlewares{authMiddleware},
+	}, h.handleAdminListFeedback)
+
+	huma.Register(api, huma.Operation{
+		OperationID: "admin-resolve-feedback",
+		Method:      http.MethodPost,
+		Path:        "/admin/feedback/{id}/resolve",
+		Summary:     "Mark a feedback item resolved or reopen it",
+		Description: "Restricted to verified human administrators (is_admin=true and LIFTX_ADMIN_EMAILS).",
+		Tags:        []string{"Admin"},
+		Extensions:  humanOnlyAutomationExtensions(),
+		Middlewares: huma.Middlewares{authMiddleware},
+	}, h.handleAdminResolveFeedback)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "personal-os-policy-set",

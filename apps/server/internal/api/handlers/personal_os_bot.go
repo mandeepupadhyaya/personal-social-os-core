@@ -125,19 +125,52 @@ func (h *PersonalOSHandler) handleSubmitFeedback(ctx context.Context, input *Fee
 		page = "workspace"
 	}
 	feedbackID := uuid.NewString()
+	now := time.Now().UTC()
+	ua := strings.TrimSpace(input.Body.UserAgent)
+	if len(ua) > 300 {
+		ua = ua[:300]
+	}
 
-	log.Printf("[LIFTX Feedback] id=%s user=%s category=%s page=%s message=%q", feedbackID, userID, category, page, msg)
+	stored := false
+	if h.db != nil {
+		var userEmail, userName string
+		_ = h.db.NewSelect().Table("users").
+			Column("email", "display_name").
+			Where("id = ?", userID).
+			Scan(ctx, &userEmail, &userName)
+		uid := userID
+		row := &userFeedbackRow{
+			ID:        feedbackID,
+			UserID:    &uid,
+			UserEmail: strings.TrimSpace(userEmail),
+			UserName:  strings.TrimSpace(userName),
+			Category:  category,
+			Page:      page,
+			Message:   msg,
+			UserAgent: ua,
+			Status:    feedbackStatusNew,
+			CreatedAt: now,
+			UpdatedAt: now,
+		}
+		if _, err := h.db.NewInsert().Model(row).Exec(ctx); err != nil {
+			log.Printf("[LIFTX Feedback] failed to persist id=%s: %v", feedbackID, err)
+		} else {
+			stored = true
+		}
+	}
 
-	delivered := false
+	log.Printf("[LIFTX Feedback] id=%s user=%s stored=%t category=%s page=%s message=%q", feedbackID, userID, stored, category, page, msg)
+
+	delivered := stored
 	if webhookURL := strings.TrimSpace(os.Getenv("LIFTX_FEEDBACK_WEBHOOK_URL")); webhookURL != "" {
 		select {
 		case feedbackWebhookSem <- struct{}{}:
 			delivered = true
-			go func(id, uid, cat, pg, text, ua, target string) {
+			go func(id, uid, cat, pg, text, clientUA, target string) {
 				defer func() { <-feedbackWebhookSem }()
 				summary := fmt.Sprintf("**[LIFTX %s]** (`%s`)\n%s\n_User:_ `%s` · _ID:_ `%s`", strings.ToUpper(cat), pg, text, uid, id)
-				if ua != "" {
-					summary += fmt.Sprintf("\n_Client:_ %s", ua)
+				if clientUA != "" {
+					summary += fmt.Sprintf("\n_Client:_ %s", clientUA)
 				}
 				body, _ := json.Marshal(map[string]string{
 					"content": summary,
@@ -154,10 +187,9 @@ func (h *PersonalOSHandler) handleSubmitFeedback(ctx context.Context, input *Fee
 				if err == nil && resp != nil {
 					_ = resp.Body.Close()
 				}
-			}(feedbackID, userID, category, page, msg, strings.TrimSpace(input.Body.UserAgent), webhookURL)
+			}(feedbackID, userID, category, page, msg, ua, webhookURL)
 		default:
-			// All webhook slots busy; feedback is still safely recorded in logs.
-			delivered = false
+			// All webhook slots busy; feedback is still safely recorded in DB/logs.
 		}
 	}
 

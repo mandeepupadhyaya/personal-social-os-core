@@ -52,3 +52,33 @@ func TestHandleGetAdminOverviewSecurityGates(t *testing.T) {
 		require.Equal(t, http.StatusForbidden, statusErr.GetStatus())
 	})
 }
+
+func TestHandleAdminFeedbackSecurityGates(t *testing.T) {
+	h := NewPersonalOSHandler(nil, nil)
+
+	t.Run("list blocks MCP caller", func(t *testing.T) {
+		t.Setenv("LIFTX_ADMIN_EMAILS", "owner@liftx.me")
+		ctx := context.WithValue(context.Background(), middleware.UserIDKey, "u-1")
+		_, err := h.handleAdminListFeedback(ctx, &AdminFeedbackListInput{CallerHeader: "mcp"})
+		var statusErr huma.StatusError
+		require.ErrorAs(t, err, &statusErr)
+		require.Equal(t, http.StatusForbidden, statusErr.GetStatus())
+	})
+
+	t.Run("list blocks unauthenticated caller", func(t *testing.T) {
+		t.Setenv("LIFTX_ADMIN_EMAILS", "owner@liftx.me")
+		_, err := h.handleAdminListFeedback(context.Background(), &AdminFeedbackListInput{})
+		var statusErr huma.StatusError
+		require.ErrorAs(t, err, &statusErr)
+		require.Equal(t, http.StatusForbidden, statusErr.GetStatus())
+	})
+
+	t.Run("resolve fails closed when LIFTX_ADMIN_EMAILS unset", func(t *testing.T) {
+		t.Setenv("LIFTX_ADMIN_EMAILS", "")
+		ctx := context.WithValue(context.Background(), middleware.UserIDKey, "u-1")
+		_, err := h.handleAdminResolveFeedback(ctx, &AdminFeedbackResolveInput{ID: "fb-1"})
+		var statusErr huma.StatusError
+		require.ErrorAs(t, err, &statusErr)
+		require.Equal(t, http.StatusForbidden, statusErr.GetStatus())
+	})
+}

@@ -2597,6 +2597,20 @@
       const res = await apiFetch('/personal-os/admin/overview', { method: 'GET' });
       return res.json();
     },
+    fetchAdminFeedback: async function (status) {
+      await ensureBackendSession();
+      const qs = status ? ('?status=' + encodeURIComponent(status)) : '';
+      const res = await apiFetch('/admin/feedback' + qs, { method: 'GET' });
+      return res.json();
+    },
+    resolveAdminFeedback: async function (id, status) {
+      await ensureBackendSession();
+      const res = await apiFetch('/admin/feedback/' + encodeURIComponent(id) + '/resolve', {
+        method: 'POST',
+        body: JSON.stringify({ status: status || 'resolved' })
+      });
+      return res.json();
+    },
     chatWithAlex: async function (payload) {
       await ensureBackendSession();
       const res = await apiFetch('/personal-os/bot/chat', {
