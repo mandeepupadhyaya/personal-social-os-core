@@ -334,9 +334,9 @@
       .lx-plat-dock { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     }
     @media (max-width: 768px) {
-      .lx-sidebar { transform: translateX(-100%); width: var(--lx-rail-exp); z-index: 160; }
+      .lx-sidebar { transform: translateX(-100%); width: var(--lx-rail-exp); z-index: 160; transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease; will-change: transform; }
       .lx-sidebar.open { transform: translateX(0) !important; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25); z-index: 160 !important; }
-      .sidebar-backdrop.open { z-index: 150 !important; }
+      .sidebar-backdrop.open { z-index: 150 !important; animation: lxBackdropIn 0.16s ease both; }
       .lx-sidebar.open .lx-brand-name, .lx-sidebar.open .lx-nav-label, .lx-sidebar.open .lx-nav-count { opacity: 1; }
       .main-area, .app-shell.rail-pinned .main-area { margin-left: 0 !important; }
       .lx-topbar { padding: 0 8px; gap: 4px; height: 60px; }
@@ -551,7 +551,9 @@
       };
 
       const ACTIVE_DRAFT_KEY = 'liftx_active_draft_v1';
+      let _draftSaveTimer = null;
       function persistDraft() {
+        if (_draftSaveTimer) { clearTimeout(_draftSaveTimer); _draftSaveTimer = null; }
         try {
           localStorage.setItem(ACTIVE_DRAFT_KEY, JSON.stringify({
             category: draft.category,
@@ -577,7 +579,12 @@
           }));
         } catch (e) {}
       }
+      function schedulePersistDraft() {
+        if (_draftSaveTimer) clearTimeout(_draftSaveTimer);
+        _draftSaveTimer = setTimeout(persistDraft, 250);
+      }
       function clearPersistedDraft() {
+        if (_draftSaveTimer) { clearTimeout(_draftSaveTimer); _draftSaveTimer = null; }
         try { localStorage.removeItem(ACTIVE_DRAFT_KEY); } catch (e) {}
       }
       function resetDraftLinkPreview(clearUrl) {
@@ -599,6 +606,8 @@
         }
       } catch (e) {}
       window.addEventListener('beforeunload', persistDraft);
+      window.addEventListener('pagehide', persistDraft);
+      document.addEventListener('visibilitychange', () => { if (document.hidden && _draftSaveTimer) persistDraft(); });
 
       function toLocalDateKey(d) {
         const dt = d instanceof Date ? d : new Date(d);
@@ -681,7 +690,7 @@
 
       function markSaved() {
         savedLabel = 'Saved';
-        persistDraft();
+        schedulePersistDraft();
         const el = document.getElementById('saved-status');
         if (el) el.textContent = savedLabel;
       }
@@ -925,7 +934,7 @@
         const profileSlotHtml = isSignedIn ? `
               <div class="lx-profile-wrap">
                 <button type="button" class="lx-profile-chip" id="profile-menu-btn" aria-label="Account menu for ${esc(profNames.fullName)}" aria-expanded="${popoverOpen}">
-                  <span class="lx-avatar">${s.profile.avatarUrl ? `<img src="${esc(s.profile.avatarUrl)}" alt="" style="width:100%;height:100%;object-fit:cover;">` : esc(profNames.initials)}</span>
+                  <span class="lx-avatar">${s.profile.avatarUrl ? `<img src="${esc(s.profile.avatarUrl)}" decoding="async" alt="" style="width:100%;height:100%;object-fit:cover;">` : esc(profNames.initials)}</span>
                   <span class="lx-profile-name">${esc(displayName)}</span>
                 </button>
                 <div class="lx-profile-menu ${popoverOpen ? 'open' : ''}" id="profile-popover">
@@ -1086,7 +1095,7 @@
       }
 
       function renderNativePreviewCard(s, previewPid, previewPlat, previewAcc, caption, isSkipped) {
-        const avatarHtml = `<span class="avatar-chip" style="overflow:hidden;width:32px;height:32px;font-size:12px;">${s.profile.avatarUrl ? `<img src="${esc(s.profile.avatarUrl)}" alt="" style="width:100%;height:100%;object-fit:cover;">` : esc(s.profile.initials || 'LX')}</span>`;
+        const avatarHtml = `<span class="avatar-chip" style="overflow:hidden;width:32px;height:32px;font-size:12px;">${s.profile.avatarUrl ? `<img src="${esc(s.profile.avatarUrl)}" decoding="async" alt="" style="width:100%;height:100%;object-fit:cover;">` : esc(s.profile.initials || 'LX')}</span>`;
         const _rawProfName = String(s.profile.name || '').trim();
         const _cleanProfName = (_rawProfName && !/@/.test(_rawProfName) && !/\d{2,}/.test(_rawProfName)) ? _rawProfName : '';
         const authorName = esc(previewAcc.displayName || _cleanProfName || 'LIFTX Creator');
@@ -3693,9 +3702,14 @@
         if (bellBtn) bellBtn.onclick = () => A.openNotificationsModal(render);
 
         const openSide = document.getElementById('open-sidebar-btn');
-        if (openSide) openSide.onclick = (e) => { if (e) e.stopPropagation(); sidebarOpen = !sidebarOpen; render(); };
+        const sideEl = document.getElementById('app-sidebar');
         const sideBg = document.getElementById('sidebar-backdrop');
-        if (sideBg) sideBg.onclick = () => { sidebarOpen = false; render(); };
+        const syncSidebarDom = () => {
+          if (sideEl) sideEl.classList.toggle('open', sidebarOpen);
+          if (sideBg) sideBg.classList.toggle('open', sidebarOpen);
+        };
+        if (openSide) openSide.onclick = (e) => { if (e) e.stopPropagation(); sidebarOpen = !sidebarOpen; syncSidebarDom(); };
+        if (sideBg) sideBg.onclick = () => { sidebarOpen = false; syncSidebarDom(); };
 
         const profBtn = document.getElementById('profile-menu-btn');
         const closePopoverNow = () => {
@@ -4115,46 +4129,62 @@
           const haloP = document.getElementById('lx-perf-halo-p');
           const dotP = document.getElementById('lx-perf-dot-p');
           const dotS = document.getElementById('lx-perf-dot-s');
+          let lastPerfHoverIdx = -1;
+          let perfHoverRaf = 0;
+          let perfPendingX = 0;
+          let perfSvgRect = null;
           const updatePerfHover = (clientX) => {
-            const rect = perfSvg.getBoundingClientRect();
-            if (!rect.width) return;
-            const svgX = ((clientX - rect.left) / rect.width) * cd.W;
-            let bestIdx = 0;
-            let bestDist = Infinity;
-            cd.points.forEach((pt, idx) => {
-              const d = Math.abs(pt.x - svgX);
-              if (d < bestDist) { bestDist = d; bestIdx = idx; }
+            perfPendingX = clientX;
+            if (perfHoverRaf) return;
+            perfHoverRaf = requestAnimationFrame(() => {
+              perfHoverRaf = 0;
+              if (!perfSvgRect) perfSvgRect = perfSvg.getBoundingClientRect();
+              const rect = perfSvgRect;
+              if (!rect || !rect.width) return;
+              const svgX = ((perfPendingX - rect.left) / rect.width) * cd.W;
+              let bestIdx = 0;
+              let bestDist = Infinity;
+              for (let idx = 0; idx < cd.points.length; idx++) {
+                const d = Math.abs(cd.points[idx].x - svgX);
+                if (d < bestDist) { bestDist = d; bestIdx = idx; }
+              }
+              if (bestIdx === lastPerfHoverIdx) return;
+              lastPerfHoverIdx = bestIdx;
+              const pt = cd.points[bestIdx];
+              const prev = bestIdx > 0 ? cd.points[bestIdx - 1] : null;
+              if (crossEl) { crossEl.setAttribute('x1', pt.x.toFixed(1)); crossEl.setAttribute('x2', pt.x.toFixed(1)); crossEl.setAttribute('opacity', '1'); }
+              if (haloP && dotP) {
+                if (cd.showPrimary) {
+                  haloP.setAttribute('cx', pt.x.toFixed(1)); haloP.setAttribute('cy', pt.y.toFixed(1)); haloP.setAttribute('opacity', '1');
+                  dotP.setAttribute('cx', pt.x.toFixed(1)); dotP.setAttribute('cy', pt.y.toFixed(1)); dotP.setAttribute('opacity', '1');
+                } else { haloP.setAttribute('opacity', '0'); dotP.setAttribute('opacity', '0'); }
+              }
+              if (dotS) {
+                if (cd.showSecondary) { dotS.setAttribute('cx', pt.x.toFixed(1)); dotS.setAttribute('cy', pt.sy.toFixed(1)); dotS.setAttribute('opacity', '1'); }
+                else { dotS.setAttribute('opacity', '0'); }
+              }
+              let deltaHtml = '';
+              if (prev && prev.val > 0 && cd.showPrimary) {
+                const pct = Math.round(((pt.val - prev.val) / prev.val) * 100);
+                if (pct !== 0) deltaHtml = `<span class="lx-tt-delta ${pct > 0 ? 'up' : 'down'}">${pct > 0 ? '+' : ''}${pct}%</span>`;
+              }
+              perfTip.innerHTML = `
+                <div class="lx-tt-date" style="display:flex;align-items:center;justify-content:space-between;gap:8px;"><span>${esc(pt.label)}</span>${deltaHtml}</div>
+                ${cd.showPrimary ? `<div class="lx-tt-row"><span><span class="lx-tt-dot" style="background:#2563EB;"></span>${esc(cd.primaryLabel)}</span><strong>${formatCompactNum(pt.val)}</strong></div>` : ''}
+                ${cd.showSecondary ? `<div class="lx-tt-row"><span><span class="lx-tt-dot" style="background:#60A5FA;"></span>Engagement</span><strong>${formatCompactNum(pt.sec)}</strong></div>` : ''}
+              `;
+              const leftPct = Math.max(14, Math.min(86, (pt.x / cd.W) * 100));
+              perfTip.style.left = leftPct.toFixed(1) + '%';
+              perfTip.classList.add('visible');
             });
-            const pt = cd.points[bestIdx];
-            const prev = bestIdx > 0 ? cd.points[bestIdx - 1] : null;
-            if (crossEl) { crossEl.setAttribute('x1', pt.x.toFixed(1)); crossEl.setAttribute('x2', pt.x.toFixed(1)); crossEl.setAttribute('opacity', '1'); }
-            if (haloP && dotP) {
-              if (cd.showPrimary) {
-                haloP.setAttribute('cx', pt.x.toFixed(1)); haloP.setAttribute('cy', pt.y.toFixed(1)); haloP.setAttribute('opacity', '1');
-                dotP.setAttribute('cx', pt.x.toFixed(1)); dotP.setAttribute('cy', pt.y.toFixed(1)); dotP.setAttribute('opacity', '1');
-              } else { haloP.setAttribute('opacity', '0'); dotP.setAttribute('opacity', '0'); }
-            }
-            if (dotS) {
-              if (cd.showSecondary) { dotS.setAttribute('cx', pt.x.toFixed(1)); dotS.setAttribute('cy', pt.sy.toFixed(1)); dotS.setAttribute('opacity', '1'); }
-              else { dotS.setAttribute('opacity', '0'); }
-            }
-            let deltaHtml = '';
-            if (prev && prev.val > 0 && cd.showPrimary) {
-              const pct = Math.round(((pt.val - prev.val) / prev.val) * 100);
-              if (pct !== 0) deltaHtml = `<span class="lx-tt-delta ${pct > 0 ? 'up' : 'down'}">${pct > 0 ? '+' : ''}${pct}%</span>`;
-            }
-            perfTip.innerHTML = `
-              <div class="lx-tt-date" style="display:flex;align-items:center;justify-content:space-between;gap:8px;"><span>${esc(pt.label)}</span>${deltaHtml}</div>
-              ${cd.showPrimary ? `<div class="lx-tt-row"><span><span class="lx-tt-dot" style="background:#2563EB;"></span>${esc(cd.primaryLabel)}</span><strong>${formatCompactNum(pt.val)}</strong></div>` : ''}
-              ${cd.showSecondary ? `<div class="lx-tt-row"><span><span class="lx-tt-dot" style="background:#60A5FA;"></span>Engagement</span><strong>${formatCompactNum(pt.sec)}</strong></div>` : ''}
-            `;
-            const leftPct = Math.max(14, Math.min(86, (pt.x / cd.W) * 100));
-            perfTip.style.left = leftPct.toFixed(1) + '%';
-            perfTip.classList.add('visible');
           };
-          perfSvg.addEventListener('pointermove', (e) => updatePerfHover(e.clientX));
-          perfSvg.addEventListener('pointerdown', (e) => updatePerfHover(e.clientX));
+          perfSvg.addEventListener('pointerenter', () => { perfSvgRect = perfSvg.getBoundingClientRect(); });
+          perfSvg.addEventListener('pointermove', (e) => updatePerfHover(e.clientX), { passive: true });
+          perfSvg.addEventListener('pointerdown', (e) => { perfSvgRect = perfSvg.getBoundingClientRect(); updatePerfHover(e.clientX); });
           perfSvg.addEventListener('pointerleave', () => {
+            if (perfHoverRaf) { cancelAnimationFrame(perfHoverRaf); perfHoverRaf = 0; }
+            lastPerfHoverIdx = -1;
+            perfSvgRect = null;
             if (crossEl) crossEl.setAttribute('opacity', '0');
             if (haloP) haloP.setAttribute('opacity', '0');
             if (dotP) dotP.setAttribute('opacity', '0');
@@ -5237,7 +5267,7 @@
                     const _shortName = String(ph.name || 'clip').length > 22 ? (String(ph.name).slice(0, 19) + '…') : String(ph.name || 'clip');
                     return isVid
                       ? `<div class="photo-thumb" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:10px;text-align:center;background:var(--lx-subtle);border:1px dashed var(--lx-border);font-size:11px;color:var(--lx-muted);overflow:hidden;"><span style="font-weight:700;color:var(--lx-ink);">▶ Video</span><span style="max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(_shortName)}</span><span style="font-size:10px;">Re-attach to preview</span></div>`
-                      : `<div class="photo-thumb"><img src="${mUrl}" alt="${esc(_shortName)}" onerror="this.parentElement.innerHTML='<div style=&quot;display:flex;align-items:center;justify-content:center;height:100%;padding:8px;text-align:center;font-size:11px;color:var(--lx-muted);background:var(--lx-subtle);&quot;>Preview expired — re-attach media</div>';"></div>`;
+                      : `<div class="photo-thumb"><img src="${mUrl}" decoding="async" alt="${esc(_shortName)}" onerror="this.parentElement.innerHTML='<div style=&quot;display:flex;align-items:center;justify-content:center;height:100%;padding:8px;text-align:center;font-size:11px;color:var(--lx-muted);background:var(--lx-subtle);&quot;>Preview expired — re-attach media</div>';"></div>`;
                   }).join('')}</div>`
                 : '';
               A.openModal({
@@ -6949,7 +6979,7 @@
 
       function makeAlexDraggable(handle, root, onRealClick) {
         if (!handle || !root) return;
-        let dragging = false, moved = false, suppressClick = false, startX = 0, startY = 0, origLeft = 0, origTop = 0;
+        let dragging = false, moved = false, suppressClick = false, startX = 0, startY = 0, origLeft = 0, origTop = 0, dragW = 0, dragH = 0, dragRaf = 0, pendingDx = 0, pendingDy = 0;
         handle.style.cursor = 'grab';
         handle.addEventListener('pointerdown', (e) => {
           if (e.target && e.target.closest && e.target.closest('button.alex-greet-close')) return;
@@ -6961,29 +6991,34 @@
           startY = e.clientY;
           origLeft = rect.left;
           origTop = rect.top;
+          dragW = rect.width;
+          dragH = rect.height;
           handle.style.cursor = 'grabbing';
           try { handle.setPointerCapture(e.pointerId); } catch (err) {}
         });
         handle.addEventListener('pointermove', (e) => {
           if (!dragging) return;
-          const dx = e.clientX - startX;
-          const dy = e.clientY - startY;
-          if (!moved && Math.hypot(dx, dy) > 5) moved = true;
-          if (!moved) return;
-          const rect = root.getBoundingClientRect();
-          const maxLeft = Math.max(8, window.innerWidth - rect.width - 8);
-          const maxTop = Math.max(8, window.innerHeight - rect.height - 8);
-          const nextLeft = Math.min(Math.max(8, origLeft + dx), maxLeft);
-          const nextTop = Math.min(Math.max(8, origTop + dy), maxTop);
-          alexPos = { left: nextLeft, top: nextTop };
-          root.style.left = nextLeft + 'px';
-          root.style.top = nextTop + 'px';
-          root.style.right = 'auto';
-          root.style.bottom = 'auto';
-        });
+          pendingDx = e.clientX - startX;
+          pendingDy = e.clientY - startY;
+          if (!moved && Math.hypot(pendingDx, pendingDy) > 5) moved = true;
+          if (!moved || dragRaf) return;
+          dragRaf = requestAnimationFrame(() => {
+            dragRaf = 0;
+            const maxLeft = Math.max(8, window.innerWidth - dragW - 8);
+            const maxTop = Math.max(8, window.innerHeight - dragH - 8);
+            const nextLeft = Math.min(Math.max(8, origLeft + pendingDx), maxLeft);
+            const nextTop = Math.min(Math.max(8, origTop + pendingDy), maxTop);
+            alexPos = { left: nextLeft, top: nextTop };
+            root.style.left = nextLeft + 'px';
+            root.style.top = nextTop + 'px';
+            root.style.right = 'auto';
+            root.style.bottom = 'auto';
+          });
+        }, { passive: true });
         const endDrag = (e) => {
           if (!dragging) return;
           dragging = false;
+          if (dragRaf) { cancelAnimationFrame(dragRaf); dragRaf = 0; }
           handle.style.cursor = 'grab';
           try { handle.releasePointerCapture(e.pointerId); } catch (err) {}
           if (moved && alexPos) {
