@@ -198,6 +198,7 @@ func (i *InstagramAdapter) FetchAccountAnalytics(ctx context.Context, accessToke
 		}
 		iBody, iErr := DoRequest(ctx, http.MethodGet, i.graphURL(url.PathEscape(input.AccountID)+"/insights")+"?"+iq.Encode(), nil, nil)
 		if iErr != nil {
+			log.Printf("[Instagram Account Insights] account=%s metrics=%s failed: %v", input.AccountID, metrics, normalizeMetaPublishError(iErr))
 			return false
 		}
 		var parsed metaInsightsResponse
@@ -242,11 +243,18 @@ func (i *InstagramAdapter) FetchContentAnalytics(ctx context.Context, accessToke
 		insightsURL := i.graphURL(externalID + "/insights")
 		perItem := AnalyticsValues{}
 		response, err := fetchMetaInsightsWithPeriod(ctx, insightsURL, accessToken, []string{"views", "reach", "saved", "shares"}, "lifetime")
-		if err != nil {
+		if err != nil && !isMetaInsightPermissionError(err) {
 			response, err = fetchMetaInsights(ctx, insightsURL, accessToken, []string{"views", "reach", "saved", "shares"})
 		}
 		if err == nil {
 			addMetaInsights(perItem, response)
+		} else if isMetaInsightPermissionError(err) {
+			// Short-circuit immediately on 401/403 (e.g. meta:permission:10) instead of
+			// firing 7 extra doomed per-metric requests for every single post.
+			log.Printf("[Instagram Insights] media=%s permission denied: %v", externalID, err)
+			if base.LikeCount == nil && base.CommentsCount == nil {
+				return nil, fmt.Errorf("instagram content insights: %w", err)
+			}
 		} else {
 			anyOK := false
 			for _, metric := range []string{"views", "reach", "shares", "saved"} {
@@ -433,6 +441,11 @@ func requestMetaInsights(
 		return metaInsightsResponse{}, fmt.Errorf("decoding insights: %w", err)
 	}
 	return response, nil
+}
+
+func isMetaInsightPermissionError(err error) bool {
+	var providerErr *HTTPError
+	return errors.As(err, &providerErr) && (providerErr.StatusCode == http.StatusUnauthorized || providerErr.StatusCode == http.StatusForbidden)
 }
 
 func isMetaInsightParameterError(err error) bool {
