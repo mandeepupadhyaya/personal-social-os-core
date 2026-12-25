@@ -28,7 +28,7 @@
   </script>
   <meta name="description" content="LIFTX Workspace — compose, adapt, schedule, and measure content across LinkedIn, X, Instagram, Threads, and Facebook.">
   <link rel="apple-touch-icon" href="liftx-favicon.png">
-  <link rel="stylesheet" href="styles.css?v=20261225o">
+  <link rel="stylesheet" href="styles.css?v=20261225p">
   <style>
     /* LIFTX v2 — Collapsible Slim-Rail Shell + Graph-First Portfolio Dashboard */
     :root {
@@ -408,7 +408,7 @@
 <body>
   <div id="workspace-app"></div>
   <div id="alex-root" class="alex-dock"></div>
-  <script src="app.js?v=20261225o"></script>
+  <script src="app.js?v=20261225p"></script>
   <script>
     (function () {
       const A = window.App;
@@ -5475,7 +5475,7 @@
               if (postNowBtn) { postNowBtn.disabled = true; if (!isSchedule) postNowBtn.textContent = 'Uploading & Publishing…'; }
               const filesToUpload = draft.photos.filter(photo => photo.file instanceof File);
               const uploadedMedia = filesToUpload.length
-                ? await Promise.all(filesToUpload.map(photo => A.uploadMedia(photo.file, { alt_text: photo.name })))
+                ? await Promise.all(filesToUpload.map(photo => A.uploadMedia(photo.file, { alt_text: photo.name, platforms: connectedTargets })))
                 : [];
               const media = uploadedMedia.filter(item => item && (item.id || item.media_id)).map(item => ({ media_id: item.id || item.media_id, role: 'attachment' }));
               if (isStoryOnly) {
@@ -5485,7 +5485,7 @@
                 if (wantsCustomCard) {
                   const cardFile = await renderStoryCardFile();
                   if (cardFile) {
-                    const up = await A.uploadMedia(cardFile, { alt_text: draft.storyText || draft.headline || 'LIFTX Story' });
+                    const up = await A.uploadMedia(cardFile, { alt_text: draft.storyText || draft.headline || 'LIFTX Story', platforms: ['ig'] });
                     const mid = up && (up.id || up.media_id);
                     if (mid) storyMedia = [{ media_id: mid, role: 'attachment' }];
                   }
@@ -5537,7 +5537,7 @@
                   if (wantsCustomCard) {
                     const cardFile = await renderStoryCardFile();
                     if (cardFile) {
-                      const up = await A.uploadMedia(cardFile, { alt_text: draft.storyText || draft.headline || 'LIFTX Story' });
+                      const up = await A.uploadMedia(cardFile, { alt_text: draft.storyText || draft.headline || 'LIFTX Story', platforms: ['ig'] });
                       const mid = up && (up.id || up.media_id);
                       if (mid) storyMedia = [{ media_id: mid, role: 'attachment' }];
                     }

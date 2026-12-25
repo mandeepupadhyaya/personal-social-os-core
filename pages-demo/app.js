@@ -889,9 +889,141 @@
     return res.json();
   }
 
+  const PLATFORM_IMAGE_LIMITS_BYTES = {
+    x: 5 * 1024 * 1024,
+    ig: 8 * 1024 * 1024,
+    th: 8 * 1024 * 1024,
+    li: 8 * 1024 * 1024,
+    fb: 10 * 1024 * 1024
+  };
+  const PLATFORM_VIDEO_LIMITS_BYTES = {
+    ig: 300 * 1024 * 1024,
+    li: 200 * 1024 * 1024,
+    x: 512 * 1024 * 1024,
+    th: 1024 * 1024 * 1024,
+    fb: 1024 * 1024 * 1024
+  };
+
+  function fmtMB(bytes) {
+    return (Math.max(0, Number(bytes) || 0) / (1024 * 1024)).toFixed(1) + ' MB';
+  }
+
+  function strictestLimitForPlatforms(platformIds, limitsMap) {
+    const ids = Array.isArray(platformIds) && platformIds.length
+      ? platformIds.map(x => String(x || '').toLowerCase()).filter(id => limitsMap[id])
+      : Object.keys(limitsMap);
+    let bestId = '';
+    let bestLimit = 0;
+    for (const id of ids) {
+      const lim = limitsMap[id];
+      if (!bestLimit || lim < bestLimit) { bestId = id; bestLimit = lim; }
+    }
+    const plat = PLATFORMS.find(p => p.id === bestId);
+    return { id: bestId, name: plat ? plat.name : bestId.toUpperCase(), limitBytes: bestLimit };
+  }
+
+  function showCompressionNotice(title, message) {
+    toast(message);
+    try {
+      if (typeof openModal === 'function') {
+        openModal({
+          title: title || 'Media adjusted for platform policy',
+          bodyHtml: '<p style="margin:0;line-height:1.55;font-size:13.5px;">' + escapeHtml(message) + '</p>',
+          confirmLabel: 'Got it',
+          onConfirm: () => { if (typeof closeModal === 'function') closeModal(); }
+        });
+      }
+    } catch (e) {}
+  }
+
+  async function fitImageToPlatformLimit(file, targetPlatforms) {
+    if (!file || !file.type || !file.type.startsWith('image/')) return file;
+    const type = file.type.toLowerCase();
+    if (type === 'image/gif' || type === 'image/svg+xml') return file;
+    const strictest = strictestLimitForPlatforms(targetPlatforms, PLATFORM_IMAGE_LIMITS_BYTES);
+    // Keep 100% original untouched quality whenever the file already fits the platform limit.
+    if (!strictest.limitBytes || file.size <= strictest.limitBytes) return file;
+    // Target ~96% of limit so provider encoding overhead never trips a policy rejection.
+    const targetBytes = Math.floor(strictest.limitBytes * 0.96);
+    if (typeof document === 'undefined' || !document.createElement) return file;
+
+    let img = null;
+    let revokeUrl = '';
+    try {
+      if (typeof createImageBitmap === 'function') {
+        img = await createImageBitmap(file);
+      } else {
+        revokeUrl = URL.createObjectURL(file);
+        img = await new Promise((resolve, reject) => {
+          const el = new Image();
+          el.onload = () => resolve(el);
+          el.onerror = reject;
+          el.src = revokeUrl;
+        });
+      }
+      const origW = img.width || img.naturalWidth || 0;
+      const origH = img.height || img.naturalHeight || 0;
+      if (!origW || !origH) return file;
+
+      const scaleSteps = [1, 0.85, 0.7, 0.55, 0.4];
+      const qualitySteps = [0.94, 0.88, 0.82, 0.76, 0.68, 0.6];
+      let bestBlob = null;
+
+      for (const scale of scaleSteps) {
+        const tw = Math.max(1, Math.round(origW * scale));
+        const th = Math.max(1, Math.round(origH * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = tw;
+        canvas.height = th;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) break;
+        ctx.drawImage(img, 0, 0, tw, th);
+        for (const q of qualitySteps) {
+          const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', q));
+          if (!blob || !blob.size) continue;
+          if (!bestBlob || blob.size < bestBlob.size) bestBlob = blob;
+          if (blob.size <= targetBytes) {
+            bestBlob = blob;
+            const baseName = String(file.name || 'image').replace(/\.[^.]+$/, '');
+            const outFile = new File([blob], baseName + '.jpg', { type: 'image/jpeg', lastModified: Date.now() });
+            showCompressionNotice(
+              'Compressed to fit ' + strictest.name + ' policy',
+              strictest.name + ' limits images to ' + fmtMB(strictest.limitBytes) + '. Due to ' + strictest.name + '\'s policy, your image was smoothly compressed from ' + fmtMB(file.size) + ' to ' + fmtMB(outFile.size) + ' so it uploads cleanly.'
+            );
+            return outFile;
+          }
+        }
+      }
+      if (bestBlob && bestBlob.size < file.size) {
+        const baseName = String(file.name || 'image').replace(/\.[^.]+$/, '');
+        const outFile = new File([bestBlob], baseName + '.jpg', { type: 'image/jpeg', lastModified: Date.now() });
+        showCompressionNotice(
+          'Compressed to fit ' + strictest.name + ' policy',
+          strictest.name + ' limits images to ' + fmtMB(strictest.limitBytes) + '. Due to ' + strictest.name + '\'s policy, your image was compressed from ' + fmtMB(file.size) + ' to ' + fmtMB(outFile.size) + '.'
+        );
+        return outFile;
+      }
+      return file;
+    } catch (e) {
+      return file;
+    } finally {
+      if (img && typeof img.close === 'function') { try { img.close(); } catch (e) {} }
+      if (revokeUrl) { try { URL.revokeObjectURL(revokeUrl); } catch (e) {} }
+    }
+  }
+
   async function uploadMedia(file, options) {
     const { token, workspaceId } = await ensureBackendSession();
     const opts = options || {};
+    const targetPlats = Array.isArray(opts.platforms) ? opts.platforms : null;
+    if (file && file.type && file.type.startsWith('image/')) {
+      file = await fitImageToPlatformLimit(file, targetPlats);
+    } else if (file && file.type && file.type.startsWith('video/')) {
+      const strictestV = strictestLimitForPlatforms(targetPlats, PLATFORM_VIDEO_LIMITS_BYTES);
+      if (strictestV.limitBytes && file.size > strictestV.limitBytes) {
+        toast(strictestV.name + ' limits videos to ' + fmtMB(strictestV.limitBytes) + ' (your video is ' + fmtMB(file.size) + '). Consider trimming or exporting smaller.', true);
+      }
+    }
     if (_directUploadBypassedForSession) {
       const done = await uploadMediaViaProxy(file, workspaceId, token, opts);
       return await waitForVideoAnalysis(done, workspaceId, file);
