@@ -889,9 +889,82 @@
     return res.json();
   }
 
+  const MAX_UPLOAD_IMAGE_EDGE = 1600;
+  const MIN_COMPRESS_IMAGE_BYTES = 120 * 1024;
+
+  function canvasHasTransparency(img) {
+    try {
+      const sample = document.createElement('canvas');
+      sample.width = 48;
+      sample.height = 48;
+      const sctx = sample.getContext('2d');
+      if (!sctx) return false;
+      sctx.drawImage(img, 0, 0, 48, 48);
+      const data = sctx.getImageData(0, 0, 48, 48).data;
+      for (let i = 3; i < data.length; i += 4) {
+        if (data[i] < 250) return true;
+      }
+      return false;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  async function compressImageForUpload(file) {
+    try {
+      if (!file || !file.type || !file.type.startsWith('image/')) return file;
+      const type = file.type.toLowerCase();
+      // Preserve animated GIFs, vector SVGs, and already-small images untouched.
+      if (type === 'image/gif' || type === 'image/svg+xml' || file.size <= MIN_COMPRESS_IMAGE_BYTES) return file;
+      if (typeof document === 'undefined' || !document.createElement) return file;
+
+      let img = null;
+      let revokeUrl = '';
+      if (typeof createImageBitmap === 'function') {
+        img = await createImageBitmap(file);
+      } else {
+        revokeUrl = URL.createObjectURL(file);
+        img = await new Promise((resolve, reject) => {
+          const el = new Image();
+          el.onload = () => resolve(el);
+          el.onerror = reject;
+          el.src = revokeUrl;
+        });
+      }
+      try {
+        const w = img.width || img.naturalWidth || 0;
+        const h = img.height || img.naturalHeight || 0;
+        if (!w || !h) return file;
+        const scale = Math.min(1, MAX_UPLOAD_IMAGE_EDGE / Math.max(w, h));
+        const tw = Math.max(1, Math.round(w * scale));
+        const th = Math.max(1, Math.round(h * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = tw;
+        canvas.height = th;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return file;
+        ctx.drawImage(img, 0, 0, tw, th);
+
+        const keepPng = type === 'image/png' && canvasHasTransparency(img);
+        const outType = keepPng ? 'image/png' : 'image/jpeg';
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, outType, keepPng ? undefined : 0.82));
+        if (!blob || !blob.size || blob.size >= file.size * 0.9) return file;
+        const baseName = String(file.name || 'image').replace(/\.[^.]+$/, '');
+        const ext = outType === 'image/png' ? '.png' : '.jpg';
+        return new File([blob], baseName + ext, { type: outType, lastModified: Date.now() });
+      } finally {
+        if (img && typeof img.close === 'function') { try { img.close(); } catch (e) {} }
+        if (revokeUrl) { try { URL.revokeObjectURL(revokeUrl); } catch (e) {} }
+      }
+    } catch (e) {
+      return file;
+    }
+  }
+
   async function uploadMedia(file, options) {
     const { token, workspaceId } = await ensureBackendSession();
     const opts = options || {};
+    file = await compressImageForUpload(file);
     if (_directUploadBypassedForSession) {
       const done = await uploadMediaViaProxy(file, workspaceId, token, opts);
       return await waitForVideoAnalysis(done, workspaceId, file);

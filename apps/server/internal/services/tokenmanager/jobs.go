@@ -12,7 +12,44 @@ import (
 	"github.com/uptrace/bun"
 )
 
-const refreshLeadTime = 5 * time.Minute
+const (
+	refreshLeadTime          = 5 * time.Minute
+	mediumRefreshLeadTime    = 24 * time.Hour
+	longLivedRefreshLeadTime = 7 * 24 * time.Hour
+	minProactiveRefreshAge   = 24 * time.Hour
+)
+
+// adaptiveRefreshLeadTime schedules refresh well ahead of expiry for long-lived
+// credentials (e.g. 60-day Instagram, Threads, and LinkedIn tokens refresh at
+// Day 53 instead of Day 59 23:55) so transient outages or deploys never let an
+// active user's token expire permanently.
+func adaptiveRefreshLeadTime(now, expiresAt time.Time) time.Duration {
+	remaining := expiresAt.Sub(now)
+	switch {
+	case remaining >= 14*24*time.Hour:
+		return longLivedRefreshLeadTime
+	case remaining >= 3*24*time.Hour:
+		return mediumRefreshLeadTime
+	default:
+		return refreshLeadTime
+	}
+}
+
+// shouldProactivelyRefresh returns true when a credential is within 5 minutes
+// of expiry, or (once at least 24 hours old, satisfying Meta's minimum age for
+// ig_refresh_token / th_refresh_token) within 7 days of expiry.
+func shouldProactivelyRefresh(now, expiresAt, issuedAt time.Time) bool {
+	if expiresAt.IsZero() {
+		return false
+	}
+	if expiresAt.Before(now.Add(refreshLeadTime)) {
+		return true
+	}
+	if !issuedAt.IsZero() && now.Sub(issuedAt) >= minProactiveRefreshAge && expiresAt.Before(now.Add(longLivedRefreshLeadTime)) {
+		return true
+	}
+	return false
+}
 
 type refreshJobPayload struct {
 	GrantID   string `json:"grant_id,omitempty"`
@@ -45,8 +82,8 @@ func scheduleRefreshJob(ctx context.Context, db *bun.DB, target refreshJobPayloa
 	}
 	payload := string(payloadBytes)
 
-	runAt := expiresAt.Add(-refreshLeadTime)
 	now := time.Now().UTC()
+	runAt := expiresAt.Add(-adaptiveRefreshLeadTime(now, expiresAt))
 	if runAt.Before(now) {
 		runAt = now
 	}

@@ -86,7 +86,11 @@ func (tm *TokenManager) GetValidAccessToken(ctx context.Context, accountID strin
 	}
 
 	now := time.Now().UTC()
-	if grant.AccessTokenExpiresAt.Before(now.Add(refreshLeadTime)) {
+	needsRefresh := grant.AccessTokenExpiresAt.Before(now.Add(refreshLeadTime))
+	if !needsRefresh && grant.ValidationStatus != "refresh_failed" {
+		needsRefresh = shouldProactivelyRefresh(now, grant.AccessTokenExpiresAt, grantIssuedAt(grant))
+	}
+	if needsRefresh {
 		provider, err := tm.providerForAccount(account)
 		if err != nil {
 			return "", err
@@ -549,6 +553,22 @@ func normalizeScopeString(raw string) string {
 	}
 	sort.Strings(parts)
 	return strings.Join(parts, " ")
+}
+
+func grantIssuedAt(grant *models.OAuthGrant) time.Time {
+	if grant == nil {
+		return time.Time{}
+	}
+	if !grant.LastRefreshFinishedAt.IsZero() {
+		return grant.LastRefreshFinishedAt
+	}
+	if !grant.ValidatedAt.IsZero() {
+		return grant.ValidatedAt
+	}
+	if !grant.ConsentedAt.IsZero() {
+		return grant.ConsentedAt
+	}
+	return grant.CreatedAt
 }
 
 // Legacy account credential support is intentionally read-only except for old
