@@ -28,7 +28,7 @@
   </script>
   <meta name="description" content="LIFTX Workspace — compose, adapt, schedule, and measure content across LinkedIn, X, Instagram, Threads, and Facebook.">
   <link rel="apple-touch-icon" href="liftx-favicon.png">
-  <link rel="stylesheet" href="styles.css?v=20261225m">
+  <link rel="stylesheet" href="styles.css?v=20261225n">
   <style>
     /* LIFTX v2 — Collapsible Slim-Rail Shell + Graph-First Portfolio Dashboard */
     :root {
@@ -408,34 +408,65 @@
 <body>
   <div id="workspace-app"></div>
   <div id="alex-root" class="alex-dock"></div>
-  <script src="app.js?v=20261225m"></script>
+  <script src="app.js?v=20261225n"></script>
   <script>
     (function () {
       const A = window.App;
-      let space = 'dashboard';
+  const VALID_SPACES = ['dashboard', 'write', 'schedule', 'library', 'autocomment'];
+  let space = 'dashboard';
       let selectedInsightPlatform = null;
       let isRestoringNav = false;
       let lastNavKey = '';
-      (function hydrateInitialRoute() {
-        try {
-          const sp = new URLSearchParams(window.location.search || '');
-          const v = String(sp.get('view') || '').toLowerCase();
-          const pl = String(sp.get('plat') || '').toLowerCase();
-          if (['dashboard', 'write', 'schedule', 'library'].includes(v)) space = v;
-          if (['li', 'x', 'ig', 'th', 'fb'].includes(pl)) { space = 'dashboard'; selectedInsightPlatform = pl; }
-          lastNavKey = space + '|' + (selectedInsightPlatform || '');
-          if (window.history && window.history.replaceState) {
-            window.history.replaceState({ space, plat: selectedInsightPlatform }, document.title, window.location.pathname + window.location.search + window.location.hash);
-          }
-        } catch (e) {}
-      })();
+      let oauthGuardToastShown = false;
       function buildNavUrl(spName, platId) {
         const sp = new URLSearchParams();
         if (spName && spName !== 'dashboard') sp.set('view', spName);
         if (spName === 'dashboard' && platId) sp.set('plat', platId);
         const qs = sp.toString();
-        return '/' + (qs ? '?' + qs : '');
+        const basePath = (window.location.hostname === 'liftx.me') ? '/' : window.location.pathname;
+        return basePath + (qs ? '?' + qs : '');
       }
+      function cameFromAuthOrOAuth() {
+        try {
+          if (sessionStorage.getItem('lx_oauth_pending') === '1' || sessionStorage.getItem('lx_oauth_return_guard') === '1') return true;
+        } catch (e) {}
+        try {
+          const ref = String(document.referrer || '').toLowerCase();
+          if (/(facebook\.com|instagram\.com|threads\.net|linkedin\.com|twitter\.com|x\.com|accounts\.google\.com|\/setup\.html|\/signin\.html)/.test(ref)) {
+            return true;
+          }
+        } catch (e) {}
+        return false;
+      }
+      (function hydrateInitialRoute() {
+        try {
+          const sp = new URLSearchParams(window.location.search || '');
+          const v = String(sp.get('view') || '').toLowerCase();
+          const pl = String(sp.get('plat') || '').toLowerCase();
+          const fromAuth = cameFromAuthOrOAuth() || sp.get('connected') === '1' || sp.has('oauth_status') || sp.has('oauth_error');
+          ['connected', 'oauth_status', 'oauth_error', 'oauth_reason', 'oauth_diagnostic', 'error'].forEach(k => sp.delete(k));
+          if (VALID_SPACES.includes(v)) space = v;
+          if (['li', 'x', 'ig', 'th', 'fb'].includes(pl)) { space = 'dashboard'; selectedInsightPlatform = pl; }
+          lastNavKey = space + '|' + (selectedInsightPlatform || '');
+          const cleanUrl = buildNavUrl(space, selectedInsightPlatform) + (window.location.hash || '');
+          if (window.history && window.history.replaceState) {
+            if (fromAuth) {
+              try { sessionStorage.removeItem('lx_oauth_pending'); sessionStorage.removeItem('lx_oauth_return_guard'); } catch (e) {}
+              // Place a Home guard underneath so Browser Back never bounces back to Facebook/OAuth or signin.html.
+              window.history.replaceState({ space: 'dashboard', plat: null, lxGuard: true }, document.title, buildNavUrl('dashboard', null));
+              if (window.history.pushState) {
+                window.history.pushState({ space, plat: selectedInsightPlatform, lxHome: space === 'dashboard' && !selectedInsightPlatform }, document.title, cleanUrl);
+              }
+            } else if (!(window.history.state && window.history.state.lxGuard)) {
+              // Ensure pressing Back from the first sub-page or root stays inside LIFTX Home cleanly.
+              window.history.replaceState({ space: 'dashboard', plat: null, lxGuard: true }, document.title, space === 'dashboard' && !selectedInsightPlatform ? cleanUrl : buildNavUrl('dashboard', null));
+              if (window.history.pushState) {
+                window.history.pushState({ space, plat: selectedInsightPlatform, lxHome: true }, document.title, cleanUrl);
+              }
+            }
+          }
+        } catch (e) {}
+      })();
       function syncNavHistory() {
         const key = space + '|' + (selectedInsightPlatform || '');
         if (isRestoringNav || key === lastNavKey) return;
@@ -453,14 +484,33 @@
         isRestoringNav = true;
         try {
           const st = evt && evt.state;
+          if (st && st.lxGuard) {
+            // Re-seat on LIFTX Home so Back never jumps back out to Facebook/OAuth redirect trampolines.
+            space = 'dashboard';
+            selectedInsightPlatform = null;
+            lastNavKey = 'dashboard|';
+            sidebarOpen = false;
+            popoverOpen = false;
+            try {
+              if (window.history && window.history.pushState) {
+                window.history.pushState({ space: 'dashboard', plat: null, lxHome: true }, document.title, buildNavUrl('dashboard', null));
+              }
+            } catch (e) {}
+            if (!oauthGuardToastShown && A && typeof A.toast === 'function') {
+              oauthGuardToastShown = true;
+              A.toast('You are on LIFTX Home');
+            }
+            render();
+            return;
+          }
           if (st && typeof st.space === 'string') {
-            space = ['dashboard', 'write', 'schedule', 'library'].includes(st.space) ? st.space : 'dashboard';
+            space = VALID_SPACES.includes(st.space) ? st.space : 'dashboard';
             selectedInsightPlatform = (space === 'dashboard' && ['li', 'x', 'ig', 'th', 'fb'].includes(st.plat)) ? st.plat : null;
           } else {
             const sp = new URLSearchParams(window.location.search || '');
             const v = String(sp.get('view') || '').toLowerCase();
             const pl = String(sp.get('plat') || '').toLowerCase();
-            space = ['dashboard', 'write', 'schedule', 'library'].includes(v) ? v : 'dashboard';
+            space = VALID_SPACES.includes(v) ? v : 'dashboard';
             selectedInsightPlatform = (space === 'dashboard' && ['li', 'x', 'ig', 'th', 'fb'].includes(pl)) ? pl : null;
           }
           lastNavKey = space + '|' + (selectedInsightPlatform || '');
@@ -5780,19 +5830,34 @@
             cfg.ownEnabled = ownSw.checked;
             persistAutoCommentConfig(cfg, cfg.ownEnabled ? 'Own-Post Auto-Reply enabled — add 3 example replies' : 'Own-Post Auto-Reply turned off', true);
           };
+          const readOwnExamplesFromDom = (cfg) => [
+            String((document.getElementById('ac-own-ex-0') || {}).value ?? (cfg.ownExamples[0] || '')).trim(),
+            String((document.getElementById('ac-own-ex-1') || {}).value ?? (cfg.ownExamples[1] || '')).trim(),
+            String((document.getElementById('ac-own-ex-2') || {}).value ?? (cfg.ownExamples[2] || '')).trim()
+          ];
           const saveOwnBtn = document.getElementById('ac-save-own-btn');
           if (saveOwnBtn) saveOwnBtn.onclick = () => {
             const cfg = acGetConfig(A.getState());
-            cfg.ownExamples = [
-              String((document.getElementById('ac-own-ex-0') || {}).value || '').trim(),
-              String((document.getElementById('ac-own-ex-1') || {}).value || '').trim(),
-              String((document.getElementById('ac-own-ex-2') || {}).value || '').trim()
-            ];
+            cfg.ownExamples = readOwnExamplesFromDom(cfg);
             const aiEl = document.getElementById('ac-own-ai-adapt');
             const negEl = document.getElementById('ac-own-ignore-neg');
             cfg.ownAiAdapt = aiEl ? aiEl.checked : cfg.ownAiAdapt;
             cfg.ownIgnoreNegative = negEl ? negEl.checked : cfg.ownIgnoreNegative;
             persistAutoCommentConfig(cfg, 'Saved your 3 reply examples & rules', false);
+          };
+          const ownAiSw = document.getElementById('ac-own-ai-adapt');
+          if (ownAiSw) ownAiSw.onchange = () => {
+            const cfg = acGetConfig(A.getState());
+            cfg.ownExamples = readOwnExamplesFromDom(cfg);
+            cfg.ownAiAdapt = ownAiSw.checked;
+            persistAutoCommentConfig(cfg, ownAiSw.checked ? 'AI style adaptation ON' : 'AI style adaptation OFF', false);
+          };
+          const ownNegSw = document.getElementById('ac-own-ignore-neg');
+          if (ownNegSw) ownNegSw.onchange = () => {
+            const cfg = acGetConfig(A.getState());
+            cfg.ownExamples = readOwnExamplesFromDom(cfg);
+            cfg.ownIgnoreNegative = ownNegSw.checked;
+            persistAutoCommentConfig(cfg, ownNegSw.checked ? 'Negative comments will be skipped' : 'Negative comments included in drafts', false);
           };
           const otherSw = document.getElementById('ac-other-autopilot');
           if (otherSw) otherSw.onchange = () => {

@@ -654,7 +654,7 @@
     }
     saveState(state);
     toast('Session expired — please sign in again.', true);
-    window.location.href = 'signin.html';
+    window.location.replace('signin.html');
   }
 
   let _ensureSessionPromise = null;
@@ -1889,6 +1889,7 @@
       const res = await apiFetch('/accounts/' + encodeURIComponent(backendPlatform) + '/auth-url?workspace_id=' + encodeURIComponent(workspaceId));
       const data = await res.json();
       if (data && data.url) {
+        try { sessionStorage.setItem('lx_oauth_pending', '1'); } catch (e) {}
         window.location.href = data.url;
         return;
       }
@@ -2159,7 +2160,7 @@
           await deactivateBackendAccount(entered);
           closeModal();
           toast('Account deactivated — channels paused');
-          setTimeout(() => { window.location.href = 'index.html'; }, 300);
+          setTimeout(() => { window.location.replace('index.html'); }, 300);
         } catch (err) {
           if (confirmBtn) { confirmBtn.disabled = false; confirmBtn.textContent = 'Deactivate Account'; }
           if (errEl) { errEl.textContent = (err && err.message) || 'Could not deactivate account right now.'; errEl.style.display = 'block'; }
@@ -2344,7 +2345,7 @@
         await deleteAccountPermanently(entered, passEl ? passEl.value : '');
         closeModal();
         toast('Account and all data permanently deleted');
-        setTimeout(() => { window.location.href = 'index.html'; }, 350);
+        setTimeout(() => { window.location.replace('index.html'); }, 350);
       } catch (err) {
         if (confirmBtn) { confirmBtn.disabled = false; confirmBtn.textContent = 'Permanently Delete Everything'; }
         if (err && err.status === 401 && passWrap) passWrap.style.display = 'block';
@@ -2637,7 +2638,7 @@
     s.auth = { signedIn: false };
     delete s.backend;
     saveState(s);
-    window.location.href = 'index.html';
+    window.location.replace('index.html');
   }
 
   function renderTopbar(rootId) {

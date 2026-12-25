@@ -28,7 +28,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=20261225m">
+  <link rel="stylesheet" href="styles.css?v=20261225n">
 </head>
 <body>
   <div id="topbar-root"></div>
@@ -58,7 +58,7 @@
     (function () {
       if (window.__LIFTX_REDIRECTING__) return;
       var s = document.createElement('script');
-      s.src = 'app.js?v=20261225m';
+      s.src = 'app.js?v=20261225n';
       s.onload = initSetup;
       document.body.appendChild(s);
     })();
@@ -142,6 +142,7 @@
       var callbackReason = callbackUrl.searchParams.get('oauth_reason');
       var hasOAuthError = !!(callbackError || callbackStatus === 'failed' || callbackReason);
       if (returnedFromOAuth || callbackError || callbackStatus || callbackReason) {
+        try { sessionStorage.setItem('lx_oauth_return_guard', '1'); } catch (e) {}
         ['connected', 'oauth_error', 'error', 'oauth_status', 'oauth_reason', 'oauth_diagnostic'].forEach(function (key) {
           callbackUrl.searchParams.delete(key);
         });
