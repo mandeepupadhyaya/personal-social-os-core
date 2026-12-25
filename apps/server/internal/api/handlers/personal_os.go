@@ -324,6 +324,26 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 	}, h.handleAINicheDiscover)
 
 	huma.Register(api, huma.Operation{
+		OperationID: "personal-os-auto-comment-settings-get",
+		Method:      http.MethodGet,
+		Path:        "/personal-os/auto-comment/settings",
+		Summary:     "Get persisted Auto-Comment settings for a workspace",
+		Description: "Reads typed Own Posts and Other Posts Autopilot preferences from PostgreSQL (or defaults if not yet saved).",
+		Tags:        []string{"PersonalSocialOS"},
+		Middlewares: huma.Middlewares{authMiddleware},
+	}, h.handleGetAutoCommentSettings)
+
+	huma.Register(api, huma.Operation{
+		OperationID: "personal-os-auto-comment-settings-put",
+		Method:      http.MethodPut,
+		Path:        "/personal-os/auto-comment/settings",
+		Summary:     "Save Auto-Comment settings for a workspace",
+		Description: "Validates tier niche caps, 3 reply style examples, and daily safety limits before upserting into PostgreSQL.",
+		Tags:        []string{"PersonalSocialOS"},
+		Middlewares: huma.Middlewares{authMiddleware},
+	}, h.handlePutAutoCommentSettings)
+
+	huma.Register(api, huma.Operation{
 		OperationID: "personal-os-feedback-submit",
 		Method:      http.MethodPost,
 		Path:        "/personal-os/feedback",

@@ -28,7 +28,7 @@
   </script>
   <meta name="description" content="LIFTX Workspace — compose, adapt, schedule, and measure content across LinkedIn, X, Instagram, Threads, and Facebook.">
   <link rel="apple-touch-icon" href="liftx-favicon.png">
-  <link rel="stylesheet" href="styles.css?v=20261225k">
+  <link rel="stylesheet" href="styles.css?v=20261225l">
   <style>
     /* LIFTX v2 — Collapsible Slim-Rail Shell + Graph-First Portfolio Dashboard */
     :root {
@@ -408,7 +408,7 @@
 <body>
   <div id="workspace-app"></div>
   <div id="alex-root" class="alex-dock"></div>
-  <script src="app.js?v=20261225k"></script>
+  <script src="app.js?v=20261225l"></script>
   <script>
     (function () {
       const A = window.App;
@@ -2025,6 +2025,47 @@
       }
 
       let acModeTab = 'own'; // 'own' | 'other'
+      let acSyncStatus = ''; // '' | 'saving' | 'synced' | 'error'
+      let acSyncTimer = null;
+
+      function acSyncBadgeHtml(st) {
+        const stateVal = acSyncStatus || (st && st.autoCommentSyncState) || '';
+        if (stateVal === 'saving') return '<span class="lx-pill" id="ac-sync-badge" style="font-size:11.5px;">Saving to DB…</span>';
+        if (stateVal === 'error') return '<span class="lx-pill" id="ac-sync-badge" style="font-size:11.5px;background:rgba(220,38,38,0.12);color:#B91C1C;">Sync failed — retry</span>';
+        if (stateVal === 'synced') return '<span class="lx-pill" id="ac-sync-badge" style="font-size:11.5px;background:rgba(16,185,129,0.12);color:#047857;">Synced to DB</span>';
+        return '<span class="lx-pill" id="ac-sync-badge" style="font-size:11.5px;opacity:0.75;">Cloud sync ready</span>';
+      }
+
+      function persistAutoCommentConfig(cfg, toastMsg, shouldRender) {
+        const st = A.getState();
+        st.autoCommentConfig = cfg;
+        st.autoCommentSyncState = 'saving';
+        acSyncStatus = 'saving';
+        A.saveState(st);
+        const badge = document.getElementById('ac-sync-badge');
+        if (badge) { badge.textContent = 'Saving to DB…'; badge.style.background = ''; badge.style.color = ''; badge.style.opacity = '1'; }
+        if (shouldRender) render();
+        if (toastMsg) A.toast(toastMsg);
+        if (acSyncTimer) clearTimeout(acSyncTimer);
+        if (A.saveAutoCommentSettings) {
+          acSyncTimer = setTimeout(() => {
+            acSyncTimer = null;
+            A.saveAutoCommentSettings(cfg).then(() => {
+              acSyncStatus = 'synced';
+              const b = document.getElementById('ac-sync-badge');
+              if (b) { b.textContent = 'Synced to DB'; b.style.background = 'rgba(16,185,129,0.12)'; b.style.color = '#047857'; b.style.opacity = '1'; }
+            }).catch((err) => {
+              acSyncStatus = 'error';
+              const cur = A.getState();
+              cur.autoCommentSyncState = 'error';
+              A.saveState(cur, { skipCloudSync: true });
+              const b = document.getElementById('ac-sync-badge');
+              if (b) { b.textContent = 'Sync failed — retry'; b.style.background = 'rgba(220,38,38,0.12)'; b.style.color = '#B91C1C'; b.style.opacity = '1'; }
+              A.toast((err && err.message) || 'Could not sync Auto-Comment settings to DB', true);
+            });
+          }, 120);
+        }
+      }
       let acQueueTab = 'pending';
       let acNewUrl = '';
       let acNewAuthor = '';
@@ -2179,6 +2220,10 @@
         const nichePct = Math.min(100, Math.round((cfg.otherNiches.length / tierMaxNiches) * 100));
 
         const modeCardsHtml = `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <span class="small muted">Settings sync directly to your account database across devices.</span>
+            ${acSyncBadgeHtml(s)}
+          </div>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;">
             <button type="button" data-ac-mode="own" style="text-align:start;padding:14px 16px;border-radius:14px;border:1.5px solid ${acModeTab === 'own' ? 'var(--lx-accent,#2563EB)' : 'var(--lx-border)'};background:${acModeTab === 'own' ? 'rgba(37,99,235,0.06)' : 'var(--lx-surface)'};cursor:pointer;display:grid;gap:4px;font:inherit;color:inherit;">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
@@ -5731,18 +5776,13 @@
           });
           const ownSw = document.getElementById('ac-own-enabled');
           if (ownSw) ownSw.onchange = () => {
-            const st = A.getState();
-            const cfg = acGetConfig(st);
+            const cfg = acGetConfig(A.getState());
             cfg.ownEnabled = ownSw.checked;
-            st.autoCommentConfig = cfg;
-            A.saveState(st);
-            A.toast(cfg.ownEnabled ? 'Own-Post Auto-Reply enabled — add 3 example replies' : 'Own-Post Auto-Reply turned off');
-            render();
+            persistAutoCommentConfig(cfg, cfg.ownEnabled ? 'Own-Post Auto-Reply enabled — add 3 example replies' : 'Own-Post Auto-Reply turned off', true);
           };
           const saveOwnBtn = document.getElementById('ac-save-own-btn');
           if (saveOwnBtn) saveOwnBtn.onclick = () => {
-            const st = A.getState();
-            const cfg = acGetConfig(st);
+            const cfg = acGetConfig(A.getState());
             cfg.ownExamples = [
               String((document.getElementById('ac-own-ex-0') || {}).value || '').trim(),
               String((document.getElementById('ac-own-ex-1') || {}).value || '').trim(),
@@ -5752,36 +5792,32 @@
             const negEl = document.getElementById('ac-own-ignore-neg');
             cfg.ownAiAdapt = aiEl ? aiEl.checked : cfg.ownAiAdapt;
             cfg.ownIgnoreNegative = negEl ? negEl.checked : cfg.ownIgnoreNegative;
-            st.autoCommentConfig = cfg;
-            A.saveState(st);
-            A.toast('Saved your 3 reply examples & rules');
+            persistAutoCommentConfig(cfg, 'Saved your 3 reply examples & rules', false);
           };
           const otherSw = document.getElementById('ac-other-autopilot');
           if (otherSw) otherSw.onchange = () => {
-            const st = A.getState();
-            const cfg = acGetConfig(st);
+            const cfg = acGetConfig(A.getState());
             cfg.otherAutopilot = otherSw.checked;
-            st.autoCommentConfig = cfg;
-            A.saveState(st);
-            A.toast(cfg.otherAutopilot ? 'Autopilot preference saved ON (until turned off)' : 'Autopilot turned OFF');
-            render();
+            persistAutoCommentConfig(cfg, cfg.otherAutopilot ? 'Autopilot preference saved ON (until turned off)' : 'Autopilot turned OFF', true);
           };
           const tierSel = document.getElementById('ac-other-tier');
           if (tierSel) tierSel.onchange = () => {
-            const st = A.getState();
-            const cfg = acGetConfig(st);
+            const cfg = acGetConfig(A.getState());
             cfg.otherTier = AC_TIER_LIMITS[tierSel.value] ? tierSel.value : 'beta';
-            st.autoCommentConfig = cfg;
-            A.saveState(st);
-            render();
+            const max = AC_TIER_LIMITS[cfg.otherTier] || 10;
+            if (cfg.otherNiches.length > max) {
+              cfg.otherNiches = cfg.otherNiches.slice(0, max);
+              persistAutoCommentConfig(cfg, `Tier ${cfg.otherTier} allows up to ${max} niches — trimmed list to ${max}.`, true);
+              return;
+            }
+            persistAutoCommentConfig(cfg, '', true);
           };
           const addNicheBtn = document.getElementById('ac-niche-add-btn');
           const addNicheInp = document.getElementById('ac-niche-add-input');
           const doAddNiche = () => {
             const raw = String((addNicheInp || {}).value || '').trim();
             if (!raw) return;
-            const st = A.getState();
-            const cfg = acGetConfig(st);
+            const cfg = acGetConfig(A.getState());
             const max = AC_TIER_LIMITS[cfg.otherTier] || 10;
             if (cfg.otherNiches.length >= max) {
               A.toast(`${cfg.otherTier === 'beta' ? 'Beta' : 'Tier ' + cfg.otherTier} allows up to ${max} niches.`, true);
@@ -5791,39 +5827,43 @@
               cfg.otherNiches.push(raw.slice(0, 40));
               if (!cfg.niche) cfg.niche = raw.slice(0, 40);
             }
-            st.autoCommentConfig = cfg;
-            A.saveState(st);
-            render();
+            persistAutoCommentConfig(cfg, '', true);
           };
           if (addNicheBtn) addNicheBtn.onclick = doAddNiche;
           if (addNicheInp) addNicheInp.onkeydown = (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); doAddNiche(); } };
           document.querySelectorAll('[data-ac-rm-niche]').forEach(rb => {
             rb.onclick = () => {
-              const st = A.getState();
-              const cfg = acGetConfig(st);
+              const cfg = acGetConfig(A.getState());
               cfg.otherNiches.splice(Number(rb.dataset.acRmNiche), 1);
-              st.autoCommentConfig = cfg;
-              A.saveState(st);
-              render();
+              persistAutoCommentConfig(cfg, '', true);
             };
           });
-          const readCfgFromDom = () => {
-            const st = A.getState();
-            const cfg = acGetConfig(st);
+          const readCfgFromDom = (mode) => {
+            const cfg = acGetConfig(A.getState());
             const nEl = document.getElementById('ac-cfg-niche');
             const kEl = document.getElementById('ac-cfg-keywords');
             const pEl = document.getElementById('ac-cfg-platform');
             const tEl = document.getElementById('ac-cfg-tone');
             const cEl = document.getElementById('ac-cfg-cap');
-            st.autoCommentConfig = Object.assign({}, cfg, {
+            const next = Object.assign({}, cfg, {
               niche: nEl ? nEl.value.trim() : cfg.niche,
               keywords: kEl ? kEl.value.trim() : cfg.keywords,
               platform: pEl ? pEl.value : cfg.platform,
               tone: tEl ? tEl.value : cfg.tone,
               dailyCap: cEl ? (Number(cEl.value) || 10) : cfg.dailyCap
             });
-            A.saveState(st);
-            return st.autoCommentConfig;
+            if (mode === 'toast') {
+              persistAutoCommentConfig(next, 'Auto-Comment settings saved', true);
+            } else {
+              persistAutoCommentConfig(next, '', false);
+            }
+            return next;
+          };
+          const syncBadgeBtn = document.getElementById('ac-sync-badge');
+          if (syncBadgeBtn) syncBadgeBtn.onclick = () => {
+            if (acSyncStatus === 'error' || (A.getState() && A.getState().autoCommentSyncState === 'error')) {
+              persistAutoCommentConfig(acGetConfig(A.getState()), 'Retrying DB sync…', false);
+            }
           };
           const openFcBtn = document.getElementById('ac-open-first-comment-btn');
           if (openFcBtn) openFcBtn.onclick = () => {
@@ -5833,9 +5873,7 @@
           };
           const saveCfgBtn = document.getElementById('ac-save-cfg-btn');
           if (saveCfgBtn) saveCfgBtn.onclick = () => {
-            readCfgFromDom();
-            A.toast('Auto-Comment settings saved');
-            render();
+            readCfgFromDom('toast');
           };
           const discBtn = document.getElementById('ac-discover-btn');
           if (discBtn) discBtn.onclick = async () => {

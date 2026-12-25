@@ -260,12 +260,27 @@
     _syncStatePromise = _syncWorkspaceStateImpl().finally(() => { _syncStatePromise = null; });
     return _syncStatePromise;
   }
+  function hasCustomAutoCommentConfig(cfg) {
+    if (!cfg || typeof cfg !== 'object') return false;
+    if (cfg.ownEnabled || cfg.otherAutopilot) return true;
+    if (String(cfg.niche || '').trim() || String(cfg.keywords || '').trim()) return true;
+    if (Array.isArray(cfg.otherNiches) && cfg.otherNiches.length > 0) return true;
+    if (Array.isArray(cfg.ownExamples) && cfg.ownExamples.some(x => String(x || '').trim())) return true;
+    if (cfg.tone && cfg.tone !== 'auto') return true;
+    if (cfg.dailyCap && Number(cfg.dailyCap) !== 10) return true;
+    return false;
+  }
+
   async function _syncWorkspaceStateImpl() {
     const { workspaceId } = await ensureBackendSession();
-    const res = await apiFetch('/personal-os/workspace-state?workspace_id=' + encodeURIComponent(workspaceId));
-    const data = await res.json();
+    const [wsRes, acResp] = await Promise.all([
+      apiFetch('/personal-os/workspace-state?workspace_id=' + encodeURIComponent(workspaceId)),
+      apiFetch('/personal-os/auto-comment/settings?workspace_id=' + encodeURIComponent(workspaceId)).then(r => r.json()).catch(() => null)
+    ]);
+    const data = await wsRes.json();
     const remote = (data && data.state && typeof data.state === 'object') ? data.state : {};
     const st = loadState();
+    const defaultAc = { niche: '', keywords: '', platform: 'li', tone: 'auto', dailyCap: 10, ownEnabled: false, ownAiAdapt: true, ownIgnoreNegative: true, ownExamples: ['', '', ''], otherAutopilot: false, otherTier: 'beta', otherNiches: [] };
     if (remote.theme) st.theme = remote.theme;
     if (typeof remote.globalPause === 'boolean') st.globalPause = remote.globalPause;
     if (typeof remote.aiAutoSchedule === 'boolean') st.aiAutoSchedule = remote.aiAutoSchedule;
@@ -275,8 +290,27 @@
     }
     if (Array.isArray(remote.achievements)) st.achievements = remote.achievements;
     if (Array.isArray(remote.templates) && remote.templates.length) st.templates = remote.templates;
-    if (remote.autoCommentConfig && typeof remote.autoCommentConfig === 'object') {
-      st.autoCommentConfig = Object.assign({ niche: '', keywords: '', platform: 'li', tone: 'auto', dailyCap: 10, ownEnabled: false, ownAiAdapt: true, ownIgnoreNegative: true, ownExamples: ['', '', ''], otherAutopilot: false, otherTier: 'beta', otherNiches: [] }, remote.autoCommentConfig);
+    if (acResp && acResp.exists && acResp.settings && typeof acResp.settings === 'object') {
+      st.autoCommentConfig = Object.assign({}, defaultAc, acResp.settings);
+      st.autoCommentUpdatedAt = acResp.updated_at || '';
+      st.autoCommentSyncState = 'synced';
+    } else if (remote.autoCommentConfig && typeof remote.autoCommentConfig === 'object') {
+      st.autoCommentConfig = Object.assign({}, defaultAc, remote.autoCommentConfig);
+      if (acResp && acResp.exists === false && hasCustomAutoCommentConfig(st.autoCommentConfig)) {
+        // One-time transparent migration from legacy JSON blob into dedicated Postgres table.
+        apiFetch('/personal-os/auto-comment/settings', {
+          method: 'PUT',
+          body: JSON.stringify({ workspace_id: workspaceId, settings: st.autoCommentConfig })
+        }).then(r => r.json()).then(saved => {
+          if (saved && saved.settings) {
+            const cur = loadState();
+            cur.autoCommentConfig = Object.assign({}, defaultAc, saved.settings);
+            cur.autoCommentUpdatedAt = saved.updated_at || '';
+            cur.autoCommentSyncState = 'synced';
+            saveState(cur, { skipCloudSync: true });
+          }
+        }).catch(() => {});
+      }
     }
     if (Array.isArray(remote.autoCommentQueue)) st.autoCommentQueue = remote.autoCommentQueue;
     if (Array.isArray(remote.storyPresets)) st.storyPresets = remote.storyPresets;
@@ -2654,12 +2688,37 @@
       return res.json();
     },
     draftCommentReplies: async function (payload) {
-      await ensureBackendSession();
+      const { workspaceId } = await ensureBackendSession();
+      const body = Object.assign({}, payload || {});
+      if (!body.workspace_id && workspaceId) body.workspace_id = workspaceId;
       const res = await apiFetch('/personal-os/ai/comment-replies', {
         method: 'POST',
-        body: JSON.stringify(payload || {})
+        body: JSON.stringify(body)
       });
       return res.json();
+    },
+    getAutoCommentSettings: async function (explicitWorkspaceId) {
+      const { workspaceId } = await ensureBackendSession();
+      const ws = explicitWorkspaceId || workspaceId;
+      const res = await apiFetch('/personal-os/auto-comment/settings?workspace_id=' + encodeURIComponent(ws));
+      return res.json();
+    },
+    saveAutoCommentSettings: async function (settings, explicitWorkspaceId) {
+      const { workspaceId } = await ensureBackendSession();
+      const ws = explicitWorkspaceId || workspaceId;
+      const res = await apiFetch('/personal-os/auto-comment/settings', {
+        method: 'PUT',
+        body: JSON.stringify({ workspace_id: ws, settings: settings || {} })
+      });
+      const data = await res.json();
+      if (data && data.settings) {
+        const cur = loadState();
+        cur.autoCommentConfig = Object.assign({ niche: '', keywords: '', platform: 'li', tone: 'auto', dailyCap: 10, ownEnabled: false, ownAiAdapt: true, ownIgnoreNegative: true, ownExamples: ['', '', ''], otherAutopilot: false, otherTier: 'beta', otherNiches: [] }, data.settings);
+        cur.autoCommentUpdatedAt = data.updated_at || '';
+        cur.autoCommentSyncState = 'synced';
+        saveState(cur, { skipCloudSync: true });
+      }
+      return data;
     },
     draftNicheComments: async function (payload) {
       await ensureBackendSession();

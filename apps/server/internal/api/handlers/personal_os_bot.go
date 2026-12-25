@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/ai"
 	"github.com/openpost/backend/internal/api/middleware"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 )
 
 type BotChatInput struct {
@@ -76,6 +77,33 @@ func (h *PersonalOSHandler) handleAICommentReplies(ctx context.Context, input *A
 		return nil, huma.Error429TooManyRequests(err.Error())
 	}
 	req := input.Body
+	if len(req.StyleExamples) == 0 && req.AIAdaptStyle == nil && req.IgnoreNegative == nil && h.db != nil {
+		var saved *AutoCommentSettingsPayload
+		if wsID := strings.TrimSpace(req.WorkspaceID); wsID != "" {
+			if err := h.requireWorkspaceAccess(ctx, wsID, workspaceaccess.LevelRead); err != nil {
+				return nil, err
+			}
+			if row, err := h.loadAutoCommentSettingsRow(ctx, wsID); err == nil && row != nil {
+				p := autoCommentPayloadFromRow(*row)
+				saved = &p
+			}
+		} else {
+			saved = h.loadLatestUserAutoCommentSettings(ctx, userID)
+		}
+		if saved != nil && saved.OwnEnabled {
+			examples := make([]string, 0, 3)
+			for _, ex := range saved.OwnExamples {
+				if strings.TrimSpace(ex) != "" {
+					examples = append(examples, ex)
+				}
+			}
+			req.StyleExamples = examples
+			adapt := saved.OwnAIAdapt
+			ignoreNeg := saved.OwnIgnoreNegative
+			req.AIAdaptStyle = &adapt
+			req.IgnoreNegative = &ignoreNeg
+		}
+	}
 	req.WorkspaceID = userID
 	resp, err := ai.DraftCommentReplies(ctx, req)
 	if err != nil {
