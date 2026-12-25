@@ -28,7 +28,7 @@
   </script>
   <meta name="description" content="LIFTX Workspace — compose, adapt, schedule, and measure content across LinkedIn, X, Instagram, Threads, and Facebook.">
   <link rel="apple-touch-icon" href="liftx-favicon.png">
-  <link rel="stylesheet" href="styles.css?v=20261225j">
+  <link rel="stylesheet" href="styles.css?v=20261225k">
   <style>
     /* LIFTX v2 — Collapsible Slim-Rail Shell + Graph-First Portfolio Dashboard */
     :root {
@@ -408,7 +408,7 @@
 <body>
   <div id="workspace-app"></div>
   <div id="alex-root" class="alex-dock"></div>
-  <script src="app.js?v=20261225j"></script>
+  <script src="app.js?v=20261225k"></script>
   <script>
     (function () {
       const A = window.App;
@@ -2024,6 +2024,7 @@
         `;
       }
 
+      let acModeTab = 'own'; // 'own' | 'other'
       let acQueueTab = 'pending';
       let acNewUrl = '';
       let acNewAuthor = '';
@@ -2033,6 +2034,14 @@
       let acDiscoverBusy = false;
       let acDiscoverNotice = '';
       let acDiscoverResults = [];
+      const AC_TIER_LIMITS = { beta: 10, A: 10, B: 7, C: 5, D: 3 };
+      const AC_TIER_LABELS = {
+        beta: 'Beta Preview (10 niches · Free now)',
+        A: 'Tier A · Top (10 niches)',
+        B: 'Tier B · Pro (7 niches)',
+        C: 'Tier C · Creator (5 niches)',
+        D: 'Tier D · Starter (3 niches)'
+      };
 
       function acSafeUrl(raw) {
         const s = String(raw || '').trim();
@@ -2045,9 +2054,26 @@
       }
 
       function acGetConfig(s) {
-        const base = { niche: '', keywords: '', platform: 'li', tone: 'auto', dailyCap: 10 };
+        const base = {
+          niche: '', keywords: '', platform: 'li', tone: 'auto', dailyCap: 10,
+          ownEnabled: false, ownAiAdapt: true, ownIgnoreNegative: true, ownExamples: ['', '', ''],
+          otherAutopilot: false, otherTier: 'beta', otherNiches: []
+        };
         const cfg = (s && s.autoCommentConfig && typeof s.autoCommentConfig === 'object') ? s.autoCommentConfig : {};
-        return Object.assign(base, cfg, { dailyCap: Math.max(1, Math.min(50, Number(cfg.dailyCap) || 10)) });
+        const ex = Array.isArray(cfg.ownExamples) ? cfg.ownExamples.slice(0, 3) : ['', '', ''];
+        while (ex.length < 3) ex.push('');
+        const tier = AC_TIER_LIMITS[cfg.otherTier] ? cfg.otherTier : 'beta';
+        const niches = Array.isArray(cfg.otherNiches) ? cfg.otherNiches.filter(Boolean).map(x => String(x).trim()).filter(Boolean) : [];
+        return Object.assign(base, cfg, {
+          dailyCap: Math.max(1, Math.min(50, Number(cfg.dailyCap) || 10)),
+          ownEnabled: !!cfg.ownEnabled,
+          ownAiAdapt: cfg.ownAiAdapt !== false,
+          ownIgnoreNegative: cfg.ownIgnoreNegative !== false,
+          ownExamples: ex,
+          otherAutopilot: !!cfg.otherAutopilot,
+          otherTier: tier,
+          otherNiches: niches
+        });
       }
 
       function acLocalFallbackComments(author, postText, tone) {
@@ -2146,75 +2172,181 @@
             </article>`;
         }).join('') : `<div class="lx-empty-state"><div class="lx-empty-state-title">No ${esc(acQueueTab)} comments</div><div class="lx-empty-state-desc">${acQueueTab === 'pending' ? 'Paste a post from your niche or run Discover above to draft 3 human-sounding comments.' : 'Items you move to ' + esc(acQueueTab) + ' will appear here.'}</div></div>`;
 
+        const tierMaxNiches = AC_TIER_LIMITS[cfg.otherTier] || 10;
+        const nicheChipHtml = cfg.otherNiches.length
+          ? cfg.otherNiches.map((n, i) => `<span class="lx-pill" style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px;">${esc(n)}<button type="button" data-ac-rm-niche="${i}" aria-label="Remove ${esc(n)}" style="border:0;background:none;padding:0;cursor:pointer;color:inherit;font-size:13px;line-height:1;">×</button></span>`).join('')
+          : '<span class="small muted">No niches added yet — add topics like SaaS, AI tools, Solo founders…</span>';
+        const nichePct = Math.min(100, Math.round((cfg.otherNiches.length / tierMaxNiches) * 100));
+
+        const modeCardsHtml = `
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;">
+            <button type="button" data-ac-mode="own" style="text-align:start;padding:14px 16px;border-radius:14px;border:1.5px solid ${acModeTab === 'own' ? 'var(--lx-accent,#2563EB)' : 'var(--lx-border)'};background:${acModeTab === 'own' ? 'rgba(37,99,235,0.06)' : 'var(--lx-surface)'};cursor:pointer;display:grid;gap:4px;font:inherit;color:inherit;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <strong style="font-size:14.5px;">Own Posts</strong>
+                <span class="lx-pill">${cfg.ownEnabled ? 'ON · Beta Free' : 'Beta Free'}</span>
+              </div>
+              <span class="small muted" style="line-height:1.4;">Auto-reply on your own posts using 3 example replies you teach AI + First Comment.</span>
+            </button>
+            <button type="button" data-ac-mode="other" style="text-align:start;padding:14px 16px;border-radius:14px;border:1.5px solid ${acModeTab === 'other' ? 'var(--lx-accent,#2563EB)' : 'var(--lx-border)'};background:${acModeTab === 'other' ? 'rgba(37,99,235,0.06)' : 'var(--lx-surface)'};cursor:pointer;display:grid;gap:4px;font:inherit;color:inherit;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <strong style="font-size:14.5px;">Other Posts · Autopilot</strong>
+                <span class="lx-pill" style="background:rgba(245,158,11,0.16);color:#B45309;">Premium · Free in Beta</span>
+              </div>
+              <span class="small muted" style="line-height:1.4;">Engage in your chosen niches across platforms (${cfg.otherNiches.length}/${tierMaxNiches} niches · ${cfg.otherAutopilot ? 'Autopilot ON' : 'OFF'}).</span>
+            </button>
+          </div>`;
+
+        const ownPostsHtml = `
+          <section class="card" style="padding:18px;display:grid;gap:14px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+              <div>
+                <h3 style="margin:0;font-size:15px;font-weight:700;">Auto-Comment on Your Own Posts</h3>
+                <div class="small muted" style="margin-top:2px;">Turn ON to train AI on 3 replies you usually send. Free during Beta — future paid AI add-on to cover AI costs.</div>
+              </div>
+              <label class="pill-switch">
+                <input type="checkbox" id="ac-own-enabled" ${cfg.ownEnabled ? 'checked' : ''}>
+                <span class="pill-track"></span>
+                <span>${cfg.ownEnabled ? 'Enabled' : 'Turn ON'}</span>
+              </label>
+            </div>
+            ${cfg.ownEnabled ? `
+              <div style="display:grid;gap:10px;padding-top:8px;border-top:1px solid var(--lx-border);">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+                  <div class="small" style="font-weight:700;">Teach AI your reply style (3 common replies you send)</div>
+                  <span class="lx-pill">Beta Free · Paid AI Tier Later</span>
+                </div>
+                <label class="field" style="margin:0;"><span class="small muted">1. Usual reply to a positive comment</span><textarea class="input" id="ac-own-ex-0" rows="2" placeholder="e.g. Appreciate you! Glad this resonated — what are you building right now?" style="min-height:54px;padding:8px 10px;resize:vertical;">${esc(cfg.ownExamples[0] || '')}</textarea></label>
+                <label class="field" style="margin:0;"><span class="small muted">2. Usual reply to a question / follow-up</span><textarea class="input" id="ac-own-ex-1" rows="2" placeholder="e.g. Great question! Here is the quick breakdown we used…" style="min-height:54px;padding:8px 10px;resize:vertical;">${esc(cfg.ownExamples[1] || '')}</textarea></label>
+                <label class="field" style="margin:0;"><span class="small muted">3. Usual reply to a critical / negative comment</span><textarea class="input" id="ac-own-ex-2" rows="2" placeholder="e.g. Fair point, appreciate the honest feedback — we'll keep improving this." style="min-height:54px;padding:8px 10px;resize:vertical;">${esc(cfg.ownExamples[2] || '')}</textarea></label>
+                <div style="display:flex;gap:18px;flex-wrap:wrap;padding:10px 12px;border-radius:10px;background:var(--lx-subtle);border:1px solid var(--lx-border);">
+                  <label class="pill-switch emerald">
+                    <input type="checkbox" id="ac-own-ai-adapt" ${cfg.ownAiAdapt ? 'checked' : ''}>
+                    <span class="pill-track"></span>
+                    <span>Let AI adapt replies in my style</span>
+                  </label>
+                  <label class="pill-switch">
+                    <input type="checkbox" id="ac-own-ignore-neg" ${cfg.ownIgnoreNegative ? 'checked' : ''}>
+                    <span class="pill-track"></span>
+                    <span>Politely skip / ignore negative comments</span>
+                  </label>
+                </div>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+                  <button type="button" class="btn btn-sm" id="ac-open-first-comment-btn">Own-Post First Comment →</button>
+                  <button type="button" class="btn btn-primary" id="ac-save-own-btn">Save Own-Post Rules</button>
+                </div>
+              </div>
+            ` : `
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:12px 14px;border-radius:10px;background:var(--lx-subtle);">
+                <span class="small muted">Turn on Auto-Reply above to set your 3 example replies and negative-comment policy.</span>
+                <button type="button" class="btn btn-sm" id="ac-open-first-comment-btn">Own-Post First Comment →</button>
+              </div>
+            `}
+          </section>`;
+
+        const otherPostsHtml = `
+          <div class="lx-readiness-bar ${capReached ? 'warn' : ''}" style="font-size:12.5px;">
+            <span><strong>Premium Autopilot (Free in Beta):</strong> Configure your niches and Autopilot preference below. Meta, LinkedIn, and X restrict blind automated commenting on strangers' posts, so LIFTX protects your accounts with 1-click Approve / Copy &amp; Open and daily safety caps.</span>
+            <span class="lx-pill">${postedToday} / ${cfg.dailyCap} today</span>
+          </div>
+
+          <section class="card" style="padding:16px 18px;display:grid;gap:12px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+              <div>
+                <h3 style="margin:0;font-size:14.5px;font-weight:700;">Other-Posts Autopilot &amp; Niche Tiers</h3>
+                <div class="small muted" style="margin-top:2px;">Stays active as your saved preference until you turn it off. Tier limits apply after Beta.</div>
+              </div>
+              <label class="pill-switch emerald">
+                <input type="checkbox" id="ac-other-autopilot" ${cfg.otherAutopilot ? 'checked' : ''}>
+                <span class="pill-track"></span>
+                <span>${cfg.otherAutopilot ? 'Autopilot ON' : 'Autopilot OFF'}</span>
+              </label>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;font-size:12px;">
+              ${['A', 'B', 'C', 'D'].map(t => {
+                const active = cfg.otherTier === t;
+                const lim = AC_TIER_LIMITS[t];
+                const label = t === 'A' ? 'Tier A (Top)' : (t === 'B' ? 'Tier B (Pro)' : (t === 'C' ? 'Tier C (Creator)' : 'Tier D (Starter)'));
+                return `<div style="padding:8px 10px;border-radius:10px;border:1px solid ${active ? 'var(--lx-accent,#2563EB)' : 'var(--lx-border)'};background:var(--lx-subtle);display:flex;justify-content:space-between;align-items:center;"><strong>${label}</strong><span class="lx-pill">${t === 'D' ? '2–3' : lim} niches</span></div>`;
+              }).join('')}
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;align-items:end;">
+              <label class="field" style="margin:0;"><span class="small muted">Tier Preview (Beta unlocks 10)</span><select class="input" id="ac-other-tier">
+                ${Object.keys(AC_TIER_LABELS).map(k => `<option value="${k}" ${cfg.otherTier === k ? 'selected' : ''}>${esc(AC_TIER_LABELS[k])}</option>`).join('')}
+              </select></label>
+              <label class="field" style="margin:0;"><span class="small muted">Add Niche (${cfg.otherNiches.length} / ${tierMaxNiches})</span><input class="input" id="ac-niche-add-input" placeholder="e.g. Solo founders, SaaS, AI"></label>
+              <button type="button" class="btn btn-sm btn-primary" id="ac-niche-add-btn" style="height:38px;">+ Add Niche</button>
+            </div>
+            <div style="display:grid;gap:6px;">
+              <div style="height:6px;border-radius:999px;background:var(--lx-border);overflow:hidden;"><div style="width:${nichePct}%;height:100%;background:${nichePct >= 100 ? '#D97706' : '#2563EB'};"></div></div>
+              <div style="display:flex;flex-wrap:wrap;gap:6px;">${nicheChipHtml}</div>
+            </div>
+          </section>
+
+          <section class="card" style="padding:16px 18px;display:grid;gap:12px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              <h3 style="margin:0;font-size:14px;font-weight:700;">Discovery &amp; Safety Settings</h3>
+              <div style="display:flex;align-items:center;gap:8px;min-width:140px;">
+                <div style="flex:1;height:6px;border-radius:999px;background:var(--lx-border);overflow:hidden;min-width:80px;"><div style="width:${capPct}%;height:100%;background:${capReached ? '#D97706' : '#2563EB'};"></div></div>
+                <span class="small muted">${capPct}% cap</span>
+              </div>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;">
+              <label class="field" style="margin:0;"><span class="small muted">Primary Search Niche</span><input class="input" id="ac-cfg-niche" value="${esc(cfg.niche || cfg.otherNiches[0] || '')}" placeholder="e.g. Solo founders, SaaS, AI tools"></label>
+              <label class="field" style="margin:0;"><span class="small muted">Keywords (optional)</span><input class="input" id="ac-cfg-keywords" value="${esc(cfg.keywords)}" placeholder="e.g. onboarding, growth, MVP"></label>
+              <label class="field" style="margin:0;"><span class="small muted">Default Platform</span><select class="input" id="ac-cfg-platform">${cfgPlatOptions}</select></label>
+              <label class="field" style="margin:0;"><span class="small muted">Comment Tone</span><select class="input" id="ac-cfg-tone">
+                <option value="auto" ${cfg.tone === 'auto' ? 'selected' : ''}>Auto (Match Post)</option>
+                <option value="founder" ${cfg.tone === 'founder' ? 'selected' : ''}>Founder</option>
+                <option value="casual" ${cfg.tone === 'casual' ? 'selected' : ''}>Casual</option>
+                <option value="punchy" ${cfg.tone === 'punchy' ? 'selected' : ''}>Punchy</option>
+                <option value="educational" ${cfg.tone === 'educational' ? 'selected' : ''}>Educational</option>
+                <option value="hinglish" ${cfg.tone === 'hinglish' ? 'selected' : ''}>Hinglish</option>
+              </select></label>
+              <label class="field" style="margin:0;"><span class="small muted">Daily Safety Cap</span><select class="input" id="ac-cfg-cap">
+                ${[5, 10, 15, 25].map(n => `<option value="${n}" ${cfg.dailyCap === n ? 'selected' : ''}>${n} comments / day</option>`).join('')}
+              </select></label>
+            </div>
+            <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-sm" id="ac-save-cfg-btn">Save Settings</button>
+              <button type="button" class="btn btn-sm btn-primary" id="ac-discover-btn" ${acDiscoverBusy ? 'disabled' : ''}>${acDiscoverBusy ? 'Searching…' : 'Find Niche Posts'}</button>
+            </div>
+            ${acDiscoverNotice ? `<div class="small muted" style="padding:8px 10px;border-radius:8px;background:var(--lx-subtle);">${esc(acDiscoverNotice)}</div>` : ''}
+            ${discoverHtml}
+          </section>
+
+          <section class="card" style="padding:16px 18px;display:grid;gap:10px;">
+            <h3 style="margin:0;font-size:14px;font-weight:700;">Draft Comment for a Post</h3>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;">
+              <label class="field" style="margin:0;"><span class="small muted">Platform</span><select class="input" id="ac-new-plat">${platOptions}</select></label>
+              <label class="field" style="margin:0;"><span class="small muted">Author / Handle (optional)</span><input class="input" id="ac-new-author" value="${esc(acNewAuthor)}" placeholder="@creator"></label>
+              <label class="field" style="margin:0;"><span class="small muted">Post URL (optional)</span><input class="input" id="ac-new-url" value="${esc(acNewUrl)}" placeholder="https://www.linkedin.com/posts/..."></label>
+            </div>
+            <label class="field" style="margin:0;"><span class="small muted">Post Text / Caption</span><textarea class="input" id="ac-new-text" rows="3" placeholder="Paste the post you want to comment on…" style="min-height:74px;padding:8px 10px;resize:vertical;">${esc(acNewText)}</textarea></label>
+            <div style="display:flex;justify-content:flex-end;">
+              <button type="button" class="btn btn-primary" id="ac-draft-btn" ${acDraftBusy ? 'disabled' : ''}>${acDraftBusy ? 'Drafting 3 comments…' : 'Draft 3 Comments →'}</button>
+            </div>
+          </section>
+
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+            <div class="pill-row" role="tablist" aria-label="Auto-comment queue status">
+              <button type="button" class="chip-pill ${acQueueTab === 'pending' ? 'active' : ''}" data-ac-tab="pending">Pending (${counts.pending})</button>
+              <button type="button" class="chip-pill ${acQueueTab === 'approved' ? 'active' : ''}" data-ac-tab="approved">Approved (${counts.approved})</button>
+              <button type="button" class="chip-pill ${acQueueTab === 'posted' ? 'active' : ''}" data-ac-tab="posted">Posted (${counts.posted})</button>
+              <button type="button" class="chip-pill ${acQueueTab === 'skipped' ? 'active' : ''}" data-ac-tab="skipped">Skipped (${counts.skipped})</button>
+            </div>
+          </div>
+          <div style="display:grid;gap:10px;">${queueHtml}</div>`;
+
         return `
           <div style="display:grid;gap:14px;">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
               <div>
-                <h2 style="font-size:1.15rem;font-weight:700;margin:0;letter-spacing:-0.02em;">Niche Auto-Comment Queue</h2>
-                <div class="small muted" style="margin-top:2px;">Discover similar-niche posts, draft 3 thoughtful comments with AI, and review before posting to protect your accounts from spam bans.</div>
-              </div>
-              <button type="button" class="btn btn-sm" id="ac-open-first-comment-btn">Own-Post First Comment →</button>
-            </div>
-
-            <div class="lx-readiness-bar ${capReached ? 'warn' : ''}" style="font-size:12.5px;">
-              <span><strong>Human-in-the-loop safety:</strong> Meta, LinkedIn, and X restrict automated commenting on others' posts. LIFTX drafts &amp; queues comments for 1-click Copy &amp; Open so your account stays compliant.</span>
-              <span class="lx-pill">${postedToday} / ${cfg.dailyCap} today</span>
-            </div>
-
-            <section class="card" style="padding:16px 18px;display:grid;gap:12px;">
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-                <h3 style="margin:0;font-size:14px;font-weight:700;">Niche &amp; Safety Settings</h3>
-                <div style="display:flex;align-items:center;gap:8px;min-width:140px;">
-                  <div style="flex:1;height:6px;border-radius:999px;background:var(--lx-border);overflow:hidden;min-width:80px;"><div style="width:${capPct}%;height:100%;background:${capReached ? '#D97706' : '#2563EB'};"></div></div>
-                  <span class="small muted">${capPct}% cap</span>
-                </div>
-              </div>
-              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;">
-                <label class="field" style="margin:0;"><span class="small muted">Your Niche / Topics</span><input class="input" id="ac-cfg-niche" value="${esc(cfg.niche)}" placeholder="e.g. Solo founders, SaaS, AI tools"></label>
-                <label class="field" style="margin:0;"><span class="small muted">Keywords (optional)</span><input class="input" id="ac-cfg-keywords" value="${esc(cfg.keywords)}" placeholder="e.g. onboarding, growth, MVP"></label>
-                <label class="field" style="margin:0;"><span class="small muted">Default Platform</span><select class="input" id="ac-cfg-platform">${cfgPlatOptions}</select></label>
-                <label class="field" style="margin:0;"><span class="small muted">Comment Tone</span><select class="input" id="ac-cfg-tone">
-                  <option value="auto" ${cfg.tone === 'auto' ? 'selected' : ''}>Auto (Match Post)</option>
-                  <option value="founder" ${cfg.tone === 'founder' ? 'selected' : ''}>Founder</option>
-                  <option value="casual" ${cfg.tone === 'casual' ? 'selected' : ''}>Casual</option>
-                  <option value="punchy" ${cfg.tone === 'punchy' ? 'selected' : ''}>Punchy</option>
-                  <option value="educational" ${cfg.tone === 'educational' ? 'selected' : ''}>Educational</option>
-                  <option value="hinglish" ${cfg.tone === 'hinglish' ? 'selected' : ''}>Hinglish</option>
-                </select></label>
-                <label class="field" style="margin:0;"><span class="small muted">Daily Safety Cap</span><select class="input" id="ac-cfg-cap">
-                  ${[5, 10, 15, 25].map(n => `<option value="${n}" ${cfg.dailyCap === n ? 'selected' : ''}>${n} comments / day</option>`).join('')}
-                </select></label>
-              </div>
-              <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;">
-                <button type="button" class="btn btn-sm" id="ac-save-cfg-btn">Save Settings</button>
-                <button type="button" class="btn btn-sm btn-primary" id="ac-discover-btn" ${acDiscoverBusy ? 'disabled' : ''}>${acDiscoverBusy ? 'Searching…' : 'Find Niche Posts'}</button>
-              </div>
-              ${acDiscoverNotice ? `<div class="small muted" style="padding:8px 10px;border-radius:8px;background:var(--lx-subtle);">${esc(acDiscoverNotice)}</div>` : ''}
-              ${discoverHtml}
-            </section>
-
-            <section class="card" style="padding:16px 18px;display:grid;gap:10px;">
-              <h3 style="margin:0;font-size:14px;font-weight:700;">Draft Comment for a Post</h3>
-              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;">
-                <label class="field" style="margin:0;"><span class="small muted">Platform</span><select class="input" id="ac-new-plat">${platOptions}</select></label>
-                <label class="field" style="margin:0;"><span class="small muted">Author / Handle (optional)</span><input class="input" id="ac-new-author" value="${esc(acNewAuthor)}" placeholder="@creator"></label>
-                <label class="field" style="margin:0;"><span class="small muted">Post URL (optional)</span><input class="input" id="ac-new-url" value="${esc(acNewUrl)}" placeholder="https://www.linkedin.com/posts/..."></label>
-              </div>
-              <label class="field" style="margin:0;"><span class="small muted">Post Text / Caption</span><textarea class="input" id="ac-new-text" rows="3" placeholder="Paste the post you want to comment on…" style="min-height:74px;padding:8px 10px;resize:vertical;">${esc(acNewText)}</textarea></label>
-              <div style="display:flex;justify-content:flex-end;">
-                <button type="button" class="btn btn-primary" id="ac-draft-btn" ${acDraftBusy ? 'disabled' : ''}>${acDraftBusy ? 'Drafting 3 comments…' : 'Draft 3 Comments →'}</button>
-              </div>
-            </section>
-
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-              <div class="pill-row" role="tablist" aria-label="Auto-comment queue status">
-                <button type="button" class="chip-pill ${acQueueTab === 'pending' ? 'active' : ''}" data-ac-tab="pending">Pending (${counts.pending})</button>
-                <button type="button" class="chip-pill ${acQueueTab === 'approved' ? 'active' : ''}" data-ac-tab="approved">Approved (${counts.approved})</button>
-                <button type="button" class="chip-pill ${acQueueTab === 'posted' ? 'active' : ''}" data-ac-tab="posted">Posted (${counts.posted})</button>
-                <button type="button" class="chip-pill ${acQueueTab === 'skipped' ? 'active' : ''}" data-ac-tab="skipped">Skipped (${counts.skipped})</button>
+                <h2 style="font-size:1.15rem;font-weight:700;margin:0;letter-spacing:-0.02em;">Auto-Comment</h2>
+                <div class="small muted" style="margin-top:2px;">Choose <strong>Own Posts</strong> (auto-reply in your voice) or <strong>Other Posts</strong> (niche Autopilot). Everything is free during Beta.</div>
               </div>
             </div>
-            <div style="display:grid;gap:10px;">${queueHtml}</div>
+            ${modeCardsHtml}
+            ${acModeTab === 'own' ? ownPostsHtml : otherPostsHtml}
           </div>
         `;
       }
@@ -4212,12 +4344,20 @@
                       tray.style.display = 'flex';
                       tray.innerHTML = '<div class="small muted">Drafting 3 reply options…</div>';
                       try {
+                        const acCfgForReply = acGetConfig(A.getState());
                         const res = await A.draftCommentReplies({
                           platform: item.platformName || item.platformId || 'social',
                           post_text: item.text || '',
                           comment_author: cmObj.author_name || '',
-                          comment_text: cmObj.text || ''
+                          comment_text: cmObj.text || '',
+                          style_examples: acCfgForReply.ownEnabled ? acCfgForReply.ownExamples.filter(x => x && x.trim()) : [],
+                          ai_adapt_style: acCfgForReply.ownAiAdapt,
+                          ignore_negative: acCfgForReply.ownEnabled && acCfgForReply.ownIgnoreNegative
                         });
+                        if (res && res.suggested_action === 'skip') {
+                          tray.innerHTML = '<div class="small muted">Skipped — negative comment ignored per your Own Posts rule.</div>';
+                          return;
+                        }
                         const drafts = (res && Array.isArray(res.replies)) ? res.replies : [];
                         if (!drafts.length) {
                           tray.innerHTML = '<div class="small muted">No suggestions returned — try again.</div>';
@@ -5586,6 +5726,87 @@
           });
         }
         if (space === 'autocomment') {
+          document.querySelectorAll('[data-ac-mode]').forEach(mb => {
+            mb.onclick = () => { acModeTab = mb.dataset.acMode || 'own'; render(); };
+          });
+          const ownSw = document.getElementById('ac-own-enabled');
+          if (ownSw) ownSw.onchange = () => {
+            const st = A.getState();
+            const cfg = acGetConfig(st);
+            cfg.ownEnabled = ownSw.checked;
+            st.autoCommentConfig = cfg;
+            A.saveState(st);
+            A.toast(cfg.ownEnabled ? 'Own-Post Auto-Reply enabled — add 3 example replies' : 'Own-Post Auto-Reply turned off');
+            render();
+          };
+          const saveOwnBtn = document.getElementById('ac-save-own-btn');
+          if (saveOwnBtn) saveOwnBtn.onclick = () => {
+            const st = A.getState();
+            const cfg = acGetConfig(st);
+            cfg.ownExamples = [
+              String((document.getElementById('ac-own-ex-0') || {}).value || '').trim(),
+              String((document.getElementById('ac-own-ex-1') || {}).value || '').trim(),
+              String((document.getElementById('ac-own-ex-2') || {}).value || '').trim()
+            ];
+            const aiEl = document.getElementById('ac-own-ai-adapt');
+            const negEl = document.getElementById('ac-own-ignore-neg');
+            cfg.ownAiAdapt = aiEl ? aiEl.checked : cfg.ownAiAdapt;
+            cfg.ownIgnoreNegative = negEl ? negEl.checked : cfg.ownIgnoreNegative;
+            st.autoCommentConfig = cfg;
+            A.saveState(st);
+            A.toast('Saved your 3 reply examples & rules');
+          };
+          const otherSw = document.getElementById('ac-other-autopilot');
+          if (otherSw) otherSw.onchange = () => {
+            const st = A.getState();
+            const cfg = acGetConfig(st);
+            cfg.otherAutopilot = otherSw.checked;
+            st.autoCommentConfig = cfg;
+            A.saveState(st);
+            A.toast(cfg.otherAutopilot ? 'Autopilot preference saved ON (until turned off)' : 'Autopilot turned OFF');
+            render();
+          };
+          const tierSel = document.getElementById('ac-other-tier');
+          if (tierSel) tierSel.onchange = () => {
+            const st = A.getState();
+            const cfg = acGetConfig(st);
+            cfg.otherTier = AC_TIER_LIMITS[tierSel.value] ? tierSel.value : 'beta';
+            st.autoCommentConfig = cfg;
+            A.saveState(st);
+            render();
+          };
+          const addNicheBtn = document.getElementById('ac-niche-add-btn');
+          const addNicheInp = document.getElementById('ac-niche-add-input');
+          const doAddNiche = () => {
+            const raw = String((addNicheInp || {}).value || '').trim();
+            if (!raw) return;
+            const st = A.getState();
+            const cfg = acGetConfig(st);
+            const max = AC_TIER_LIMITS[cfg.otherTier] || 10;
+            if (cfg.otherNiches.length >= max) {
+              A.toast(`${cfg.otherTier === 'beta' ? 'Beta' : 'Tier ' + cfg.otherTier} allows up to ${max} niches.`, true);
+              return;
+            }
+            if (!cfg.otherNiches.some(x => x.toLowerCase() === raw.toLowerCase())) {
+              cfg.otherNiches.push(raw.slice(0, 40));
+              if (!cfg.niche) cfg.niche = raw.slice(0, 40);
+            }
+            st.autoCommentConfig = cfg;
+            A.saveState(st);
+            render();
+          };
+          if (addNicheBtn) addNicheBtn.onclick = doAddNiche;
+          if (addNicheInp) addNicheInp.onkeydown = (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); doAddNiche(); } };
+          document.querySelectorAll('[data-ac-rm-niche]').forEach(rb => {
+            rb.onclick = () => {
+              const st = A.getState();
+              const cfg = acGetConfig(st);
+              cfg.otherNiches.splice(Number(rb.dataset.acRmNiche), 1);
+              st.autoCommentConfig = cfg;
+              A.saveState(st);
+              render();
+            };
+          });
           const readCfgFromDom = () => {
             const st = A.getState();
             const cfg = acGetConfig(st);
@@ -5594,13 +5815,13 @@
             const pEl = document.getElementById('ac-cfg-platform');
             const tEl = document.getElementById('ac-cfg-tone');
             const cEl = document.getElementById('ac-cfg-cap');
-            st.autoCommentConfig = {
+            st.autoCommentConfig = Object.assign({}, cfg, {
               niche: nEl ? nEl.value.trim() : cfg.niche,
               keywords: kEl ? kEl.value.trim() : cfg.keywords,
               platform: pEl ? pEl.value : cfg.platform,
               tone: tEl ? tEl.value : cfg.tone,
               dailyCap: cEl ? (Number(cEl.value) || 10) : cfg.dailyCap
-            };
+            });
             A.saveState(st);
             return st.autoCommentConfig;
           };

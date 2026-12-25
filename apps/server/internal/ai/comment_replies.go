@@ -74,18 +74,47 @@ func setCachedCommentReplies(key string, resp *CommentReplyResponse) {
 
 // CommentReplyRequest holds the post + comment context for 1-click AI reply drafting.
 type CommentReplyRequest struct {
-	WorkspaceID   string `json:"workspace_id,omitempty" required:"false"`
-	Platform      string `json:"platform,omitempty" required:"false"`
-	PostText      string `json:"post_text,omitempty" required:"false"`
-	CommentAuthor string `json:"comment_author,omitempty" required:"false"`
-	CommentText   string `json:"comment_text"`
+	WorkspaceID    string   `json:"workspace_id,omitempty" required:"false"`
+	Platform       string   `json:"platform,omitempty" required:"false"`
+	PostText       string   `json:"post_text,omitempty" required:"false"`
+	CommentAuthor  string   `json:"comment_author,omitempty" required:"false"`
+	CommentText    string   `json:"comment_text"`
+	StyleExamples  []string `json:"style_examples,omitempty" required:"false"`
+	AIAdaptStyle   *bool    `json:"ai_adapt_style,omitempty" required:"false"`
+	IgnoreNegative *bool    `json:"ignore_negative,omitempty" required:"false"`
 }
 
 // CommentReplyResponse returns 3 short, human-sounding reply options.
 type CommentReplyResponse struct {
-	Replies  []string `json:"replies"`
-	Provider string   `json:"provider"`
-	Model    string   `json:"model"`
+	Replies         []string `json:"replies"`
+	Provider        string   `json:"provider"`
+	Model           string   `json:"model"`
+	SuggestedAction string   `json:"suggested_action,omitempty"`
+}
+
+func isLikelyNegativeComment(comment string) bool {
+	low := strings.ToLower(strings.TrimSpace(comment))
+	negMarkers := []string{"scam", "trash", "garbage", "worst", "hate", "spam", "stupid", "idiot", "fake", "rubbish", "useless", "sucks", "terrible", "pathetic", "horrible", "fraud", "unsubscribe"}
+	for _, m := range negMarkers {
+		if strings.Contains(low, m) {
+			return true
+		}
+	}
+	return false
+}
+
+func cleanStyleExamples(raw []string) []string {
+	out := make([]string, 0, 3)
+	for _, s := range raw {
+		t := truncateRunes(strings.TrimSpace(s), 200)
+		if t != "" {
+			out = append(out, t)
+		}
+		if len(out) == 3 {
+			break
+		}
+	}
+	return out
 }
 
 // DraftCommentReplies generates 3 concise, natural reply drafts for a live social comment
@@ -102,25 +131,47 @@ func DraftCommentReplies(ctx context.Context, req CommentReplyRequest) (*Comment
 	}
 	postSnippet := truncateRunes(strings.TrimSpace(req.PostText), 320)
 	author := strings.TrimSpace(req.CommentAuthor)
+	examples := cleanStyleExamples(req.StyleExamples)
+	adaptStyle := req.AIAdaptStyle == nil || *req.AIAdaptStyle
+	ignoreNeg := req.IgnoreNegative != nil && *req.IgnoreNegative
 
-	systemPrompt := strings.Join([]string{
+	if ignoreNeg && isLikelyNegativeComment(comment) {
+		return &CommentReplyResponse{
+			Replies:         []string{},
+			Provider:        "policy",
+			Model:           "ignore_negative",
+			SuggestedAction: "skip",
+		}, nil
+	}
+
+	rules := []string{
 		"You are LIFTX's 1-click social comment reply assistant.",
 		"Draft exactly 3 short, natural, human-sounding reply options to the user's comment below.",
 		"Rules:",
 		"1. Match the platform culture (" + platform + "): warm, conversational, zero corporate buzzwords, zero robotic filler.",
 		"2. Make the 3 options distinct: (1) warm/appreciative, (2) conversational follow-up question to keep the thread going, (3) crisp/playful 1-liner.",
 		"3. Keep each reply under 180 characters. Do NOT wrap replies in quotes. Never invent facts not in the post.",
-		"4. Return ONLY valid JSON: {\"replies\":[\"...\",\"...\",\"...\"]}",
-	}, "\n")
+		"4. If the comment is negative or critical, stay calm, polite, and non-defensive (never argue).",
+	}
+	if adaptStyle && len(examples) > 0 {
+		rules = append(rules, "5. Mirror the creator's exact voice, warmth, and phrasing cadence from these real examples they normally send:")
+		for i, ex := range examples {
+			rules = append(rules, fmt.Sprintf("   - Example %d: %s", i+1, ex))
+		}
+	}
+	rules = append(rules, "Return ONLY valid JSON: {\"replies\":[\"...\",\"...\",\"...\"]}")
+	systemPrompt := strings.Join(rules, "\n")
 
-	userPayload, _ := json.Marshal(map[string]string{
+	userPayload, _ := json.Marshal(map[string]any{
 		"platform":       platform,
 		"post_excerpt":   postSnippet,
 		"comment_author": author,
 		"comment_text":   truncateRunes(comment, 400),
+		"style_examples": examples,
 	})
 
-	cKey := commentReplyCacheKey(platform, postSnippet, comment)
+	styleKey := strings.Join(examples, "|")
+	cKey := commentReplyCacheKey(platform+"\x01"+styleKey+"\x01"+fmt.Sprintf("%t:%t", adaptStyle, ignoreNeg), postSnippet, comment)
 	if cached, hit := getCachedCommentReplies(cKey); hit {
 		return cached, nil
 	}

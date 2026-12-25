@@ -158,7 +158,14 @@
         keywords: '',
         platform: 'li',
         tone: 'auto',
-        dailyCap: 10
+        dailyCap: 10,
+        ownEnabled: false,
+        ownAiAdapt: true,
+        ownIgnoreNegative: true,
+        ownExamples: ['', '', ''],
+        otherAutopilot: false,
+        otherTier: 'beta',
+        otherNiches: []
       },
       autoCommentQueue: [],
       storyPresets: [],
@@ -193,7 +200,7 @@
       historyPreferences: s.historyPreferences || {},
       achievements: Array.isArray(s.achievements) ? s.achievements : [],
       templates: Array.isArray(s.templates) ? s.templates : [],
-      autoCommentConfig: (s.autoCommentConfig && typeof s.autoCommentConfig === 'object') ? s.autoCommentConfig : { niche: '', keywords: '', platform: 'li', tone: 'auto', dailyCap: 10 },
+      autoCommentConfig: (s.autoCommentConfig && typeof s.autoCommentConfig === 'object') ? s.autoCommentConfig : { niche: '', keywords: '', platform: 'li', tone: 'auto', dailyCap: 10, ownEnabled: false, ownAiAdapt: true, ownIgnoreNegative: true, ownExamples: ['', '', ''], otherAutopilot: false, otherTier: 'beta', otherNiches: [] },
       autoCommentQueue: Array.isArray(s.autoCommentQueue) ? s.autoCommentQueue.slice(0, 120) : [],
       storyPresets: Array.isArray(s.storyPresets) ? s.storyPresets.slice(0, 20) : [],
       customHashtagGroups: Array.isArray(s.customHashtagGroups) ? s.customHashtagGroups.slice(0, 20) : [],
@@ -269,7 +276,7 @@
     if (Array.isArray(remote.achievements)) st.achievements = remote.achievements;
     if (Array.isArray(remote.templates) && remote.templates.length) st.templates = remote.templates;
     if (remote.autoCommentConfig && typeof remote.autoCommentConfig === 'object') {
-      st.autoCommentConfig = Object.assign({ niche: '', keywords: '', platform: 'li', tone: 'auto', dailyCap: 10 }, remote.autoCommentConfig);
+      st.autoCommentConfig = Object.assign({ niche: '', keywords: '', platform: 'li', tone: 'auto', dailyCap: 10, ownEnabled: false, ownAiAdapt: true, ownIgnoreNegative: true, ownExamples: ['', '', ''], otherAutopilot: false, otherTier: 'beta', otherNiches: [] }, remote.autoCommentConfig);
     }
     if (Array.isArray(remote.autoCommentQueue)) st.autoCommentQueue = remote.autoCommentQueue;
     if (Array.isArray(remote.storyPresets)) st.storyPresets = remote.storyPresets;
