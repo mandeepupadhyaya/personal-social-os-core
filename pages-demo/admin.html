@@ -17,17 +17,45 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=20261225h">
+  <link rel="stylesheet" href="styles.css?v=20261225i">
   <style>
     .admin-shell { max-width: 1120px; margin: 0 auto; padding: 28px 20px 64px; }
     .admin-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 22px; }
     .admin-header h1 { font-family: var(--font-sans, 'Inter', sans-serif); font-weight: 700; letter-spacing: -0.025em; color: var(--text, var(--ink)); }
     .admin-kpi-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 20px; }
     @media (max-width: 960px) { .admin-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-    .admin-kpi { padding: 16px; border-radius: 14px; border: 1px solid var(--border); background: var(--surface); min-width: 0; }
+    .admin-kpi { padding: 16px; border-radius: 14px; border: 1px solid var(--border); background: var(--surface); min-width: 0; text-align: left; font: inherit; color: inherit; }
+    .admin-kpi-btn { cursor: pointer; display: block; width: 100%; transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease; }
+    .admin-kpi-btn:hover { transform: translateY(-2px); border-color: var(--accent, #2563eb); box-shadow: 0 8px 20px -12px rgba(37, 99, 235, 0.35); }
+    .admin-kpi-btn:focus-visible { outline: 2px solid var(--accent, #2563eb); outline-offset: 2px; }
+    .admin-kpi-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 6px; font-size: 12px; color: var(--muted); }
+    .admin-kpi-go { font-weight: 600; color: var(--accent, #2563eb); font-size: 11.5px; opacity: 0.85; }
     .admin-kpi-label { font-size: 11.5px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; line-height: 1.3; }
     .admin-kpi-value { font-size: 28px; font-weight: 700; margin-top: 6px; letter-spacing: -0.02em; }
     .admin-kpi-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .admin-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 20px; }
+    .admin-grid-2 > .admin-section { margin-bottom: 0; }
+    @media (max-width: 860px) { .admin-grid-2 { grid-template-columns: minmax(0, 1fr); } }
+    .admin-donut-wrap { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
+    .admin-donut-svg { width: 156px; height: 156px; flex-shrink: 0; }
+    .admin-donut-seg { cursor: pointer; transition: opacity 0.15s ease, stroke-width 0.15s ease; }
+    .admin-donut-seg:hover { opacity: 0.82; stroke-width: 24; }
+    .admin-plat-legend { display: grid; gap: 6px; flex: 1; min-width: 190px; }
+    .admin-plat-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 7px 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: inherit; font: inherit; font-size: 13px; cursor: pointer; text-align: left; transition: border-color 0.14s ease, background 0.14s ease; }
+    .admin-plat-row:hover { border-color: var(--accent, #2563eb); }
+    .admin-logo-chip { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text, var(--ink)); flex-shrink: 0; }
+    .admin-logo-stack { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+    .admin-logo-filter { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border-radius: 9px; border: 1px solid var(--border); background: var(--surface); color: var(--text, var(--ink)); cursor: pointer; transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease; }
+    .admin-logo-filter.active { border-color: var(--accent, #2563eb); background: rgba(37, 99, 235, 0.12); box-shadow: inset 0 0 0 1px rgba(37, 99, 235, 0.35); }
+    .admin-enrolled-list { display: grid; gap: 6px; max-height: 360px; overflow-y: auto; padding-right: 2px; }
+    .admin-enrolled-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 9px 12px; border-radius: 11px; border: 1px solid var(--border); background: var(--bg); color: inherit; font: inherit; cursor: pointer; text-align: left; transition: border-color 0.14s ease; }
+    .admin-enrolled-row:hover { border-color: var(--accent, #2563eb); }
+    .admin-avatar { width: 32px; height: 32px; border-radius: 50%; background: rgba(37, 99, 235, 0.14); color: var(--accent, #2563eb); display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; flex-shrink: 0; }
+    .admin-funnel-row { display: grid; gap: 4px; }
+    .admin-funnel-track { height: 7px; border-radius: 999px; background: var(--bg); border: 1px solid var(--border); overflow: hidden; }
+    .admin-funnel-fill { height: 100%; border-radius: 999px; background: var(--accent, #2563eb); }
+    .admin-user-tr { cursor: pointer; }
+    .admin-user-tr:hover td { background: rgba(37, 99, 235, 0.04); }
     .admin-section { border: 1px solid var(--border); border-radius: 14px; background: var(--surface); padding: 18px; margin-bottom: 20px; max-width: 100%; overflow: hidden; }
     .admin-section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
     .admin-pills { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -78,7 +106,7 @@
     </div>
   </main>
 
-  <script src="app.js?v=20261225h"></script>
+  <script src="app.js?v=20261225i"></script>
   <script>
     (function () {
       var SA = window.SocialAgent;
@@ -103,6 +131,64 @@
         x: 'X',
         twitter: 'X'
       };
+
+      var PLATFORM_COLORS = {
+        linkedin: '#0A66C2',
+        instagram: '#E1306C',
+        facebook: '#1877F2',
+        threads: '#64748B',
+        x: '#0F172A'
+      };
+
+      function normPlat(p) {
+        var k = String(p || '').toLowerCase();
+        if (k === 'twitter') return 'x';
+        return k;
+      }
+
+      function platLogoSvg(p, size) {
+        var sz = size || 15;
+        var k = normPlat(p);
+        if (k === 'linkedin') {
+          return '<svg width="' + sz + '" height="' + sz + '" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="4" fill="#0A66C2"/><path d="M7.6 9.8v7.1M7.6 7.1v.1M11.6 16.9v-4.2c0-1.6 1-2.6 2.3-2.6s2.1.9 2.1 2.6v4.2" stroke="#fff" stroke-width="2.1" stroke-linecap="round" fill="none"/></svg>';
+        }
+        if (k === 'instagram') {
+          return '<svg width="' + sz + '" height="' + sz + '" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="2.5" width="19" height="19" rx="5.5" fill="none" stroke="#E1306C" stroke-width="2.1"/><circle cx="12" cy="12" r="4.1" fill="none" stroke="#E1306C" stroke-width="2.1"/><circle cx="17.2" cy="6.8" r="1.3" fill="#E1306C"/></svg>';
+        }
+        if (k === 'facebook') {
+          return '<svg width="' + sz + '" height="' + sz + '" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#1877F2"/><path d="M13.3 18.5v-5.8h2l.3-2.3h-2.3V8.9c0-.7.2-1.1 1.2-1.1h1.2V5.7c-.2 0-.9-.1-1.8-.1-1.8 0-3 1.1-3 3.1v1.7H9v2.3h1.9v5.8h2.4Z" fill="#fff"/></svg>';
+        }
+        if (k === 'threads') {
+          return '<svg width="' + sz + '" height="' + sz + '" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M15.4 10.6c-.4-1.8-1.6-2.9-3.4-2.9-2.2 0-3.7 1.7-3.7 4.3s1.5 4.3 3.9 4.3c1.6 0 2.9-.7 3.5-1.9.4-.8.2-1.9-.6-2.5-.9-.7-2.2-.8-3.3-.4-.9.3-1.4.9-1.4 1.6 0 .8.7 1.3 1.7 1.3 1.1 0 2-.6 2.3-1.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>';
+        }
+        if (k === 'x') {
+          return '<svg width="' + sz + '" height="' + sz + '" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l6.8 8.9L4.4 20h2l5.4-5.9L16.3 20H20l-7.1-9.3L18.9 4h-2l-5 5.4L7.7 4H4Z" fill="currentColor"/></svg>';
+        }
+        if (k === 'google') {
+          return '<svg width="' + sz + '" height="' + sz + '" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.4 12.2c0-.7-.1-1.3-.2-1.9H12v3.6h5.3a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 2.9-4.3 2.9-7.2Z" fill="#4285F4"/><path d="M12 21.8c2.6 0 4.9-.9 6.5-2.4l-3.2-2.5c-.9.6-2 .9-3.3.9-2.5 0-4.7-1.7-5.4-4H3.3v2.6A9.8 9.8 0 0 0 12 21.8Z" fill="#34A853"/><path d="M6.6 13.8a5.9 5.9 0 0 1 0-3.6V7.6H3.3a9.8 9.8 0 0 0 0 8.8l3.3-2.6Z" fill="#FBBC05"/><path d="M12 6.2c1.4 0 2.7.5 3.7 1.4l2.8-2.8C16.9 3.2 14.6 2.2 12 2.2a9.8 9.8 0 0 0-8.7 5.4l3.3 2.6c.7-2.3 2.9-4 5.4-4Z" fill="#EA4335"/></svg>';
+        }
+        return '<svg width="' + sz + '" height="' + sz + '" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="m4 7 8 6 8-6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>';
+      }
+
+      function userInitials(u) {
+        var s = String((u && (u.display_name || u.username || u.email)) || 'U').trim();
+        var parts = s.split(/[\s@._-]+/).filter(Boolean);
+        return ((parts[0] ? parts[0][0] : 'U') + (parts[1] ? parts[1][0] : '')).toUpperCase();
+      }
+
+      function renderPlatformLogoStack(platforms) {
+        if (!platforms || !platforms.length) return '<span class="muted small">None</span>';
+        return '<span class="admin-logo-stack">' + platforms.map(function (p) {
+          var lbl = platLabel(p.platform) + (p.handle ? ' · @' + String(p.handle).replace(/^@/, '') : '');
+          return '<span class="admin-logo-chip" title="' + SA.escapeHtml(lbl) + '" aria-label="' + SA.escapeHtml(lbl) + '">' + platLogoSvg(p.platform, 15) + '</span>';
+        }).join('') + '</span>';
+      }
+
+      function renderSignInChip(method) {
+        var m = String(method || 'Email');
+        var isGoogle = /google/i.test(m);
+        return '<span class="admin-logo-chip" title="Signed in with ' + SA.escapeHtml(m) + '" aria-label="' + SA.escapeHtml(m) + '">' + platLogoSvg(isGoogle ? 'google' : 'email', 14) + '</span>';
+      }
 
       function fmtDate(iso) {
         if (!iso) return '—';
@@ -138,6 +224,9 @@
       }
 
         var adminUserFilter = 'all';
+        var adminUserPlatform = '';
+        var adminUserSort = 'newest';
+        var adminUserSearch = '';
 
         function csvSafeCell(v) {
           var s = String(v == null ? '' : v);
@@ -145,17 +234,71 @@
           return '"' + s.replace(/"/g, '""') + '"';
         }
 
+        function isWithinDays(iso, days) {
+          if (!iso) return false;
+          var t = new Date(iso).getTime();
+          return !isNaN(t) && (Date.now() - t) <= days * 86400000;
+        }
+
         function getFilteredUsers(users, query) {
           var q = String(query || '').trim().toLowerCase();
-          return (users || []).filter(function (u) {
-            if (adminUserFilter === 'connected' && !(u.connected_accounts > 0 || (u.platforms && u.platforms.length))) return false;
-            if (adminUserFilter === 'unconnected' && (u.connected_accounts > 0 || (u.platforms && u.platforms.length))) return false;
+          var list = (users || []).filter(function (u) {
+            var platsArr = Array.isArray(u.platforms) ? u.platforms : [];
+            var hasCh = u.connected_accounts > 0 || platsArr.length > 0;
+            if (adminUserFilter === 'connected' && !hasCh) return false;
+            if (adminUserFilter === 'unconnected' && hasCh) return false;
             if (adminUserFilter === 'admins' && !u.is_admin) return false;
+            if (adminUserFilter === 'active7d' && !isWithinDays(u.last_active_at || u.signed_up_at, 7)) return false;
+            if (adminUserFilter === 'active30d' && !isWithinDays(u.last_active_at || u.signed_up_at, 30)) return false;
+            if (adminUserPlatform) {
+              var hasPlat = platsArr.some(function (p) { return normPlat(p.platform) === adminUserPlatform; });
+              if (!hasPlat) return false;
+            }
             if (!q) return true;
-            var plats = (u.platforms || []).map(function (p) { return p.platform + ' ' + (p.handle || ''); }).join(' ');
+            var plats = platsArr.map(function (p) { return p.platform + ' ' + (p.handle || ''); }).join(' ');
             var hay = ((u.email || '') + ' ' + (u.display_name || '') + ' ' + (u.username || '') + ' ' + (u.sign_in_method || '') + ' ' + plats).toLowerCase();
             return hay.indexOf(q) !== -1;
           });
+          return list.slice().sort(function (a, b) {
+            if (adminUserSort === 'active') return (new Date(b.last_active_at || 0).getTime()) - (new Date(a.last_active_at || 0).getTime());
+            if (adminUserSort === 'channels') return (Number(b.connected_accounts || (b.platforms && b.platforms.length) || 0)) - (Number(a.connected_accounts || (a.platforms && a.platforms.length) || 0));
+            if (adminUserSort === 'name') return String(a.display_name || a.email).localeCompare(String(b.display_name || b.email));
+            return (new Date(b.signed_up_at || 0).getTime()) - (new Date(a.signed_up_at || 0).getTime());
+          });
+        }
+
+        function openUserDetailModal(user) {
+          if (!user) return;
+          var name = user.display_name || user.username || user.email.split('@')[0];
+          var plats = Array.isArray(user.platforms) ? user.platforms : [];
+          var platsHtml = plats.length
+            ? '<div style="display:grid;gap:6px;">' + plats.map(function (p) {
+                return '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:10px;border:1px solid var(--border);background:var(--bg);">'
+                  + '<span style="display:inline-flex;align-items:center;gap:8px;font-weight:600;font-size:13px;">' + platLogoSvg(p.platform, 18) + SA.escapeHtml(platLabel(p.platform)) + '</span>'
+                  + '<span class="muted small">' + (p.handle ? '@' + SA.escapeHtml(String(p.handle).replace(/^@/, '')) : 'Connected') + '</span>'
+                + '</div>';
+              }).join('') + '</div>'
+            : '<div class="muted small" style="padding:10px;border-radius:10px;background:var(--bg);">No social channels connected yet.</div>';
+          SA.openModal({
+            title: SA.escapeHtml(name) + (user.is_admin ? '<span class="admin-badge">Admin</span>' : ''),
+            bodyHtml:
+              '<div style="display:grid;gap:12px;">' +
+                '<div style="display:flex;align-items:center;gap:12px;">' +
+                  '<span class="admin-avatar" style="width:42px;height:42px;font-size:14px;">' + SA.escapeHtml(userInitials(user)) + '</span>' +
+                  '<div style="min-width:0;">' +
+                    '<div style="font-weight:600;word-break:break-all;">' + SA.escapeHtml(user.email) + '</div>' +
+                    '<div class="muted small" style="display:inline-flex;align-items:center;gap:6px;margin-top:2px;">' + platLogoSvg(/google/i.test(user.sign_in_method || '') ? 'google' : 'email', 13) + ' ' + SA.escapeHtml(user.sign_in_method || 'Email') + (user.email_verified ? ' · Verified' : '') + '</div>' +
+                  '</div>' +
+                '</div>' +
+                '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12.5px;">' +
+                  '<div style="padding:8px 10px;border-radius:10px;border:1px solid var(--border);"><div class="muted" style="font-size:11px;text-transform:uppercase;">Enrolled</div><div style="font-weight:600;margin-top:2px;">' + SA.escapeHtml(fmtDate(user.signed_up_at)) + '</div></div>' +
+                  '<div style="padding:8px 10px;border-radius:10px;border:1px solid var(--border);"><div class="muted" style="font-size:11px;text-transform:uppercase;">Last Active</div><div style="font-weight:600;margin-top:2px;">' + SA.escapeHtml(fmtDate(user.last_active_at)) + '</div></div>' +
+                '</div>' +
+                '<div><div class="muted small" style="font-weight:600;margin-bottom:6px;">Connected Channels (' + plats.length + ')</div>' + platsHtml + '</div>' +
+              '</div>',
+            footerHtml: '<button type="button" class="btn btn-primary" id="admin-user-m-close">Close</button>'
+          });
+          document.getElementById('admin-user-m-close').onclick = SA.closeModal;
         }
 
         function renderUsersRows(users, query) {
@@ -163,27 +306,108 @@
           if (!filtered.length) {
             return '<tr><td colspan="5" class="muted" style="text-align:center;padding:24px;">No matching users found.</td></tr>';
           }
-        return filtered.map(function (u) {
-          var name = u.display_name || u.username || u.email.split('@')[0];
-          var platHtml = (u.platforms && u.platforms.length)
-            ? u.platforms.map(function (p) {
-                return '<span class="admin-plat-tag">' + SA.escapeHtml(platLabel(p.platform)) + (p.handle ? ' · @' + SA.escapeHtml(String(p.handle).replace(/^@/, '')) : '') + '</span>';
+          return filtered.map(function (u) {
+            var name = u.display_name || u.username || u.email.split('@')[0];
+            return (
+              '<tr class="admin-user-tr" data-open-user-email="' + SA.escapeHtml(u.email) + '">' +
+                '<td>' +
+                  '<div style="display:flex;align-items:center;gap:10px;">' +
+                    '<span class="admin-avatar">' + SA.escapeHtml(userInitials(u)) + '</span>' +
+                    '<div><div style="font-weight:600;">' + SA.escapeHtml(name) + (u.is_admin ? '<span class="admin-badge">Admin</span>' : '') + '</div>' +
+                    '<div class="muted small">' + SA.escapeHtml(u.email) + '</div></div>' +
+                  '</div>' +
+                '</td>' +
+                '<td>' + renderSignInChip(u.sign_in_method) + '</td>' +
+                '<td>' + SA.escapeHtml(fmtDate(u.signed_up_at)) + '</td>' +
+                '<td>' + SA.escapeHtml(fmtDate(u.last_active_at)) + '</td>' +
+                '<td>' + renderPlatformLogoStack(u.platforms) + '</td>' +
+              '</tr>'
+            );
+          }).join('');
+        }
+
+        function renderPlatformDonutSection(platCounts, users) {
+          var order = ['linkedin', 'instagram', 'facebook', 'threads', 'x'];
+          var counts = {};
+          order.forEach(function (k) { counts[k] = Number((platCounts && platCounts[k]) || 0); });
+          Object.keys(platCounts || {}).forEach(function (rawK) {
+            var nk = normPlat(rawK);
+            if (counts[nk] === undefined) { order.push(nk); counts[nk] = Number(platCounts[rawK] || 0); }
+          });
+          var totalAttached = order.reduce(function (s, k) { return s + (counts[k] || 0); }, 0);
+          var r = 56, cx = 78, cy = 78, circ = 2 * Math.PI * r;
+          var offset = 0;
+          var segs = totalAttached > 0
+            ? order.filter(function (k) { return counts[k] > 0; }).map(function (k) {
+                var frac = counts[k] / totalAttached;
+                var dash = Math.max(2, frac * circ);
+                var seg = '<circle class="admin-donut-seg" data-jump-plat="' + SA.escapeHtml(k) + '" cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="none" stroke="' + (PLATFORM_COLORS[k] || '#64748B') + '" stroke-width="20" stroke-dasharray="' + dash.toFixed(2) + ' ' + circ.toFixed(2) + '" stroke-dashoffset="' + (-offset).toFixed(2) + '" transform="rotate(-90 ' + cx + ' ' + cy + ')"><title>' + SA.escapeHtml(platLabel(k) + ': ' + counts[k] + ' attached (' + Math.round(frac * 100) + '%)') + '</title></circle>';
+                offset += dash;
+                return seg;
               }).join('')
-            : '<span class="muted small">None yet</span>';
-          return (
-            '<tr>' +
-              '<td>' +
-                '<div style="font-weight:600;">' + SA.escapeHtml(name) + (u.is_admin ? '<span class="admin-badge">Admin</span>' : '') + '</div>' +
-                '<div class="muted small">' + SA.escapeHtml(u.email) + '</div>' +
-              '</td>' +
-              '<td><span class="admin-plat-tag">' + SA.escapeHtml(u.sign_in_method || 'Email') + '</span></td>' +
-              '<td>' + SA.escapeHtml(fmtDate(u.signed_up_at)) + '</td>' +
-              '<td>' + SA.escapeHtml(fmtDate(u.last_active_at)) + '</td>' +
-              '<td>' + platHtml + '</td>' +
-            '</tr>'
-          );
-        }).join('');
-      }
+            : '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="none" stroke="var(--border)" stroke-width="20"/>';
+
+          var legend = order.map(function (k) {
+            var cnt = counts[k] || 0;
+            var pct = totalAttached > 0 ? Math.round((cnt / totalAttached) * 100) : 0;
+            var uniqueUsers = (users || []).filter(function (u) {
+              return (u.platforms || []).some(function (p) { return normPlat(p.platform) === k; });
+            }).length;
+            return '<button type="button" class="admin-plat-row" data-jump-plat="' + SA.escapeHtml(k) + '" title="View users connected to ' + SA.escapeHtml(platLabel(k)) + '">' +
+              '<span style="display:inline-flex;align-items:center;gap:8px;min-width:0;">' +
+                '<span class="admin-logo-chip">' + platLogoSvg(k, 16) + '</span>' +
+                '<strong style="font-size:13px;">' + SA.escapeHtml(platLabel(k)) + '</strong>' +
+              '</span>' +
+              '<span style="display:inline-flex;align-items:center;gap:8px;flex-shrink:0;">' +
+                '<span class="muted small">' + uniqueUsers + ' user' + (uniqueUsers === 1 ? '' : 's') + '</span>' +
+                '<span style="font-weight:700;min-width:20px;text-align:right;">' + cnt + '</span>' +
+                '<span class="muted small" style="min-width:34px;text-align:right;">' + pct + '%</span>' +
+              '</span>' +
+            '</button>';
+          }).join('');
+
+          return '<section class="admin-section">' +
+            '<div class="admin-section-head"><div><h2 style="margin:0;font-size:16px;">Platforms Breakdown</h2><div class="muted small">Click a platform logo or slice to see enrolled users</div></div></div>' +
+            '<div class="admin-donut-wrap">' +
+              '<svg class="admin-donut-svg" viewBox="0 0 156 156" role="img" aria-label="Connected accounts by platform donut chart">' +
+                segs +
+                '<text x="78" y="74" text-anchor="middle" font-size="24" font-weight="700" fill="currentColor">' + totalAttached + '</text>' +
+                '<text x="78" y="92" text-anchor="middle" font-size="10.5" font-weight="600" fill="#64748B">ATTACHED</text>' +
+              '</svg>' +
+              '<div class="admin-plat-legend">' + legend + '</div>' +
+            '</div>' +
+          '</section>';
+        }
+
+        function renderSignInsAndFunnelSection(users) {
+          var list = Array.isArray(users) ? users : [];
+          var total = list.length;
+          var googleCnt = list.filter(function (u) { return /google/i.test(u.sign_in_method || ''); }).length;
+          var emailCnt = total - googleCnt;
+          var verifiedCnt = list.filter(function (u) { return u.email_verified; }).length;
+          var ch1Cnt = list.filter(function (u) { return (u.connected_accounts > 0 || (u.platforms && u.platforms.length > 0)); }).length;
+          var ch2Cnt = list.filter(function (u) { return (Number(u.connected_accounts || (u.platforms && u.platforms.length) || 0) >= 2); }).length;
+          var bar = function (label, val, color) {
+            var pct = total > 0 ? Math.round((val / total) * 100) : 0;
+            return '<div class="admin-funnel-row">' +
+              '<div style="display:flex;justify-content:space-between;font-size:12.5px;"><span>' + label + '</span><strong>' + val + ' <span class="muted" style="font-weight:500;">(' + pct + '%)</span></strong></div>' +
+              '<div class="admin-funnel-track"><div class="admin-funnel-fill" style="width:' + pct + '%;background:' + color + ';"></div></div>' +
+            '</div>';
+          };
+          return '<section class="admin-section" style="display:grid;gap:14px;">' +
+            '<div class="admin-section-head" style="margin-bottom:0;"><div><h2 style="margin:0;font-size:16px;">Sign-Ins &amp; Activation</h2><div class="muted small">Live ratios from enrolled accounts</div></div></div>' +
+            '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">' +
+              '<div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:var(--bg);"><span style="display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;">' + platLogoSvg('google', 16) + 'Google</span><strong style="font-size:16px;">' + googleCnt + '</strong></div>' +
+              '<div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:var(--bg);"><span style="display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;">' + platLogoSvg('email', 16) + 'Email</span><strong style="font-size:16px;">' + emailCnt + '</strong></div>' +
+            '</div>' +
+            '<div style="display:grid;gap:10px;">' +
+              bar('Enrolled Accounts', total, '#2563EB') +
+              bar('Email Verified', verifiedCnt, '#0EA5E9') +
+              bar('1+ Channel Connected', ch1Cnt, '#10B981') +
+              bar('2+ Channels Connected', ch2Cnt, '#8B5CF6') +
+            '</div>' +
+          '</section>';
+        }
 
       function renderDeletionRequestsRows(reqData) {
         var list = (reqData && Array.isArray(reqData.requests)) ? reqData.requests : [];
@@ -418,45 +642,86 @@
             '<button type="button" role="tab" aria-selected="' + (adminTab === 'activity') + '" class="admin-menu-btn' + (adminTab === 'activity' ? ' active' : '') + '" data-admin-tab="activity">Activity</button>' +
           '</nav>';
 
+        var enrolledPreviewHtml = (data.users && data.users.length)
+          ? '<div class="admin-enrolled-list">' + data.users.slice().sort(function (a, b) { return (new Date(b.signed_up_at || 0).getTime()) - (new Date(a.signed_up_at || 0).getTime()); }).map(function (u) {
+              var nm = u.display_name || u.username || u.email.split('@')[0];
+              return '<button type="button" class="admin-enrolled-row" data-open-user-email="' + SA.escapeHtml(u.email) + '">' +
+                '<span style="display:inline-flex;align-items:center;gap:10px;min-width:0;">' +
+                  '<span class="admin-avatar">' + SA.escapeHtml(userInitials(u)) + '</span>' +
+                  '<span style="min-width:0;"><span style="font-weight:600;font-size:13.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + SA.escapeHtml(nm) + (u.is_admin ? '<span class="admin-badge">Admin</span>' : '') + '</span><span class="muted small">' + SA.escapeHtml(u.email) + '</span></span>' +
+                '</span>' +
+                '<span style="display:inline-flex;align-items:center;gap:8px;flex-shrink:0;">' + renderSignInChip(u.sign_in_method) + renderPlatformLogoStack(u.platforms) + '</span>' +
+              '</button>';
+            }).join('') + '</div>'
+          : '<div class="muted small" style="padding:16px;text-align:center;">No enrolled users yet.</div>';
+
         var overviewHtml =
           '<div class="admin-kpi-grid">' +
-            '<div class="admin-kpi"><div class="admin-kpi-label">Total Users</div><div class="admin-kpi-value">' + Number(data.total_users || 0) + '</div><div class="admin-kpi-sub">All registered accounts</div></div>' +
-            '<div class="admin-kpi"><div class="admin-kpi-label">Active (7 Days)</div><div class="admin-kpi-value">' + Number(data.active_users_7d || 0) + '</div><div class="admin-kpi-sub">Unique signed-in users</div></div>' +
-            '<div class="admin-kpi"><div class="admin-kpi-label">Active (30 Days)</div><div class="admin-kpi-value">' + Number(data.active_users_30d || 0) + '</div><div class="admin-kpi-sub">Monthly active users</div></div>' +
-            '<div class="admin-kpi"><div class="admin-kpi-label">New Feedback</div><div class="admin-kpi-value">' + fbNewCount + '</div><div class="admin-kpi-sub">' + notesOpenCount + ' open note' + (notesOpenCount === 1 ? '' : 's') + '</div></div>' +
-            '<div class="admin-kpi"><div class="admin-kpi-label">Connected Channels</div><div class="admin-kpi-value">' + Number(data.active_social_accounts || 0) + '</div><div class="admin-kpi-sub">Active OAuth links</div></div>' +
+            '<button type="button" class="admin-kpi admin-kpi-btn" data-kpi-jump="users" data-kpi-ufilter="all"><div class="admin-kpi-label">Total Users</div><div class="admin-kpi-value">' + Number(data.total_users || 0) + '</div><div class="admin-kpi-foot"><span>Enrolled accounts</span><span class="admin-kpi-go">View →</span></div></button>' +
+            '<button type="button" class="admin-kpi admin-kpi-btn" data-kpi-jump="users" data-kpi-ufilter="active7d"><div class="admin-kpi-label">Active (7 Days)</div><div class="admin-kpi-value">' + Number(data.active_users_7d || 0) + '</div><div class="admin-kpi-foot"><span>Last 7 days</span><span class="admin-kpi-go">Filter →</span></div></button>' +
+            '<button type="button" class="admin-kpi admin-kpi-btn" data-kpi-jump="users" data-kpi-ufilter="active30d"><div class="admin-kpi-label">Active (30 Days)</div><div class="admin-kpi-value">' + Number(data.active_users_30d || 0) + '</div><div class="admin-kpi-foot"><span>Last 30 days</span><span class="admin-kpi-go">Filter →</span></div></button>' +
+            '<button type="button" class="admin-kpi admin-kpi-btn" data-kpi-jump="feedback"><div class="admin-kpi-label">New Feedback</div><div class="admin-kpi-value">' + fbNewCount + '</div><div class="admin-kpi-foot"><span>' + notesOpenCount + ' open note' + (notesOpenCount === 1 ? '' : 's') + '</span><span class="admin-kpi-go">Open →</span></div></button>' +
+            '<button type="button" class="admin-kpi admin-kpi-btn" data-kpi-jump="users" data-kpi-ufilter="connected"><div class="admin-kpi-label">Connected Channels</div><div class="admin-kpi-value">' + Number(data.active_social_accounts || 0) + '</div><div class="admin-kpi-foot"><span>Active OAuth links</span><span class="admin-kpi-go">View →</span></div></button>' +
+          '</div>' +
+          '<div class="admin-grid-2">' +
+            renderPlatformDonutSection(platCounts, data.users) +
+            renderSignInsAndFunnelSection(data.users) +
           '</div>' +
           '<section class="admin-section">' +
-            '<div class="admin-section-head"><h2 style="margin:0;font-size:16px;">Connected Accounts by Platform</h2></div>' +
-            '<div class="admin-pills">' + pillsHtml + '</div>' +
+            '<div class="admin-section-head">' +
+              '<div><h2 style="margin:0;font-size:16px;">Enrolled Users (' + userCount + ')</h2><div class="muted small">Everyone currently enrolled · sign-in &amp; attached platform logos</div></div>' +
+              '<button type="button" class="btn btn-sm" data-kpi-jump="users" data-kpi-ufilter="all">Full Directory →</button>' +
+            '</div>' +
+            enrolledPreviewHtml +
           '</section>' +
           '<section class="admin-section">' +
             '<div class="admin-section-head">' +
               '<h2 style="margin:0;font-size:16px;">Latest New Feedback (' + fbNewCount + ')</h2>' +
-              '<button type="button" class="btn btn-sm btn-primary" data-admin-tab="feedback">Open Feedback Inbox →</button>' +
+              '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+                '<button type="button" class="btn btn-sm" data-admin-tab="notes">Notes (' + notesOpenCount + ')</button>' +
+                '<button type="button" class="btn btn-sm btn-primary" data-admin-tab="feedback">Open Feedback Inbox →</button>' +
+              '</div>' +
             '</div>' +
             renderFeedbackCards({ items: (latestFeedback.items || []).filter(function (f) { return f.status !== 'resolved'; }).slice(0, 3) }, 'new', '') +
           '</section>';
 
+        var platLogoFiltersHtml = ['linkedin', 'instagram', 'facebook', 'threads', 'x'].map(function (k) {
+          return '<button type="button" class="admin-logo-filter' + (adminUserPlatform === k ? ' active' : '') + '" data-admin-pfilter="' + k + '" title="Filter: ' + SA.escapeHtml(platLabel(k)) + '" aria-label="Filter by ' + SA.escapeHtml(platLabel(k)) + '">' + platLogoSvg(k, 16) + '</button>';
+        }).join('');
+
         var usersHtml =
           '<section class="admin-section">' +
             '<div class="admin-section-head">' +
-              '<h2 style="margin:0;font-size:16px;">Registered Users (' + userCount + ')</h2>' +
+              '<h2 style="margin:0;font-size:16px;">Enrolled Users (' + userCount + ')</h2>' +
               '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">' +
-                '<div class="admin-pills" role="group" aria-label="Filter users">' +
-                  '<button type="button" class="btn btn-sm' + (adminUserFilter === 'all' ? ' btn-primary' : '') + '" data-admin-ufilter="all">All</button>' +
-                  '<button type="button" class="btn btn-sm' + (adminUserFilter === 'connected' ? ' btn-primary' : '') + '" data-admin-ufilter="connected">With Channels</button>' +
-                  '<button type="button" class="btn btn-sm' + (adminUserFilter === 'unconnected' ? ' btn-primary' : '') + '" data-admin-ufilter="unconnected">No Channels</button>' +
-                  '<button type="button" class="btn btn-sm' + (adminUserFilter === 'admins' ? ' btn-primary' : '') + '" data-admin-ufilter="admins">Admins</button>' +
-                '</div>' +
-                '<input class="input" id="admin-user-search" type="search" placeholder="Search by name, email, sign-in, or platform…" style="max-width:260px;">' +
+                '<input class="input" id="admin-user-search" type="search" value="' + SA.escapeHtml(adminUserSearch) + '" placeholder="Search name, email, handle…" style="max-width:220px;">' +
+                '<select class="input" id="admin-user-sort" aria-label="Sort users" style="width:auto;">' +
+                  '<option value="newest"' + (adminUserSort === 'newest' ? ' selected' : '') + '>Sort: Newest</option>' +
+                  '<option value="active"' + (adminUserSort === 'active' ? ' selected' : '') + '>Sort: Recently Active</option>' +
+                  '<option value="channels"' + (adminUserSort === 'channels' ? ' selected' : '') + '>Sort: Most Channels</option>' +
+                  '<option value="name"' + (adminUserSort === 'name' ? ' selected' : '') + '>Sort: A–Z</option>' +
+                '</select>' +
                 '<button type="button" class="btn btn-sm" id="admin-export-users-csv">Export CSV</button>' +
+              '</div>' +
+            '</div>' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px;">' +
+              '<div class="admin-pills" role="group" aria-label="Filter users">' +
+                '<button type="button" class="btn btn-sm' + (adminUserFilter === 'all' ? ' btn-primary' : '') + '" data-admin-ufilter="all">All</button>' +
+                '<button type="button" class="btn btn-sm' + (adminUserFilter === 'active7d' ? ' btn-primary' : '') + '" data-admin-ufilter="active7d">Active 7d</button>' +
+                '<button type="button" class="btn btn-sm' + (adminUserFilter === 'active30d' ? ' btn-primary' : '') + '" data-admin-ufilter="active30d">Active 30d</button>' +
+                '<button type="button" class="btn btn-sm' + (adminUserFilter === 'connected' ? ' btn-primary' : '') + '" data-admin-ufilter="connected">With Channels</button>' +
+                '<button type="button" class="btn btn-sm' + (adminUserFilter === 'unconnected' ? ' btn-primary' : '') + '" data-admin-ufilter="unconnected">No Channels</button>' +
+                '<button type="button" class="btn btn-sm' + (adminUserFilter === 'admins' ? ' btn-primary' : '') + '" data-admin-ufilter="admins">Admins</button>' +
+              '</div>' +
+              '<div style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;" role="group" aria-label="Filter by platform logo">' +
+                '<span class="muted small">Channel:</span>' + platLogoFiltersHtml +
+                (adminUserPlatform ? '<button type="button" class="btn btn-sm" id="admin-clear-pfilter">Clear</button>' : '') +
               '</div>' +
             '</div>' +
             '<div class="admin-table-wrap">' +
               '<table class="admin-table">' +
-                '<thead><tr><th>User &amp; Sign-In Email</th><th>Sign-In Account</th><th>Signed Up</th><th>Last Active</th><th>Connected LIFTX Accounts</th></tr></thead>' +
-                '<tbody id="admin-users-tbody">' + renderUsersRows(data.users, '') + '</tbody>' +
+                '<thead><tr><th>User</th><th>Sign-In</th><th>Enrolled</th><th>Last Active</th><th>Attached</th></tr></thead>' +
+                '<tbody id="admin-users-tbody">' + renderUsersRows(data.users, adminUserSearch) + '</tbody>' +
               '</table>' +
             '</div>' +
           '</section>';
@@ -710,12 +975,50 @@
         var fbSearchEl = document.getElementById('admin-fb-search');
         if (fbSearchEl) fbSearchEl.oninput = function () { adminFeedbackSearch = fbSearchEl.value; rerenderFb(); };
 
+        function bindUserDetailClickHandlers() {
+          document.querySelectorAll('[data-open-user-email]').forEach(function (el) {
+            el.onclick = function () {
+              var em = el.dataset.openUserEmail;
+              var u = (latestData && latestData.users || []).find(function (it) { return it.email === em; });
+              if (u) openUserDetailModal(u);
+            };
+          });
+        }
+        bindUserDetailClickHandlers();
+        document.querySelectorAll('[data-kpi-jump]').forEach(function (kb) {
+          kb.onclick = function () {
+            var target = kb.dataset.kpiJump || 'users';
+            if (target === 'users') {
+              adminUserFilter = kb.dataset.kpiUfilter || 'all';
+              adminUserPlatform = '';
+            }
+            if (target === 'feedback') adminFeedbackFilter = 'new';
+            adminTab = target;
+            try { history.replaceState(null, '', '#' + adminTab); } catch (e) {}
+            renderDashboard(latestData, latestDelReq, latestFeedback, latestNotes);
+          };
+        });
+        document.querySelectorAll('[data-jump-plat]').forEach(function (pb) {
+          pb.onclick = function () {
+            adminUserFilter = 'all';
+            adminUserPlatform = pb.dataset.jumpPlat || '';
+            adminTab = 'users';
+            try { history.replaceState(null, '', '#users'); } catch (e) {}
+            renderDashboard(latestData, latestDelReq, latestFeedback, latestNotes);
+          };
+        });
+
         var searchEl = document.getElementById('admin-user-search');
         var rerenderUsers = function () {
           var tbody = document.getElementById('admin-users-tbody');
-          if (tbody && latestData) tbody.innerHTML = renderUsersRows(latestData.users, searchEl ? searchEl.value : '');
+          if (tbody && latestData) {
+            tbody.innerHTML = renderUsersRows(latestData.users, searchEl ? searchEl.value : '');
+            bindUserDetailClickHandlers();
+          }
         };
-        if (searchEl) searchEl.oninput = rerenderUsers;
+        if (searchEl) searchEl.oninput = function () { adminUserSearch = searchEl.value; rerenderUsers(); };
+        var sortEl = document.getElementById('admin-user-sort');
+        if (sortEl) sortEl.onchange = function () { adminUserSort = sortEl.value || 'newest'; rerenderUsers(); };
         document.querySelectorAll('[data-admin-ufilter]').forEach(function (fb) {
           fb.onclick = function () {
             adminUserFilter = fb.dataset.adminUfilter || 'all';
@@ -723,6 +1026,18 @@
             rerenderUsers();
           };
         });
+        document.querySelectorAll('[data-admin-pfilter]').forEach(function (pf) {
+          pf.onclick = function () {
+            var k = pf.dataset.adminPfilter || '';
+            adminUserPlatform = (adminUserPlatform === k) ? '' : k;
+            renderDashboard(latestData, latestDelReq, latestFeedback, latestNotes);
+          };
+        });
+        var clearPf = document.getElementById('admin-clear-pfilter');
+        if (clearPf) clearPf.onclick = function () {
+          adminUserPlatform = '';
+          renderDashboard(latestData, latestDelReq, latestFeedback, latestNotes);
+        };
         var csvBtn = document.getElementById('admin-export-users-csv');
         if (csvBtn) csvBtn.onclick = function () {
           if (!latestData) return;
