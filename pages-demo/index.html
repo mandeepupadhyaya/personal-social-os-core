@@ -51,7 +51,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=20261225p">
+  <link rel="stylesheet" href="styles.css?v=20261225q">
 </head>
 <body class="landing-page">
   <a href="#main-content" class="skip-link">Skip to content</a>
@@ -64,6 +64,7 @@
         <a href="#studio-demo">Live Studio</a>
         <a href="#shift">Why LIFTX</a>
         <a href="#features">Features</a>
+        <a href="#faq">FAQ</a>
         <a href="#pricing">Pricing</a>
       </nav>
       <div class="lp-nav-actions">
@@ -78,6 +79,7 @@
       <a href="#studio-demo">Live Studio</a>
       <a href="#shift">Why LIFTX</a>
       <a href="#features">Features</a>
+      <a href="#faq">FAQ</a>
       <a href="#pricing">Pricing</a>
       <a href="security.html">Data Security</a>
     </nav>
@@ -87,15 +89,32 @@
     <div class="lp-sky-wrap">
       <div class="lp-container">
       <section class="lp-hero">
-        <h1 class="lp-h1">Publish once, everywhere.</h1>
+        <h1 class="lp-h1">Publish once, everywhere—with real guardrails.</h1>
         <p class="lp-lead">
-          LIFTX writes, previews, verifies Instagram crops, schedules across your calendar, and tracks per-platform growth in one calm studio.
+          One calm publishing studio for solo founders and creators: native previews, Instagram crop checks, Auto-Comment drafts, smart scheduling, and per-platform analytics.
         </p>
         <div class="lp-hero-ctas">
           <a href="signin.html" class="lp-btn-blue">Get Started Free →</a>
           <a href="#studio-demo" class="lp-btn-white">Try Live Studio ↓</a>
         </div>
-        <div class="lp-hero-note">Works seamlessly on laptops &amp; mobile phones · 5 social networks connected</div>
+        <div class="lp-proof-pills" aria-label="Platform and security guarantees">
+          <span class="lp-proof-pill">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+            Official OAuth 2.0
+          </span>
+          <a href="security.html" class="lp-proof-pill">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="4" y="11" width="16" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+            Azure Key Vault KMS
+          </a>
+          <span class="lp-proof-pill">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            Zero Password Storage
+          </span>
+          <span class="lp-proof-pill">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 12l2 2 4-4"/></svg>
+            Free Public Beta · No Card
+          </span>
+        </div>
       </section>
 
       <section id="studio-demo" class="lp-showcase" aria-label="Interactive Workspace Preview">
@@ -199,38 +218,162 @@
         </p>
       </div>
 
-      <div class="lp-bento">
+      <div class="lp-bento-rich">
         <article class="lp-bento-card">
-          <span class="lp-bento-tag">Native Previews &amp; Crop Check</span>
-          <h3 class="lp-bento-title">Realistic previews for all 5 platforms</h3>
+          <div class="lp-bento-head">
+            <span class="lp-bento-icon" aria-hidden="true">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M9 21V9"/></svg>
+            </span>
+            <span class="lp-bento-tag">Crop Preflight</span>
+          </div>
+          <h3 class="lp-bento-title">Native previews &amp; ratio checks</h3>
           <p class="lp-bento-desc">
-            Inspect LinkedIn, X, Instagram, Threads, and Facebook card frames live. Toggle 1:1, 4:5, and 1.91:1 Instagram crop stages with instant aspect-ratio alerts.
+            Inspect LinkedIn, X, Instagram, Threads, and Facebook cards live and catch 1:1, 4:5, or 1.91:1 crop issues before anything publishes.
           </p>
+          <div class="lp-mini-ui" aria-hidden="true">
+            <div class="lp-mini-row"><strong>Instagram Frame</strong><span class="lp-mini-badge ok">4:5 Ready</span></div>
+            <div class="lp-crop-grid">
+              <div class="lp-crop-box" style="height:40px;">1:1</div>
+              <div class="lp-crop-box active" style="height:52px;">4:5</div>
+              <div class="lp-crop-box" style="height:30px;">1.91:1</div>
+            </div>
+          </div>
         </article>
 
         <article class="lp-bento-card">
-          <span class="lp-bento-tag">Threads &amp; Carousels</span>
-          <h3 class="lp-bento-title">Multi-post threads &amp; drag-to-reorder photos</h3>
+          <div class="lp-bento-head">
+            <span class="lp-bento-icon" aria-hidden="true">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h12M4 18h8"/><circle cx="19" cy="15" r="2.5"/></svg>
+            </span>
+            <span class="lp-bento-tag">Threads &amp; Slides</span>
+          </div>
+          <h3 class="lp-bento-title">Threads &amp; carousel reorder</h3>
           <p class="lp-bento-desc">
-            Switch into Thread Mode for connected X &amp; Threads chains with per-post character limits, and drag carousel slides (or tap mobile arrows) to pick your Cover photo.
+            Build X and Threads chains with per-post character limits, then drag carousel slides (or tap mobile arrows) to pick your Cover.
           </p>
+          <div class="lp-mini-ui" aria-hidden="true">
+            <div class="lp-mini-row"><strong>X Thread · 3 posts</strong><span class="lp-mini-badge">218 / 280</span></div>
+            <div class="lp-slide-strip">
+              <div class="lp-slide-tile cover">01 · Cover</div>
+              <div class="lp-slide-tile">02 · Slide</div>
+              <div class="lp-slide-tile">03 · Slide</div>
+            </div>
+          </div>
         </article>
 
         <article class="lp-bento-card">
-          <span class="lp-bento-tag">Visual Calendar</span>
-          <h3 class="lp-bento-title">Month &amp; Week grids alongside your list</h3>
+          <div class="lp-bento-head">
+            <span class="lp-bento-icon" aria-hidden="true">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M8 2v4M16 2v4M3 10h18"/></svg>
+            </span>
+            <span class="lp-bento-tag">Visual Queue</span>
+          </div>
+          <h3 class="lp-bento-title">Month, Week &amp; List calendar</h3>
           <p class="lp-bento-desc">
-            Click any date to review its agenda or jump straight into Write with that slot pre-filled, backed by optimal-interval auto-scheduling.
+            Click any date to inspect scheduled slots or jump straight into Write with optimal posting intervals applied automatically.
           </p>
+          <div class="lp-mini-ui" aria-hidden="true">
+            <div class="lp-mini-row"><strong>This Week</strong><span class="lp-mini-badge">4 Scheduled</span></div>
+            <div class="lp-mini-cal">
+              <div class="lp-mini-day">M</div>
+              <div class="lp-mini-day has">T<span class="lp-mini-dot"></span></div>
+              <div class="lp-mini-day has">W<span class="lp-mini-dot ig"></span></div>
+              <div class="lp-mini-day">T</div>
+              <div class="lp-mini-day has">F<span class="lp-mini-dot x"></span></div>
+              <div class="lp-mini-day has">S<span class="lp-mini-dot th"></span></div>
+              <div class="lp-mini-day">S</div>
+            </div>
+          </div>
         </article>
 
         <article class="lp-bento-card">
-          <span class="lp-bento-tag">Per-Platform Growth OS</span>
-          <h3 class="lp-bento-title">Track starting baseline &amp; active growth</h3>
+          <div class="lp-bento-head">
+            <span class="lp-bento-icon" aria-hidden="true">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 17l6-6 4 4 8-8"/><path d="M17 7h4v4"/></svg>
+            </span>
+            <span class="lp-bento-tag">Growth OS</span>
+          </div>
+          <h3 class="lp-bento-title">Per-platform analytics &amp; coach</h3>
           <p class="lp-bento-desc">
-            Dedicated growth boxes for every platform paired with 7D / 30D / 90D output graphs and a Next Growth Actions panel so you always know what to publish next.
+            Real synced baselines, 7D / 30D / 90D charts, Best-Time Heatmap, Format Breakdown, and Weekly Insights Coach in one view.
           </p>
+          <div class="lp-mini-ui" aria-hidden="true">
+            <div class="lp-mini-row"><strong>Engagement · 30D</strong><span class="lp-mini-badge ok">Synced Live</span></div>
+            <svg viewBox="0 0 220 44" width="100%" height="44" fill="none">
+              <path d="M2 38 L38 30 L74 34 L112 18 L148 22 L184 9 L218 12" stroke="#2F7CF6" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M2 38 L38 30 L74 34 L112 18 L148 22 L184 9 L218 12 L218 42 L2 42 Z" fill="rgba(47,124,246,0.10)"/>
+            </svg>
+          </div>
         </article>
+
+        <article class="lp-bento-card">
+          <div class="lp-bento-head">
+            <span class="lp-bento-icon" aria-hidden="true">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.5 0-2.9-.4-4.1-1L3 20l1-5.4A8.5 8.5 0 1 1 21 11.5z"/></svg>
+            </span>
+            <span class="lp-bento-tag">Auto-Comment</span>
+          </div>
+          <h3 class="lp-bento-title">Own posts &amp; niche replies</h3>
+          <p class="lp-bento-desc">
+            Train AI on 3 reply examples for your own posts with negative-comment skip rules, plus a safe niche queue for other creators.
+          </p>
+          <div class="lp-mini-ui" aria-hidden="true">
+            <div class="lp-mini-split">
+              <div class="lp-mini-tile"><strong>Own Posts</strong><span>3 style replies · First Comment</span></div>
+              <div class="lp-mini-tile"><strong>Other Posts</strong><span>Approve queue · Daily cap</span></div>
+            </div>
+          </div>
+        </article>
+
+        <article class="lp-bento-card">
+          <div class="lp-bento-head">
+            <span class="lp-bento-icon" aria-hidden="true">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="11" width="16" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+            </span>
+            <span class="lp-bento-tag">Quality &amp; KMS</span>
+          </div>
+          <h3 class="lp-bento-title">Full-quality media &amp; KMS safety</h3>
+          <p class="lp-bento-desc">
+            Keep full original quality unless a network policy requires fitting (with a notice), backed by Azure Key Vault token encryption.
+          </p>
+          <div class="lp-mini-ui" aria-hidden="true">
+            <div class="lp-mini-row"><strong>Original Upload</strong><span class="lp-mini-badge ok">Untouched</span></div>
+            <div class="lp-mini-row"><strong>Token Storage</strong><span class="lp-mini-badge amber">AES-256-GCM</span></div>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="faq" class="lp-section" style="padding-top:0;">
+    <div class="lp-container">
+      <div class="lp-section-head">
+        <h2 class="lp-h2">Frequently asked questions</h2>
+        <p class="lp-lead" style="font-size:15.5px;margin-bottom:0;">
+          Straight answers on security, token renewals, media quality, and platform safety rules.
+        </p>
+      </div>
+      <div class="lp-faq-list">
+        <details class="lp-faq-item" open>
+          <summary><span>How are my social account tokens stored and protected?</span><span class="lp-faq-plus" aria-hidden="true">+</span></summary>
+          <p class="lp-faq-body">LIFTX never asks for or stores your social media passwords. Every connection uses official OAuth 2.0 redirects, and tokens are protected with per-token AES-256-GCM envelope encryption wrapped by Microsoft Azure Key Vault under scoped wrap/unwrap access. Disconnecting revokes tokens upstream immediately. Read the full breakdown on <a href="security.html">Data Security</a>.</p>
+        </details>
+        <details class="lp-faq-item">
+          <summary><span>Will Auto-Comment put my social accounts at risk of spam bans?</span><span class="lp-faq-plus" aria-hidden="true">+</span></summary>
+          <p class="lp-faq-body">No blind spam bots run against strangers' posts. Meta, LinkedIn, and X restrict automated commenting on other creators' posts, so LIFTX keeps Other Posts inside a human-in-the-loop Approve / Copy &amp; Open queue with daily safety caps. On your own posts, First Comment uses official APIs and AI reply drafts learn from 3 examples you save (with an option to skip negative comments).</p>
+        </details>
+        <details class="lp-faq-item">
+          <summary><span>Will I keep getting logged out every 60 days?</span><span class="lp-faq-plus" aria-hidden="true">+</span></summary>
+          <p class="lp-faq-body">Facebook Page and Instagram Business Page tokens never expire unless you change your password or revoke access. Instagram Login, Threads, and X refresh silently in the background 7 days before expiry while your account stays active. Standard LinkedIn apps require re-consent after 60 days until LinkedIn Partner refresh-token access is approved.</p>
+        </details>
+        <details class="lp-faq-item">
+          <summary><span>Does LIFTX compress my photos and lower quality?</span><span class="lp-faq-plus" aria-hidden="true">+</span></summary>
+          <p class="lp-faq-body">No — photos upload at 100% original quality by default. LIFTX only smoothly compresses an image when it exceeds a selected network's policy limit (for example, 8 MB on Instagram or 5 MB on X), and shows a popup explaining why before uploading. Videos are never degraded in the browser.</p>
+        </details>
+        <details class="lp-faq-item">
+          <summary><span>Why is LIFTX free right now, and can I delete my data later?</span><span class="lp-faq-plus" aria-hidden="true">+</span></summary>
+          <p class="lp-faq-body">LIFTX is ₹0 during Public Beta with no credit card required while we refine publishing reliability with early creators. Planned Creator/Pro/Studio tiers will be transparent before any billing begins. You can permanently delete your workspace, OAuth tokens, and uploaded media at any time from <a href="data-deletion.html">Data Deletion</a> (encrypted database backups rotate out within 30 days).</p>
+        </details>
       </div>
     </div>
   </section>
@@ -266,6 +409,7 @@
             <li><a href="#studio-demo">Live Studio</a></li>
             <li><a href="workspace.html">Workspace</a></li>
             <li><a href="#features">Features</a></li>
+            <li><a href="#faq">FAQ</a></li>
             <li><a href="#pricing">Pricing</a></li>
           </ul>
         </div>
@@ -288,6 +432,10 @@
             <li><a href="mailto:privacy@liftx.me">privacy@liftx.me</a></li>
           </ul>
         </div>
+      </div>
+      <div class="lp-footer-meta">
+        <span>© 2026 LIFTX · Made in India · Built with DPDP Act compliance</span>
+        <span>Official OAuth 2.0 · Azure Key Vault KMS · <a href="security.html">Security Overview</a></span>
       </div>
     </div>
     <div class="lp-big-wordmark" aria-hidden="true">LIFTX</div>
