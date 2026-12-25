@@ -112,6 +112,7 @@ func (h *AuthHandler) Google(api huma.API) {
 		user := new(models.User)
 		err = h.db.NewSelect().Model(user).Where("email = ?", email).Scan(ctx)
 		if err == nil {
+			_, _ = h.db.NewUpdate().Table("users").Set("sign_in_method = ?", "Google").Where("id = ?", user.ID).Exec(ctx)
 			return h.issueAuthResponse(ctx, user)
 		}
 		if !errors.Is(err, sql.ErrNoRows) {
@@ -121,6 +122,7 @@ func (h *AuthHandler) Google(api huma.API) {
 		if err != nil {
 			return nil, registrationHTTPError(err)
 		}
+		_, _ = h.db.NewUpdate().Table("users").Set("sign_in_method = ?", "Google").Where("id = ?", user.ID).Exec(ctx)
 		return h.issueAuthResponse(ctx, user)
 	})
 }

@@ -17,7 +17,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=20261225i">
+  <link rel="stylesheet" href="styles.css?v=20261225j">
   <style>
     .admin-shell { max-width: 1120px; margin: 0 auto; padding: 28px 20px 64px; }
     .admin-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 22px; }
@@ -106,7 +106,7 @@
     </div>
   </main>
 
-  <script src="app.js?v=20261225i"></script>
+  <script src="app.js?v=20261225j"></script>
   <script>
     (function () {
       var SA = window.SocialAgent;
@@ -167,6 +167,9 @@
         if (k === 'google') {
           return '<svg width="' + sz + '" height="' + sz + '" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.4 12.2c0-.7-.1-1.3-.2-1.9H12v3.6h5.3a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 2.9-4.3 2.9-7.2Z" fill="#4285F4"/><path d="M12 21.8c2.6 0 4.9-.9 6.5-2.4l-3.2-2.5c-.9.6-2 .9-3.3.9-2.5 0-4.7-1.7-5.4-4H3.3v2.6A9.8 9.8 0 0 0 12 21.8Z" fill="#34A853"/><path d="M6.6 13.8a5.9 5.9 0 0 1 0-3.6V7.6H3.3a9.8 9.8 0 0 0 0 8.8l3.3-2.6Z" fill="#FBBC05"/><path d="M12 6.2c1.4 0 2.7.5 3.7 1.4l2.8-2.8C16.9 3.2 14.6 2.2 12 2.2a9.8 9.8 0 0 0-8.7 5.4l3.3 2.6c.7-2.3 2.9-4 5.4-4Z" fill="#EA4335"/></svg>';
         }
+        if (k === 'unknown') {
+          return '<svg width="' + sz + '" height="' + sz + '" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M9.7 9.4a2.4 2.4 0 1 1 3.7 2c-.9.6-1.4 1-1.4 2M12 16.9h.01" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>';
+        }
         return '<svg width="' + sz + '" height="' + sz + '" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="m4 7 8 6 8-6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>';
       }
 
@@ -184,10 +187,17 @@
         }).join('') + '</span>';
       }
 
+      function signInKind(method) {
+        var m = String(method || '');
+        if (/google|sso/i.test(m)) return 'google';
+        if (/email|otp/i.test(m)) return 'email';
+        return 'unknown';
+      }
+
       function renderSignInChip(method) {
-        var m = String(method || 'Email');
-        var isGoogle = /google/i.test(m);
-        return '<span class="admin-logo-chip" title="Signed in with ' + SA.escapeHtml(m) + '" aria-label="' + SA.escapeHtml(m) + '">' + platLogoSvg(isGoogle ? 'google' : 'email', 14) + '</span>';
+        var k = signInKind(method);
+        var label = k === 'google' ? String(method || 'Google') : (k === 'email' ? String(method || 'Email') : 'Unrecorded (legacy)');
+        return '<span class="admin-logo-chip" title="Sign-in: ' + SA.escapeHtml(label) + '" aria-label="' + SA.escapeHtml(label) + '">' + platLogoSvg(k, 14) + '</span>';
       }
 
       function fmtDate(iso) {
@@ -287,7 +297,7 @@
                   '<span class="admin-avatar" style="width:42px;height:42px;font-size:14px;">' + SA.escapeHtml(userInitials(user)) + '</span>' +
                   '<div style="min-width:0;">' +
                     '<div style="font-weight:600;word-break:break-all;">' + SA.escapeHtml(user.email) + '</div>' +
-                    '<div class="muted small" style="display:inline-flex;align-items:center;gap:6px;margin-top:2px;">' + platLogoSvg(/google/i.test(user.sign_in_method || '') ? 'google' : 'email', 13) + ' ' + SA.escapeHtml(user.sign_in_method || 'Email') + (user.email_verified ? ' · Verified' : '') + '</div>' +
+                    '<div class="muted small" style="display:inline-flex;align-items:center;gap:6px;margin-top:2px;">' + platLogoSvg(signInKind(user.sign_in_method), 13) + ' ' + SA.escapeHtml(user.sign_in_method || 'Unrecorded') + (user.email_verified ? ' · Verified' : '') + '</div>' +
                   '</div>' +
                 '</div>' +
                 '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12.5px;">' +
@@ -382,8 +392,9 @@
         function renderSignInsAndFunnelSection(users) {
           var list = Array.isArray(users) ? users : [];
           var total = list.length;
-          var googleCnt = list.filter(function (u) { return /google/i.test(u.sign_in_method || ''); }).length;
-          var emailCnt = total - googleCnt;
+          var googleCnt = list.filter(function (u) { return signInKind(u.sign_in_method) === 'google'; }).length;
+          var emailCnt = list.filter(function (u) { return signInKind(u.sign_in_method) === 'email'; }).length;
+          var unrecCnt = total - googleCnt - emailCnt;
           var verifiedCnt = list.filter(function (u) { return u.email_verified; }).length;
           var ch1Cnt = list.filter(function (u) { return (u.connected_accounts > 0 || (u.platforms && u.platforms.length > 0)); }).length;
           var ch2Cnt = list.filter(function (u) { return (Number(u.connected_accounts || (u.platforms && u.platforms.length) || 0) >= 2); }).length;
@@ -396,9 +407,10 @@
           };
           return '<section class="admin-section" style="display:grid;gap:14px;">' +
             '<div class="admin-section-head" style="margin-bottom:0;"><div><h2 style="margin:0;font-size:16px;">Sign-Ins &amp; Activation</h2><div class="muted small">Live ratios from enrolled accounts</div></div></div>' +
-            '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">' +
+            '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;">' +
               '<div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:var(--bg);"><span style="display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;">' + platLogoSvg('google', 16) + 'Google</span><strong style="font-size:16px;">' + googleCnt + '</strong></div>' +
               '<div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:var(--bg);"><span style="display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;">' + platLogoSvg('email', 16) + 'Email</span><strong style="font-size:16px;">' + emailCnt + '</strong></div>' +
+              (unrecCnt > 0 ? '<div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:var(--bg);" title="Older accounts created before sign-in method tracking was enabled"><span style="display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;">' + platLogoSvg('unknown', 16) + 'Unrecorded</span><strong style="font-size:16px;">' + unrecCnt + '</strong></div>' : '') +
             '</div>' +
             '<div style="display:grid;gap:10px;">' +
               bar('Enrolled Accounts', total, '#2563EB') +
@@ -642,19 +654,6 @@
             '<button type="button" role="tab" aria-selected="' + (adminTab === 'activity') + '" class="admin-menu-btn' + (adminTab === 'activity' ? ' active' : '') + '" data-admin-tab="activity">Activity</button>' +
           '</nav>';
 
-        var enrolledPreviewHtml = (data.users && data.users.length)
-          ? '<div class="admin-enrolled-list">' + data.users.slice().sort(function (a, b) { return (new Date(b.signed_up_at || 0).getTime()) - (new Date(a.signed_up_at || 0).getTime()); }).map(function (u) {
-              var nm = u.display_name || u.username || u.email.split('@')[0];
-              return '<button type="button" class="admin-enrolled-row" data-open-user-email="' + SA.escapeHtml(u.email) + '">' +
-                '<span style="display:inline-flex;align-items:center;gap:10px;min-width:0;">' +
-                  '<span class="admin-avatar">' + SA.escapeHtml(userInitials(u)) + '</span>' +
-                  '<span style="min-width:0;"><span style="font-weight:600;font-size:13.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + SA.escapeHtml(nm) + (u.is_admin ? '<span class="admin-badge">Admin</span>' : '') + '</span><span class="muted small">' + SA.escapeHtml(u.email) + '</span></span>' +
-                '</span>' +
-                '<span style="display:inline-flex;align-items:center;gap:8px;flex-shrink:0;">' + renderSignInChip(u.sign_in_method) + renderPlatformLogoStack(u.platforms) + '</span>' +
-              '</button>';
-            }).join('') + '</div>'
-          : '<div class="muted small" style="padding:16px;text-align:center;">No enrolled users yet.</div>';
-
         var overviewHtml =
           '<div class="admin-kpi-grid">' +
             '<button type="button" class="admin-kpi admin-kpi-btn" data-kpi-jump="users" data-kpi-ufilter="all"><div class="admin-kpi-label">Total Users</div><div class="admin-kpi-value">' + Number(data.total_users || 0) + '</div><div class="admin-kpi-foot"><span>Enrolled accounts</span><span class="admin-kpi-go">View →</span></div></button>' +
@@ -666,24 +665,7 @@
           '<div class="admin-grid-2">' +
             renderPlatformDonutSection(platCounts, data.users) +
             renderSignInsAndFunnelSection(data.users) +
-          '</div>' +
-          '<section class="admin-section">' +
-            '<div class="admin-section-head">' +
-              '<div><h2 style="margin:0;font-size:16px;">Enrolled Users (' + userCount + ')</h2><div class="muted small">Everyone currently enrolled · sign-in &amp; attached platform logos</div></div>' +
-              '<button type="button" class="btn btn-sm" data-kpi-jump="users" data-kpi-ufilter="all">Full Directory →</button>' +
-            '</div>' +
-            enrolledPreviewHtml +
-          '</section>' +
-          '<section class="admin-section">' +
-            '<div class="admin-section-head">' +
-              '<h2 style="margin:0;font-size:16px;">Latest New Feedback (' + fbNewCount + ')</h2>' +
-              '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
-                '<button type="button" class="btn btn-sm" data-admin-tab="notes">Notes (' + notesOpenCount + ')</button>' +
-                '<button type="button" class="btn btn-sm btn-primary" data-admin-tab="feedback">Open Feedback Inbox →</button>' +
-              '</div>' +
-            '</div>' +
-            renderFeedbackCards({ items: (latestFeedback.items || []).filter(function (f) { return f.status !== 'resolved'; }).slice(0, 3) }, 'new', '') +
-          '</section>';
+          '</div>';
 
         var platLogoFiltersHtml = ['linkedin', 'instagram', 'facebook', 'threads', 'x'].map(function (k) {
           return '<button type="button" class="admin-logo-filter' + (adminUserPlatform === k ? ' active' : '') + '" data-admin-pfilter="' + k + '" title="Filter: ' + SA.escapeHtml(platLabel(k)) + '" aria-label="Filter by ' + SA.escapeHtml(platLabel(k)) + '">' + platLogoSvg(k, 16) + '</button>';

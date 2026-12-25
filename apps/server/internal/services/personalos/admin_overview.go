@@ -148,9 +148,10 @@ func (r *Repository) GetAdminOverview(ctx context.Context) (AdminOverview, error
 			COALESCE(u.display_name, ''),
 			COALESCE(u.username, ''),
 			CASE
+				WHEN COALESCE(u.sign_in_method, '') <> '' THEN u.sign_in_method
 				WHEN BOOL_OR(ui.id IS NOT NULL) THEN 'Google / SSO'
 				WHEN COALESCE(u.password_hash, '') = '' THEN 'Google'
-				ELSE 'Email / OTP'
+				ELSE 'Unrecorded'
 			END AS sign_in_method,
 			u.is_admin,
 			(u.email_verified_at IS NOT NULL) AS email_verified,
@@ -169,7 +170,7 @@ func (r *Repository) GetAdminOverview(ctx context.Context) (AdminOverview, error
 		LEFT JOIN user_sessions s ON s.user_id = u.id
 		LEFT JOIN workspace_members wm ON wm.user_id = u.id AND wm.status = 'active'
 		LEFT JOIN social_accounts sa ON sa.workspace_id = wm.workspace_id
-		GROUP BY u.id, u.email, u.display_name, u.username, u.password_hash, u.is_admin, u.email_verified_at, u.created_at
+		GROUP BY u.id, u.email, u.display_name, u.username, u.password_hash, u.sign_in_method, u.is_admin, u.email_verified_at, u.created_at
 		ORDER BY u.created_at DESC
 		LIMIT 250
 	`)
