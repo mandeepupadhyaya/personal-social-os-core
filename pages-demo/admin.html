@@ -17,7 +17,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=20261225g">
+  <link rel="stylesheet" href="styles.css?v=20261225h">
   <style>
     .admin-shell { max-width: 1120px; margin: 0 auto; padding: 28px 20px 64px; }
     .admin-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 22px; }
@@ -78,19 +78,22 @@
     </div>
   </main>
 
-  <script src="app.js?v=20261225g"></script>
+  <script src="app.js?v=20261225h"></script>
   <script>
     (function () {
       var SA = window.SocialAgent;
       var latestData = null;
       var latestDelReq = { pending_count: 0, requests: [] };
       var latestFeedback = { total_count: 0, new_count: 0, resolved_count: 0, items: [] };
+      var latestNotes = { total_count: 0, open_count: 0, done_count: 0, items: [] };
       var adminTab = (function () {
         var h = String(window.location.hash || '').replace(/^#/, '').toLowerCase();
-        return ['overview', 'users', 'feedback', 'deletions', 'activity'].indexOf(h) !== -1 ? h : 'overview';
+        return ['overview', 'users', 'feedback', 'notes', 'deletions', 'activity'].indexOf(h) !== -1 ? h : 'overview';
       })();
-      var adminFeedbackFilter = 'all';
+      var adminFeedbackFilter = 'new';
       var adminFeedbackSearch = '';
+      var adminNotesFilter = 'open';
+      var adminNotesSearch = '';
 
       var PLATFORM_LABELS = {
         linkedin: 'LinkedIn',
@@ -223,7 +226,10 @@
           return hay.indexOf(q) !== -1;
         });
         if (!filtered.length) {
-          return '<div class="muted" style="text-align:center;padding:28px 16px;">' + (list.length ? 'No feedback matches this filter.' : 'No feedback submitted yet. Reports sent via the workspace Feedback button will appear here automatically.') + '</div>';
+          var emptyMsg = !list.length
+            ? 'No feedback submitted yet. Reports sent via the workspace Feedback button will appear here automatically.'
+            : (filter === 'new' ? 'All caught up — no new feedback waiting right now. Check Resolved or All for past items.' : 'No feedback matches this filter.');
+          return '<div class="muted" style="text-align:center;padding:28px 16px;">' + emptyMsg + '</div>';
         }
         return '<div style="display:grid;gap:10px;">' + filtered.map(function (f) {
           var isResolved = f.status === 'resolved';
@@ -244,6 +250,7 @@
               + '</div>'
               + '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">'
                 + '<span class="muted small">' + SA.escapeHtml(fmtDate(f.created_at)) + '</span>'
+                + '<button type="button" class="btn btn-sm" data-fb-note="' + SA.escapeHtml(f.id) + '">Take a note</button>'
                 + '<button type="button" class="btn btn-sm' + (isResolved ? '' : ' btn-primary') + '" data-fb-toggle="' + SA.escapeHtml(f.id) + '" data-fb-next="' + (isResolved ? 'new' : 'resolved') + '">' + (isResolved ? 'Reopen' : 'Mark Resolved') + '</button>'
               + '</div>'
             + '</div>'
@@ -256,10 +263,121 @@
         }).join('') + '</div>';
       }
 
-      function renderDashboard(data, delReqData, fbData) {
+      var NOTE_TAG_LABELS = { next_up: 'Next Up', bug: 'Bug', feature: 'Feature', later: 'Later' };
+
+      function renderNotesCards(notesData, filter, query) {
+        var list = (notesData && Array.isArray(notesData.items)) ? notesData.items : [];
+        var q = String(query || '').trim().toLowerCase();
+        var filtered = list.filter(function (n) {
+          if (filter === 'open' && n.status === 'done') return false;
+          if (filter === 'done' && n.status !== 'done') return false;
+          if (!q) return true;
+          var hay = ((n.title || '') + ' ' + (n.body || '') + ' ' + (n.tag || '') + ' ' + (n.source_meta || '')).toLowerCase();
+          return hay.indexOf(q) !== -1;
+        });
+        if (!filtered.length) {
+          var empty = !list.length
+            ? 'Your diary is empty. Add a note above or click "Take a note" on any feedback card.'
+            : (filter === 'open' ? 'No open notes — everything on your list is marked done.' : 'No notes match this filter.');
+          return '<div class="muted" style="text-align:center;padding:28px 16px;">' + empty + '</div>';
+        }
+        return '<div style="display:grid;gap:10px;">' + filtered.map(function (n) {
+          var isDone = n.status === 'done';
+          var tagKey = String(n.tag || 'next_up').toLowerCase();
+          var tagCls = tagKey === 'bug' ? 'bug' : (tagKey === 'feature' ? 'feature' : 'other');
+          var tagLabel = NOTE_TAG_LABELS[tagKey] || 'Next Up';
+          return '<article class="admin-fb-card" style="' + (isDone ? 'opacity:0.75;' : '') + '">'
+            + '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">'
+              + '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">'
+                + '<span class="admin-cat-tag ' + tagCls + '">' + SA.escapeHtml(tagLabel) + '</span>'
+                + (isDone ? '<span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(16,185,129,0.14);color:#059669;">Done</span>' : '')
+                + (n.title ? '<strong style="font-size:13.5px;' + (isDone ? 'text-decoration:line-through;' : '') + '">' + SA.escapeHtml(n.title) + '</strong>' : '')
+                + (n.source_meta ? '<span class="admin-plat-tag" style="margin:0;">From ' + SA.escapeHtml(n.source_meta) + '</span>' : '')
+              + '</div>'
+              + '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">'
+                + '<span class="muted small">' + SA.escapeHtml(fmtDate(n.updated_at || n.created_at)) + '</span>'
+                + '<button type="button" class="btn btn-sm" data-note-edit="' + SA.escapeHtml(n.id) + '">Edit</button>'
+                + '<button type="button" class="btn btn-sm' + (isDone ? '' : ' btn-primary') + '" data-note-toggle="' + SA.escapeHtml(n.id) + '" data-note-next="' + (isDone ? 'open' : 'done') + '">' + (isDone ? 'Reopen' : 'Mark Done') + '</button>'
+                + '<button type="button" class="btn btn-sm btn-danger" data-note-del="' + SA.escapeHtml(n.id) + '" aria-label="Delete note">Delete</button>'
+              + '</div>'
+            + '</div>'
+            + '<div class="admin-fb-msg">' + SA.escapeHtml(n.body || '') + '</div>'
+          + '</article>';
+        }).join('') + '</div>';
+      }
+
+      function syncNoteCounts() {
+        var items = Array.isArray(latestNotes.items) ? latestNotes.items : [];
+        latestNotes.total_count = items.length;
+        latestNotes.open_count = items.filter(function (n) { return n.status !== 'done'; }).length;
+        latestNotes.done_count = items.filter(function (n) { return n.status === 'done'; }).length;
+      }
+
+      function openNoteModal(opts) {
+        var existing = opts && opts.existing;
+        var initTitle = (existing && existing.title) || (opts && opts.title) || '';
+        var initTag = (existing && existing.tag) || (opts && opts.tag) || 'next_up';
+        var initBody = (existing && existing.body) || (opts && opts.body) || '';
+        var srcId = (existing && existing.source_feedback_id) || (opts && opts.source_feedback_id) || '';
+        var srcMeta = (existing && existing.source_meta) || (opts && opts.source_meta) || '';
+        SA.openModal({
+          title: existing ? 'Edit Admin Note' : 'Take a Note (Private Diary)',
+          bodyHtml:
+            '<div style="display:grid;gap:10px;">' +
+              (srcMeta ? '<div class="muted small">Linked feedback: <strong>' + SA.escapeHtml(srcMeta) + '</strong></div>' : '') +
+              '<div style="display:grid;grid-template-columns:1fr auto;gap:8px;">' +
+                '<input class="input" id="admin-note-m-title" value="' + SA.escapeHtml(initTitle) + '" placeholder="Short title (optional)" maxlength="160">' +
+                '<select class="input" id="admin-note-m-tag" aria-label="Note tag" style="width:auto;">' +
+                  '<option value="next_up"' + (initTag === 'next_up' ? ' selected' : '') + '>Next Up</option>' +
+                  '<option value="bug"' + (initTag === 'bug' ? ' selected' : '') + '>Bug</option>' +
+                  '<option value="feature"' + (initTag === 'feature' ? ' selected' : '') + '>Feature</option>' +
+                  '<option value="later"' + (initTag === 'later' ? ' selected' : '') + '>Later</option>' +
+                '</select>' +
+              '</div>' +
+              '<textarea class="textarea" id="admin-note-m-body" rows="5" placeholder="Write what to fix or build next…">' + SA.escapeHtml(initBody) + '</textarea>' +
+            '</div>',
+          footerHtml:
+            '<button type="button" class="btn" id="admin-note-m-cancel">Cancel</button>' +
+            '<button type="button" class="btn btn-primary" id="admin-note-m-save">' + (existing ? 'Save Changes' : 'Save Note') + '</button>'
+        });
+        document.getElementById('admin-note-m-cancel').onclick = SA.closeModal;
+        document.getElementById('admin-note-m-save').onclick = async function () {
+          var saveBtn = document.getElementById('admin-note-m-save');
+          var t = (document.getElementById('admin-note-m-title') || {}).value || '';
+          var g = (document.getElementById('admin-note-m-tag') || {}).value || 'next_up';
+          var b = (document.getElementById('admin-note-m-body') || {}).value || '';
+          if (!b.trim()) { SA.toast('Write a note before saving', true); return; }
+          saveBtn.disabled = true; saveBtn.textContent = 'Saving…';
+          try {
+            if (existing) {
+              var uRes = await SA.updateAdminNote(existing.id, { title: t, tag: g, body: b });
+              if (uRes && uRes.item) {
+                latestNotes.items = latestNotes.items.map(function (it) { return it.id === existing.id ? uRes.item : it; });
+                syncNoteCounts();
+              }
+              SA.toast('Note updated');
+            } else {
+              var cRes = await SA.createAdminNote({ title: t, tag: g, body: b, source_feedback_id: srcId, source_meta: srcMeta });
+              if (cRes && cRes.item) {
+                latestNotes.items.unshift(cRes.item);
+                syncNoteCounts();
+              }
+              SA.toast('Saved to Notes diary');
+            }
+            SA.closeModal();
+            renderDashboard(latestData, latestDelReq, latestFeedback, latestNotes);
+          } catch (e) {
+            saveBtn.disabled = false; saveBtn.textContent = existing ? 'Save Changes' : 'Save Note';
+            SA.toast((e && e.message) || 'Could not save note.', true);
+          }
+        };
+      }
+
+      function renderDashboard(data, delReqData, fbData, notesData) {
         latestData = data;
         latestDelReq = delReqData || { pending_count: 0, requests: [] };
         latestFeedback = fbData || { total_count: 0, new_count: 0, resolved_count: 0, items: [] };
+        latestNotes = notesData || { total_count: 0, open_count: 0, done_count: 0, items: [] };
         var updatedEl = document.getElementById('admin-updated-at');
         if (updatedEl) updatedEl.textContent = 'Last refreshed ' + fmtDate(data.generated_at);
 
@@ -286,6 +404,7 @@
           : '<tr><td colspan="4" class="muted" style="text-align:center;padding:24px;">No recent sign-ins recorded.</td></tr>';
 
         var fbNewCount = Number(latestFeedback.new_count || 0);
+        var notesOpenCount = Number(latestNotes.open_count || 0);
         var ddrPendingCount = Number(latestDelReq.pending_count || 0);
         var userCount = data.users ? data.users.length : 0;
 
@@ -294,6 +413,7 @@
             '<button type="button" role="tab" aria-selected="' + (adminTab === 'overview') + '" class="admin-menu-btn' + (adminTab === 'overview' ? ' active' : '') + '" data-admin-tab="overview">Overview</button>' +
             '<button type="button" role="tab" aria-selected="' + (adminTab === 'users') + '" class="admin-menu-btn' + (adminTab === 'users' ? ' active' : '') + '" data-admin-tab="users">Users <span class="admin-menu-count">' + userCount + '</span></button>' +
             '<button type="button" role="tab" aria-selected="' + (adminTab === 'feedback') + '" class="admin-menu-btn' + (adminTab === 'feedback' ? ' active' : '') + '" data-admin-tab="feedback">Feedback <span class="admin-menu-count' + (fbNewCount > 0 ? ' alert' : '') + '">' + fbNewCount + '</span></button>' +
+            '<button type="button" role="tab" aria-selected="' + (adminTab === 'notes') + '" class="admin-menu-btn' + (adminTab === 'notes' ? ' active' : '') + '" data-admin-tab="notes">Notes <span class="admin-menu-count">' + notesOpenCount + '</span></button>' +
             '<button type="button" role="tab" aria-selected="' + (adminTab === 'deletions') + '" class="admin-menu-btn' + (adminTab === 'deletions' ? ' active' : '') + '" data-admin-tab="deletions">Data Deletion <span class="admin-menu-count' + (ddrPendingCount > 0 ? ' alert' : '') + '">' + ddrPendingCount + '</span></button>' +
             '<button type="button" role="tab" aria-selected="' + (adminTab === 'activity') + '" class="admin-menu-btn' + (adminTab === 'activity' ? ' active' : '') + '" data-admin-tab="activity">Activity</button>' +
           '</nav>';
@@ -303,7 +423,7 @@
             '<div class="admin-kpi"><div class="admin-kpi-label">Total Users</div><div class="admin-kpi-value">' + Number(data.total_users || 0) + '</div><div class="admin-kpi-sub">All registered accounts</div></div>' +
             '<div class="admin-kpi"><div class="admin-kpi-label">Active (7 Days)</div><div class="admin-kpi-value">' + Number(data.active_users_7d || 0) + '</div><div class="admin-kpi-sub">Unique signed-in users</div></div>' +
             '<div class="admin-kpi"><div class="admin-kpi-label">Active (30 Days)</div><div class="admin-kpi-value">' + Number(data.active_users_30d || 0) + '</div><div class="admin-kpi-sub">Monthly active users</div></div>' +
-            '<div class="admin-kpi"><div class="admin-kpi-label">New Feedback</div><div class="admin-kpi-value">' + fbNewCount + '</div><div class="admin-kpi-sub">' + Number(latestFeedback.total_count || 0) + ' total reports</div></div>' +
+            '<div class="admin-kpi"><div class="admin-kpi-label">New Feedback</div><div class="admin-kpi-value">' + fbNewCount + '</div><div class="admin-kpi-sub">' + notesOpenCount + ' open note' + (notesOpenCount === 1 ? '' : 's') + '</div></div>' +
             '<div class="admin-kpi"><div class="admin-kpi-label">Connected Channels</div><div class="admin-kpi-value">' + Number(data.active_social_accounts || 0) + '</div><div class="admin-kpi-sub">Active OAuth links</div></div>' +
           '</div>' +
           '<section class="admin-section">' +
@@ -312,10 +432,10 @@
           '</section>' +
           '<section class="admin-section">' +
             '<div class="admin-section-head">' +
-              '<h2 style="margin:0;font-size:16px;">Latest Feedback (' + fbNewCount + ' New)</h2>' +
+              '<h2 style="margin:0;font-size:16px;">Latest New Feedback (' + fbNewCount + ')</h2>' +
               '<button type="button" class="btn btn-sm btn-primary" data-admin-tab="feedback">Open Feedback Inbox →</button>' +
             '</div>' +
-            renderFeedbackCards({ items: (latestFeedback.items || []).slice(0, 3) }, 'all', '') +
+            renderFeedbackCards({ items: (latestFeedback.items || []).filter(function (f) { return f.status !== 'resolved'; }).slice(0, 3) }, 'new', '') +
           '</section>';
 
         var usersHtml =
@@ -344,17 +464,49 @@
         var feedbackHtml =
           '<section class="admin-section">' +
             '<div class="admin-section-head">' +
-              '<h2 style="margin:0;font-size:16px;">User Feedback &amp; Bug Reports (' + Number(latestFeedback.total_count || 0) + ')</h2>' +
+              '<h2 style="margin:0;font-size:16px;">User Feedback &amp; Bug Reports (' + fbNewCount + ' New)</h2>' +
               '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">' +
                 '<div class="admin-pills" role="group" aria-label="Filter feedback">' +
-                  '<button type="button" class="btn btn-sm' + (adminFeedbackFilter === 'all' ? ' btn-primary' : '') + '" data-fb-filter="all">All (' + Number(latestFeedback.total_count || 0) + ')</button>' +
                   '<button type="button" class="btn btn-sm' + (adminFeedbackFilter === 'new' ? ' btn-primary' : '') + '" data-fb-filter="new">New (' + fbNewCount + ')</button>' +
                   '<button type="button" class="btn btn-sm' + (adminFeedbackFilter === 'resolved' ? ' btn-primary' : '') + '" data-fb-filter="resolved">Resolved (' + Number(latestFeedback.resolved_count || 0) + ')</button>' +
+                  '<button type="button" class="btn btn-sm' + (adminFeedbackFilter === 'all' ? ' btn-primary' : '') + '" data-fb-filter="all">All (' + Number(latestFeedback.total_count || 0) + ')</button>' +
                 '</div>' +
                 '<input class="input" id="admin-fb-search" type="search" value="' + SA.escapeHtml(adminFeedbackSearch) + '" placeholder="Search feedback, user, page…" style="max-width:240px;">' +
               '</div>' +
             '</div>' +
             '<div id="admin-fb-list">' + renderFeedbackCards(latestFeedback, adminFeedbackFilter, adminFeedbackSearch) + '</div>' +
+          '</section>';
+
+        var notesHtml =
+          '<section class="admin-section">' +
+            '<div class="admin-section-head">' +
+              '<div><h2 style="margin:0;font-size:16px;">Private Diary &amp; Next Targets (' + notesOpenCount + ' Open)</h2><div class="muted small">Capture bugs, feature ideas, or feedback follow-ups to build next. Export anytime to Obsidian (.md).</div></div>' +
+              '<button type="button" class="btn btn-sm" id="admin-export-notes-md">Export .md</button>' +
+            '</div>' +
+            '<form id="admin-note-quick-form" style="display:grid;gap:8px;padding:12px;border-radius:12px;border:1px solid var(--border);background:var(--bg);margin-bottom:16px;">' +
+              '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+                '<input class="input" id="admin-note-q-title" placeholder="Short title (optional)" maxlength="160" style="flex:1;min-width:180px;">' +
+                '<select class="input" id="admin-note-q-tag" aria-label="Note tag" style="width:auto;">' +
+                  '<option value="next_up">Next Up</option>' +
+                  '<option value="bug">Bug</option>' +
+                  '<option value="feature">Feature</option>' +
+                  '<option value="later">Later</option>' +
+                '</select>' +
+              '</div>' +
+              '<textarea class="textarea" id="admin-note-q-body" rows="2" placeholder="Jot down a bug, feature request, or next target…"></textarea>' +
+              '<div style="display:flex;justify-content:flex-end;">' +
+                '<button type="submit" class="btn btn-sm btn-primary" id="admin-note-q-save">Save Note</button>' +
+              '</div>' +
+            '</form>' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px;">' +
+              '<div class="admin-pills" role="group" aria-label="Filter notes">' +
+                '<button type="button" class="btn btn-sm' + (adminNotesFilter === 'open' ? ' btn-primary' : '') + '" data-note-filter="open">Open (' + notesOpenCount + ')</button>' +
+                '<button type="button" class="btn btn-sm' + (adminNotesFilter === 'done' ? ' btn-primary' : '') + '" data-note-filter="done">Done (' + Number(latestNotes.done_count || 0) + ')</button>' +
+                '<button type="button" class="btn btn-sm' + (adminNotesFilter === 'all' ? ' btn-primary' : '') + '" data-note-filter="all">All (' + Number(latestNotes.total_count || 0) + ')</button>' +
+              '</div>' +
+              '<input class="input" id="admin-notes-search" type="search" value="' + SA.escapeHtml(adminNotesSearch) + '" placeholder="Search notes…" style="max-width:220px;">' +
+            '</div>' +
+            '<div id="admin-notes-list">' + renderNotesCards(latestNotes, adminNotesFilter, adminNotesSearch) + '</div>' +
           '</section>';
 
         var deletionsHtml =
@@ -384,8 +536,9 @@
 
         var panelHtml = adminTab === 'users' ? usersHtml
           : (adminTab === 'feedback' ? feedbackHtml
-            : (adminTab === 'deletions' ? deletionsHtml
-              : (adminTab === 'activity' ? activityHtml : overviewHtml)));
+            : (adminTab === 'notes' ? notesHtml
+              : (adminTab === 'deletions' ? deletionsHtml
+                : (adminTab === 'activity' ? activityHtml : overviewHtml))));
 
         document.getElementById('admin-content').innerHTML = menuHtml + panelHtml;
 
@@ -393,7 +546,7 @@
           tb.onclick = function () {
             adminTab = tb.dataset.adminTab || 'overview';
             try { history.replaceState(null, '', '#' + adminTab); } catch (e) {}
-            renderDashboard(latestData, latestDelReq, latestFeedback);
+            renderDashboard(latestData, latestDelReq, latestFeedback, latestNotes);
           };
         });
 
@@ -403,6 +556,23 @@
           bindFeedbackToggleButtons();
         };
         function bindFeedbackToggleButtons() {
+          document.querySelectorAll('[data-fb-note]').forEach(function (btn) {
+            btn.onclick = function () {
+              var id = btn.dataset.fbNote;
+              var f = (latestFeedback.items || []).find(function (it) { return it.id === id; });
+              if (!f) return;
+              var cat = String(f.category || 'bug').toLowerCase();
+              var tag = cat === 'bug' ? 'bug' : (cat === 'feature' || cat === 'idea' ? 'feature' : 'next_up');
+              var who = f.user_name || f.user_email || 'user';
+              openNoteModal({
+                title: (cat === 'bug' ? 'Fix: ' : '') + String(f.message || '').split('\n')[0].slice(0, 64),
+                tag: tag,
+                body: String(f.message || '') + '\n\n— Reported on ' + (f.page || 'workspace') + ' by ' + who,
+                source_feedback_id: f.id,
+                source_meta: who + ' · ' + (f.page || 'workspace')
+              });
+            };
+          });
           document.querySelectorAll('[data-fb-toggle]').forEach(function (btn) {
             btn.onclick = async function () {
               var id = btn.dataset.fbToggle;
@@ -416,8 +586,8 @@
                   latestFeedback.new_count = latestFeedback.items.filter(function (it) { return it.status !== 'resolved'; }).length;
                   latestFeedback.resolved_count = latestFeedback.items.filter(function (it) { return it.status === 'resolved'; }).length;
                 }
-                SA.toast(nextStatus === 'resolved' ? 'Feedback marked resolved' : 'Feedback reopened');
-                renderDashboard(latestData, latestDelReq, latestFeedback);
+                SA.toast(nextStatus === 'resolved' ? 'Moved to Resolved' : 'Feedback reopened');
+                renderDashboard(latestData, latestDelReq, latestFeedback, latestNotes);
               } catch (e) {
                 btn.disabled = false;
                 SA.toast((e && e.message) || 'Could not update feedback status.', true);
@@ -426,6 +596,110 @@
           });
         }
         bindFeedbackToggleButtons();
+
+        var qForm = document.getElementById('admin-note-quick-form');
+        if (qForm) qForm.onsubmit = async function (ev) {
+          ev.preventDefault();
+          var sBtn = document.getElementById('admin-note-q-save');
+          var t = (document.getElementById('admin-note-q-title') || {}).value || '';
+          var g = (document.getElementById('admin-note-q-tag') || {}).value || 'next_up';
+          var b = (document.getElementById('admin-note-q-body') || {}).value || '';
+          if (!b.trim()) { SA.toast('Write a note first', true); return; }
+          if (sBtn) { sBtn.disabled = true; sBtn.textContent = 'Saving…'; }
+          try {
+            var res = await SA.createAdminNote({ title: t, tag: g, body: b });
+            if (res && res.item) { latestNotes.items.unshift(res.item); syncNoteCounts(); }
+            SA.toast('Note saved');
+            adminNotesFilter = 'open';
+            renderDashboard(latestData, latestDelReq, latestFeedback, latestNotes);
+          } catch (e) {
+            if (sBtn) { sBtn.disabled = false; sBtn.textContent = 'Save Note'; }
+            SA.toast((e && e.message) || 'Could not save note.', true);
+          }
+        };
+        function bindNoteActions() {
+          document.querySelectorAll('[data-note-edit]').forEach(function (btn) {
+            btn.onclick = function () {
+              var n = (latestNotes.items || []).find(function (it) { return it.id === btn.dataset.noteEdit; });
+              if (n) openNoteModal({ existing: n });
+            };
+          });
+          document.querySelectorAll('[data-note-toggle]').forEach(function (btn) {
+            btn.onclick = async function () {
+              var id = btn.dataset.noteToggle;
+              var nextStatus = btn.dataset.noteNext || 'done';
+              btn.disabled = true;
+              try {
+                var res = await SA.updateAdminNote(id, { status: nextStatus });
+                if (res && res.item) {
+                  latestNotes.items = latestNotes.items.map(function (it) { return it.id === id ? res.item : it; });
+                  syncNoteCounts();
+                }
+                SA.toast(nextStatus === 'done' ? 'Note marked done' : 'Note reopened');
+                renderDashboard(latestData, latestDelReq, latestFeedback, latestNotes);
+              } catch (e) {
+                btn.disabled = false;
+                SA.toast((e && e.message) || 'Could not update note.', true);
+              }
+            };
+          });
+          document.querySelectorAll('[data-note-del]').forEach(function (btn) {
+            btn.onclick = async function () {
+              var id = btn.dataset.noteDel;
+              btn.disabled = true;
+              try {
+                await SA.deleteAdminNote(id);
+                latestNotes.items = (latestNotes.items || []).filter(function (it) { return it.id !== id; });
+                syncNoteCounts();
+                SA.toast('Note deleted');
+                renderDashboard(latestData, latestDelReq, latestFeedback, latestNotes);
+              } catch (e) {
+                btn.disabled = false;
+                SA.toast((e && e.message) || 'Could not delete note.', true);
+              }
+            };
+          });
+        }
+        bindNoteActions();
+        var rerenderNotes = function () {
+          var box = document.getElementById('admin-notes-list');
+          if (box) box.innerHTML = renderNotesCards(latestNotes, adminNotesFilter, adminNotesSearch);
+          bindNoteActions();
+        };
+        document.querySelectorAll('[data-note-filter]').forEach(function (nb) {
+          nb.onclick = function () {
+            adminNotesFilter = nb.dataset.noteFilter || 'open';
+            document.querySelectorAll('[data-note-filter]').forEach(function (o) { o.classList.toggle('btn-primary', o === nb); });
+            rerenderNotes();
+          };
+        });
+        var nSearchEl = document.getElementById('admin-notes-search');
+        if (nSearchEl) nSearchEl.oninput = function () { adminNotesSearch = nSearchEl.value; rerenderNotes(); };
+        var expMdBtn = document.getElementById('admin-export-notes-md');
+        if (expMdBtn) expMdBtn.onclick = function () {
+          var items = Array.isArray(latestNotes.items) ? latestNotes.items : [];
+          var md = ['# LIFTX Admin Notes & Diary', '', 'Exported: ' + new Date().toISOString(), ''];
+          ['open', 'done'].forEach(function (st) {
+            var grp = items.filter(function (n) { return (n.status === 'done' ? 'done' : 'open') === st; });
+            if (!grp.length) return;
+            md.push('## ' + (st === 'open' ? 'Open Targets' : 'Completed'), '');
+            grp.forEach(function (n) {
+              var box = st === 'done' ? '[x]' : '[ ]';
+              var tag = NOTE_TAG_LABELS[n.tag] || 'Next Up';
+              md.push('- ' + box + ' **[' + tag + ']** ' + (n.title ? '**' + n.title + '** — ' : '') + String(n.body || '').replace(/\r?\n/g, '\n  '));
+              if (n.source_meta) md.push('  - _Source:_ ' + n.source_meta);
+            });
+            md.push('');
+          });
+          if (!items.length) md.push('_No notes yet._');
+          var blob = new Blob([md.join('\n')], { type: 'text/markdown;charset=utf-8' });
+          var a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = 'liftx-notes-' + new Date().toISOString().slice(0, 10) + '.md';
+          a.click();
+          setTimeout(function () { URL.revokeObjectURL(a.href); }, 500);
+          SA.toast('Exported ' + items.length + ' note' + (items.length === 1 ? '' : 's') + ' as Markdown');
+        };
         document.querySelectorAll('[data-fb-filter]').forEach(function (fbBtn) {
           fbBtn.onclick = function () {
             adminFeedbackFilter = fbBtn.dataset.fbFilter || 'all';
@@ -584,9 +858,10 @@
           var results = await Promise.all([
             SA.fetchAdminOverview(),
             SA.fetchAdminDataDeletionRequests().catch(function () { return { pending_count: 0, requests: [] }; }),
-            SA.fetchAdminFeedback ? SA.fetchAdminFeedback().catch(function () { return { total_count: 0, new_count: 0, resolved_count: 0, items: [] }; }) : Promise.resolve({ total_count: 0, new_count: 0, resolved_count: 0, items: [] })
+            SA.fetchAdminFeedback ? SA.fetchAdminFeedback().catch(function () { return { total_count: 0, new_count: 0, resolved_count: 0, items: [] }; }) : Promise.resolve({ total_count: 0, new_count: 0, resolved_count: 0, items: [] }),
+            SA.fetchAdminNotes ? SA.fetchAdminNotes().catch(function () { return { total_count: 0, open_count: 0, done_count: 0, items: [] }; }) : Promise.resolve({ total_count: 0, open_count: 0, done_count: 0, items: [] })
           ]);
-          renderDashboard(results[0], results[1], results[2]);
+          renderDashboard(results[0], results[1], results[2], results[3]);
         } catch (err) {
           if (err && (err.status === 401 || err.status === 403)) {
             renderDenied('Access denied. This page is restricted to verified LIFTX administrators.', false);

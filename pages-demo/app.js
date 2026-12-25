@@ -2611,6 +2611,33 @@
       });
       return res.json();
     },
+    fetchAdminNotes: async function (status) {
+      await ensureBackendSession();
+      const qs = status ? ('?status=' + encodeURIComponent(status)) : '';
+      const res = await apiFetch('/admin/notes' + qs, { method: 'GET' });
+      return res.json();
+    },
+    createAdminNote: async function (payload) {
+      await ensureBackendSession();
+      const res = await apiFetch('/admin/notes', {
+        method: 'POST',
+        body: JSON.stringify(payload || {})
+      });
+      return res.json();
+    },
+    updateAdminNote: async function (id, payload) {
+      await ensureBackendSession();
+      const res = await apiFetch('/admin/notes/' + encodeURIComponent(id), {
+        method: 'PATCH',
+        body: JSON.stringify(payload || {})
+      });
+      return res.json();
+    },
+    deleteAdminNote: async function (id) {
+      await ensureBackendSession();
+      const res = await apiFetch('/admin/notes/' + encodeURIComponent(id), { method: 'DELETE' });
+      return res.json();
+    },
     chatWithAlex: async function (payload) {
       await ensureBackendSession();
       const res = await apiFetch('/personal-os/bot/chat', {

@@ -82,3 +82,42 @@ func TestHandleAdminFeedbackSecurityGates(t *testing.T) {
 		require.Equal(t, http.StatusForbidden, statusErr.GetStatus())
 	})
 }
+
+func TestHandleAdminNotesSecurityGates(t *testing.T) {
+	h := NewPersonalOSHandler(nil, nil)
+
+	t.Run("list blocks MCP caller", func(t *testing.T) {
+		t.Setenv("LIFTX_ADMIN_EMAILS", "owner@liftx.me")
+		ctx := context.WithValue(context.Background(), middleware.UserIDKey, "u-1")
+		_, err := h.handleAdminListNotes(ctx, &AdminNotesListInput{CallerHeader: "mcp"})
+		var statusErr huma.StatusError
+		require.ErrorAs(t, err, &statusErr)
+		require.Equal(t, http.StatusForbidden, statusErr.GetStatus())
+	})
+
+	t.Run("create blocks unauthenticated caller", func(t *testing.T) {
+		t.Setenv("LIFTX_ADMIN_EMAILS", "owner@liftx.me")
+		_, err := h.handleAdminCreateNote(context.Background(), &AdminNoteCreateInput{})
+		var statusErr huma.StatusError
+		require.ErrorAs(t, err, &statusErr)
+		require.Equal(t, http.StatusForbidden, statusErr.GetStatus())
+	})
+
+	t.Run("update fails closed when LIFTX_ADMIN_EMAILS unset", func(t *testing.T) {
+		t.Setenv("LIFTX_ADMIN_EMAILS", "")
+		ctx := context.WithValue(context.Background(), middleware.UserIDKey, "u-1")
+		_, err := h.handleAdminUpdateNote(ctx, &AdminNoteUpdateInput{ID: "n-1"})
+		var statusErr huma.StatusError
+		require.ErrorAs(t, err, &statusErr)
+		require.Equal(t, http.StatusForbidden, statusErr.GetStatus())
+	})
+
+	t.Run("delete blocks MCP caller", func(t *testing.T) {
+		t.Setenv("LIFTX_ADMIN_EMAILS", "owner@liftx.me")
+		ctx := context.WithValue(context.Background(), middleware.UserIDKey, "u-1")
+		_, err := h.handleAdminDeleteNote(ctx, &AdminNoteDeleteInput{CallerHeader: "mcp", ID: "n-1"})
+		var statusErr huma.StatusError
+		require.ErrorAs(t, err, &statusErr)
+		require.Equal(t, http.StatusForbidden, statusErr.GetStatus())
+	})
+}

@@ -356,6 +356,50 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 	}, h.handleAdminResolveFeedback)
 
 	huma.Register(api, huma.Operation{
+		OperationID: "admin-list-notes",
+		Method:      http.MethodGet,
+		Path:        "/admin/notes",
+		Summary:     "List private admin triage notes and diary entries",
+		Description: "Restricted to verified human administrators (is_admin=true and LIFTX_ADMIN_EMAILS).",
+		Tags:        []string{"Admin"},
+		Extensions:  humanOnlyAutomationExtensions(),
+		Middlewares: huma.Middlewares{authMiddleware},
+	}, h.handleAdminListNotes)
+
+	huma.Register(api, huma.Operation{
+		OperationID: "admin-create-note",
+		Method:      http.MethodPost,
+		Path:        "/admin/notes",
+		Summary:     "Create a private admin triage note or diary entry",
+		Description: "Restricted to verified human administrators (is_admin=true and LIFTX_ADMIN_EMAILS).",
+		Tags:        []string{"Admin"},
+		Extensions:  humanOnlyAutomationExtensions(),
+		Middlewares: huma.Middlewares{authMiddleware},
+	}, h.handleAdminCreateNote)
+
+	huma.Register(api, huma.Operation{
+		OperationID: "admin-update-note",
+		Method:      http.MethodPatch,
+		Path:        "/admin/notes/{id}",
+		Summary:     "Edit an admin triage note or mark it open/done",
+		Description: "Restricted to verified human administrators (is_admin=true and LIFTX_ADMIN_EMAILS).",
+		Tags:        []string{"Admin"},
+		Extensions:  humanOnlyAutomationExtensions(),
+		Middlewares: huma.Middlewares{authMiddleware},
+	}, h.handleAdminUpdateNote)
+
+	huma.Register(api, huma.Operation{
+		OperationID: "admin-delete-note",
+		Method:      http.MethodDelete,
+		Path:        "/admin/notes/{id}",
+		Summary:     "Delete an admin triage note",
+		Description: "Restricted to verified human administrators (is_admin=true and LIFTX_ADMIN_EMAILS).",
+		Tags:        []string{"Admin"},
+		Extensions:  humanOnlyAutomationExtensions(),
+		Middlewares: huma.Middlewares{authMiddleware},
+	}, h.handleAdminDeleteNote)
+
+	huma.Register(api, huma.Operation{
 		OperationID: "personal-os-policy-set",
 		Method:      http.MethodPost,
 		Path:        "/personal-os/policy",
