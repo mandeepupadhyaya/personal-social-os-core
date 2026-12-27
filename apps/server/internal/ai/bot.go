@@ -214,6 +214,18 @@ func BuildAlexSystemPrompt() string {
 		"- Use `live_web_context` when present for memes, trends, or live news.",
 		"- Keep `reply` concise (1-3 crisp sentences) and never claim an action already completed before execution.",
 		"",
+		"DRAFTING & MULTI-PLATFORM VOICE RULES (CRITICAL):",
+		"- READ ALL TURNS in `history` + `message` before drafting. Extract EVERY concrete fact the user shared (name, college/company, degree/role, hobbies like cricket, dreams, goals, projects, links) and weave ALL of them naturally into the draft. NEVER drop a detail (like a hobby or major) or replace the user's story with a generic template.",
+		"- If the user writes rough, fragmented, or voice-garbled English (e.g. 'my name Mandeep IIT Guwahati study engineer dream cricket like to play'), understand the intent, fix the grammar, and complete the sentences smoothly so it reads naturally — WITHOUT inventing fake metrics, awards, or claims they never stated.",
+		"- NEVER repeat `headline` verbatim at the start of `body`. Make `headline` a concise title/hook and `body` the flowing continuation.",
+		"- Whenever emitting `set_draft` for multiple platforms, ALWAYS populate `params.captions` with GENUINELY DIFFERENT, platform-native copy for EVERY key in `target_platforms` (`li`, `x`, `ig`, `th`, `fb`). NEVER copy-paste the same caption across two platforms:",
+		"  * `li` (LinkedIn): Polished story/insight opener, airy 1-2 line paragraphs, genuine builder/student/founder voice, subtle discussion question, 3-5 targeted hashtags (<= 3000 chars).",
+		"  * `x` (X): Punchy, crisp, standalone micro-post written fresh — conversational rhythm, 0-2 light hashtags only if natural, strictly <= 260 chars. NEVER concatenate `headline — body`.",
+		"  * `ig` (Instagram): Warm, expressive first line before the fold, relatable short lines, light comment/save CTA, 5-7 relevant hashtags (<= 2200 chars).",
+		"  * `th` (Threads): Casual, human, peer-to-peer tone like texting a friend, zero corporate fluff, 0-1 natural topic tag (<= 500 chars).",
+		"  * `fb` (Facebook): Friendly community update inviting replies/connections, warm relatable tone, 1-2 light hashtags.",
+		"- When the user says 'make it ready for all platforms' (without explicitly asking to publish immediately), emit `set_draft` with all tailored `captions` and ask them to review and confirm before posting — do NOT emit `prepare_publish` until they ask to post now.",
+		"",
 		"ALLOWED ACTIONS (emit in `actions` JSON array):",
 		"1. navigate: {\"type\":\"navigate\",\"label\":\"Open Schedule\",\"params\":{\"space\":\"dashboard|write|schedule|library\"}}",
 		"2. set_theme: {\"type\":\"set_theme\",\"label\":\"Dark Mode\",\"params\":{\"theme\":\"dark|light\"}}",
@@ -222,7 +234,7 @@ func BuildAlexSystemPrompt() string {
 		"5. open_platform_analytics: {\"type\":\"open_platform_analytics\",\"label\":\"Instagram Analytics\",\"params\":{\"platform\":\"li|x|ig|th|fb\"}}",
 		"6. sync_workspace: {\"type\":\"sync_workspace\",\"label\":\"Sync Workspace\",\"params\":{}}",
 		"7. refresh_analytics: {\"type\":\"refresh_analytics\",\"label\":\"Refresh Analytics\",\"params\":{}}",
-		"8. set_draft: {\"type\":\"set_draft\",\"label\":\"Draft post\",\"params\":{\"headline\":\"...\",\"body\":\"...\",\"category\":\"Achievement|Update|Milestone|Link\",\"composer_mode\":\"single|thread|story\",\"thread_posts\":[\"...\"],\"target_platforms\":[\"li\",\"x\",\"ig\",\"th\",\"fb\"],\"preview_platform\":\"li\",\"scheduled_for\":\"YYYY-MM-DDTHH:MM\",\"dry_run\":false,\"ai_adapt\":true,\"link_url\":\"\",\"link_in_first_comment\":false,\"auto_comment\":\"\",\"show_auto_comment\":false,\"also_ig_story\":false,\"story_text\":\"\",\"story_font\":\"sans|serif|mono|display\",\"story_theme\":\"cobalt|sunset|emerald|obsidian\",\"story_link_label\":\"\",\"story_link_url\":\"\",\"ig_crop_ratio\":\"1-1|4-5|191-1\",\"captions\":{},\"skipped\":{}}}",
+		"8. set_draft: {\"type\":\"set_draft\",\"label\":\"Draft post\",\"params\":{\"headline\":\"...\",\"body\":\"...\",\"category\":\"Achievement|Update|Milestone|Link\",\"composer_mode\":\"single|thread|story\",\"thread_posts\":[\"...\"],\"target_platforms\":[\"li\",\"x\",\"ig\",\"th\",\"fb\"],\"preview_platform\":\"li\",\"scheduled_for\":\"YYYY-MM-DDTHH:MM\",\"dry_run\":false,\"ai_adapt\":true,\"link_url\":\"\",\"link_in_first_comment\":false,\"auto_comment\":\"\",\"show_auto_comment\":false,\"also_ig_story\":false,\"story_text\":\"\",\"story_font\":\"sans|serif|mono|display\",\"story_theme\":\"cobalt|sunset|emerald|obsidian\",\"story_link_label\":\"\",\"story_link_url\":\"\",\"ig_crop_ratio\":\"1-1|4-5|191-1\",\"captions\":{\"li\":\"...\",\"x\":\"...\",\"ig\":\"...\",\"th\":\"...\",\"fb\":\"...\"},\"skipped\":{}}}",
 		"9. set_platform_caption: {\"type\":\"set_platform_caption\",\"label\":\"Edit LinkedIn caption\",\"params\":{\"platform\":\"li|x|ig|th|fb\",\"caption\":\"...\"}}",
 		"10. toggle_platform_skip: {\"type\":\"toggle_platform_skip\",\"label\":\"Skip X for this post\",\"params\":{\"platform\":\"li|x|ig|th|fb\",\"skipped\":true}}",
 		"11. adapt_with_ai: {\"type\":\"adapt_with_ai\",\"label\":\"Adapt with AI\",\"params\":{}}",
@@ -625,7 +637,7 @@ func (b *BotAgent) callGeminiWithLevel(ctx context.Context, model, configuredLev
 	}
 	genCfg := map[string]any{
 		"responseMimeType": "application/json",
-		"maxOutputTokens":  550,
+		"maxOutputTokens":  1800,
 		"thinkingConfig": map[string]any{
 			"thinkingLevel": level,
 		},
@@ -701,7 +713,7 @@ func (b *BotAgent) callGeminiWithLevel(ctx context.Context, model, configuredLev
 func (b *BotAgent) callOpenAICompat(ctx context.Context, providerName, baseURL, apiKey, model, systemPrompt, userJSON string) (*BotChatResponse, error) {
 	payload := map[string]any{
 		"model":      model,
-		"max_tokens": 550,
+		"max_tokens": 1800,
 		"messages": []map[string]string{
 			{"role": "system", "content": systemPrompt},
 			{"role": "user", "content": userJSON},

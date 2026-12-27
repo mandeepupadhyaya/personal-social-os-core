@@ -28,7 +28,7 @@
   </script>
   <meta name="description" content="LIFTX Workspace — compose, adapt, schedule, and measure content across LinkedIn, X, Instagram, Threads, and Facebook.">
   <link rel="apple-touch-icon" href="liftx-favicon.png">
-  <link rel="stylesheet" href="styles.css?v=20261226a">
+  <link rel="stylesheet" href="styles.css?v=20261227a">
   <style>
     /* LIFTX v2 — Collapsible Slim-Rail Shell + Graph-First Portfolio Dashboard */
     :root {
@@ -411,7 +411,7 @@
 <body>
   <div id="workspace-app"></div>
   <div id="alex-root" class="alex-dock"></div>
-  <script src="app.js?v=20261226a"></script>
+  <script src="app.js?v=20261227a"></script>
   <script>
     (function () {
       const A = window.App;
@@ -6749,7 +6749,18 @@
             draft.approved = false;
             markSaved();
             render();
-            act.statusNote = 'Draft updated';
+            // If Alex drafted for multiple platforms without supplying distinct tailored captions for every target,
+            // automatically invoke the 5-platform AI writer so LinkedIn, X, IG, Threads, and FB each get their own voice.
+            const targetsForAdapt = draft.targetPlatforms.filter(id => !draft.skipped[id]);
+            const capValues = targetsForAdapt.map(id => String(draft.captions[id] || '').trim());
+            const missingOrDup = targetsForAdapt.length >= 2 && (capValues.some(v => !v) || new Set(capValues).size < targetsForAdapt.length);
+            if (missingOrDup && draft.aiAdapt !== false && draft.composerMode === 'single' && (draft.headline || draft.body)) {
+              setTimeout(() => {
+                const adaptBtn = document.getElementById('adapt-ai-btn');
+                if (adaptBtn && !adaptBtn.disabled) adaptBtn.click();
+              }, 80);
+            }
+            act.statusNote = missingOrDup ? 'Draft updated · tailoring voices…' : 'Draft updated';
             return true;
           }
           case 'set_platform_caption': {

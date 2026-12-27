@@ -334,11 +334,17 @@ func buildDeterministicFallback(req TextVariantRequest, model, reason string) *T
 }
 
 func joinNonEmpty(a, b string) string {
+	a = strings.TrimSpace(a)
+	b = strings.TrimSpace(b)
 	if a == "" {
 		return b
 	}
 	if b == "" {
 		return a
+	}
+	la, lb := strings.ToLower(a), strings.ToLower(b)
+	if strings.HasPrefix(lb, la) {
+		return b
 	}
 	return a + "\n\n" + b
 }

@@ -88,6 +88,71 @@ func TestBotAgent_UsesHeliumMediumThinking(t *testing.T) {
 	}
 }
 
+func TestBotAgent_DraftPromptPreservesDetailsAndPlatformVoices(t *testing.T) {
+	prompt := BuildAlexSystemPrompt()
+	for _, want := range []string{
+		"Extract EVERY concrete fact",
+		"NEVER repeat `headline` verbatim",
+		"GENUINELY DIFFERENT, platform-native copy",
+		"\"li\":\"...\",\"x\":\"...\",\"ig\":\"...\",\"th\":\"...\",\"fb\":\"...\"",
+		"strictly <= 260 chars",
+	} {
+		if !containsSubstring(prompt, want) {
+			t.Fatalf("expected Alex prompt to include %q", want)
+		}
+	}
+
+	var captured map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(&captured)
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"candidates": []map[string]any{{
+				"content": map[string]any{
+					"parts": []map[string]string{{
+						"text": `{"reply":"Ready across all 5 platforms with your engineering and cricket story.","actions":[{"type":"set_draft","label":"Draft post","params":{"headline":"Engineering & cricket at IIT Guwahati","body":"Studying engineering while chasing my love for cricket.","captions":{"li":"LI","x":"X","ig":"IG","th":"TH","fb":"FB"}}}]}`,
+					}},
+				},
+			}},
+		})
+	}))
+	defer srv.Close()
+
+	bot := &BotAgent{
+		GeminiAPIKey:  "test-key",
+		GeminiBaseURL: srv.URL,
+		ThinkingLevel: DefaultBotThinkingLevel,
+		HTTPClient:    srv.Client(),
+	}
+	resp, err := bot.Chat(context.Background(), BotChatRequest{
+		Message: "make it ready for all platforms",
+		History: []BotMessage{{Role: "user", Content: "Hi my name Mandeep IIT Guwahati study engineer dream cricket like to play"}},
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	genCfg := captured["generationConfig"].(map[string]any)
+	if int(genCfg["maxOutputTokens"].(float64)) < 1500 {
+		t.Fatalf("expected maxOutputTokens >= 1500 for 5 tailored captions, got %v", genCfg["maxOutputTokens"])
+	}
+	if len(resp.Actions) != 1 || resp.Actions[0].Type != "set_draft" {
+		t.Fatalf("unexpected actions: %+v", resp.Actions)
+	}
+}
+
+func containsSubstring(s, sub string) bool {
+	return len(sub) == 0 || (len(s) >= len(sub) && indexOf(s, sub) >= 0)
+}
+
+func indexOf(s, sub string) int {
+	for i := 0; i <= len(s)-len(sub); i++ {
+		if s[i:i+len(sub)] == sub {
+			return i
+		}
+	}
+	return -1
+}
+
 
 func TestSanitizeBotActions_FullPermissionsExceptProfileAndAccounts(t *testing.T) {
 	raw := []BotAction{

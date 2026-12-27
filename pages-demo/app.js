@@ -453,22 +453,38 @@
   function adaptWithAI(headline, body, category, platformId) {
     const h = (headline || '').trim();
     const b = (body || '').trim();
-    const core = [h, b].filter(Boolean).join('\n\n');
-    if (!core) return '';
+    const hLow = h.toLowerCase();
+    const bLow = b.toLowerCase();
+    // Avoid repeating the headline verbatim when the body already opens with it.
+    const cleanBody = (h && b && bLow.startsWith(hLow)) ? b : b;
+    const deduped = (h && b && !bLow.startsWith(hLow)) ? `${h}\n\n${cleanBody}` : (cleanBody || h);
+    if (!deduped) return '';
+    const firstSentence = (cleanBody || h).replace(/\s+/g, ' ').split(/(?<=[.!?])\s+/)[0] || h || cleanBody;
+    const cat = String(category || '').toLowerCase();
+    const liTags = cat === 'achievement' ? '#Growth #Journey #Learning' : (cat === 'milestone' ? '#Milestone #Building #Community' : '#BuildInPublic #Journey #Connect');
+    const igTags = cat === 'achievement' ? '#milestone #journey #creator #growth #keepgoing' : '#dailyjourney #buildinpublic #story #connect #lifeupdate';
+    const fbTags = '#Community #Update';
     if (platformId === 'x') {
-      const raw = (h && b && !b.toLowerCase().startsWith(h.toLowerCase())) ? `${h} — ${b}` : (b || h);
-      return trimToCleanBoundary(raw.replace(/\n+/g, ' '), 275);
+      const flat = (cleanBody || h).replace(/\s+/g, ' ').trim();
+      const punchy = flat.length <= 260 ? flat : firstSentence;
+      return trimToCleanBoundary(punchy, 260);
     }
     if (platformId === 'li') {
-      return `${h ? h + '\n\n' : ''}${b || ''}`.trim();
+      return trimToCleanBoundary(`${deduped}\n\nAlways excited to learn and connect with people on a similar path — what are you working on lately?\n\n${liTags}`, 2900);
     }
     if (platformId === 'ig') {
-      return trimToCleanBoundary(`${h ? h + '\n\n' : ''}${b || ''}`.trim(), 2150);
+      const spaced = deduped.replace(/\. (?=[A-Z])/g, '.\n\n');
+      return trimToCleanBoundary(`${spaced}\n\nDrop a hello in the comments.\n\n${igTags}`, 2150);
     }
     if (platformId === 'th') {
-      return trimToCleanBoundary(`${h ? h + '\n\n' : ''}${b || ''}`.trim(), 495);
+      const casual = (cleanBody || h).replace(/Let's connect!?/gi, '').replace(/\s+/g, ' ').trim();
+      const threadLine = casual ? `${casual}\n\nAnyone else into the same thing?` : '';
+      return trimToCleanBoundary(threadLine, 490);
     }
-    return core;
+    if (platformId === 'fb') {
+      return trimToCleanBoundary(`${deduped}\n\nSay hi in the comments — would love to catch up!\n\n${fbTags}`, 4000);
+    }
+    return deduped;
   }
 
   function buildAIPortfolioContext(state, ids) {
