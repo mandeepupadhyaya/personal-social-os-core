@@ -25,13 +25,13 @@ During planning (`mandeepupadhyaya/personal-social-os`), three external open-sou
 - **Fallback**: When disabled, unconfigured, or unreachable, the service degrades deterministically (`execution_mode = 'deterministic_fallback'`) without blocking publishing workflows or fabricating facts/media.
 - **No Unofficial Scrapers**: Analytics (`personal_os_official_analytics`) and recommendations (`recommendations.go`) strictly enforce `source = 'official_api'`; no third-party scraping libraries or unofficial platform clients are included.
 
-## 4. Bundled Assets Requiring Redistribution Review (Inherited from Upstream)
+## 4. Bundled Meme & Fallback Font Replacements (SIL OFL 1.1)
 
-The following four font binaries under `apps/server/internal/memes/catalog/fonts/` were inherited unchanged from upstream OpenPost (`v9.1.1`) and carry proprietary copyright/EULA headers without a separate open-source font license file in this repository:
+Four proprietary font binaries inherited from upstream OpenPost (`v9.1.1`) / `memegen` (`Impact.ttf`, `Segoe UI Bold.ttf`, `Tahoma-Bold.ttf`, and `HG-Mincho-B.ttc`) were **removed** and replaced with SIL Open Font License 1.1 equivalents from [Google Fonts](https://github.com/google/fonts):
 
-- `Impact.ttf` — Monotype Corporation (`NOTIFICATION OF LICENSE AGREEMENT`)
-- `Segoe UI Bold.ttf` — Microsoft Corporation (`© 2006 Microsoft Corporation. All Rights Reserved.`)
-- `Tahoma-Bold.ttf` — Microsoft Corporation (`© 2004 Microsoft Corporation. All rights reserved.`)
-- `HG-Mincho-B.ttc` — Ricoh Company, Ltd. / Ryobi Imagix Co. (`(C) 1997 RICOH COMPANY,LTD.`)
+- `Anton-Regular.ttf` (replaces `Impact.ttf` for the `impact` meme slot) — SIL OFL 1.1; see `apps/server/internal/memes/catalog/fonts/OFL-Anton.txt`.
+- `Lato-Bold.ttf` (replaces `Segoe UI Bold.ttf` for the `segoe` meme slot) — SIL OFL 1.1; see `apps/server/internal/memes/catalog/fonts/OFL-Lato.txt`.
+- `NotoSans-Bold.ttf` (replaces `Tahoma-Bold.ttf` for the `tahoma` meme slot) — SIL OFL 1.1; see `apps/server/internal/memes/catalog/fonts/OFL.txt`.
+- `BIZUDMincho-Bold.ttf` (replaces `HG-Mincho-B.ttc` for the `jp` meme slot, `textcards`, and `screenshottemplates`) — SIL OFL 1.1; see `apps/server/internal/memes/catalog/fonts/OFL-BIZUDMincho.txt`.
 
-Because `apps/server/internal/memes/catalog/fonts/fonts.go` embeds `*.ttf` and `*.ttc` into the Go server binary, redistributors and maintainers should confirm licensing rights or replace these four files with SIL OFL-licensed equivalents before public redistribution. Meme template images in `apps/server/internal/memes/catalog/templates/` remain subject to upstream's disclaimer in `licenses/README.md`.
+`TestBundledFonts_NoProprietaryRedistributionHeadersAndOFLPresent` enforces that no embedded font file carries proprietary Monotype, Microsoft, or Ricoh/Ryobi copyright headers. Meme template images in `apps/server/internal/memes/catalog/templates/` remain subject to upstream's disclaimer in `licenses/README.md`.

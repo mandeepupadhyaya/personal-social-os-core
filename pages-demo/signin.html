@@ -24,7 +24,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=20261227a">
+  <link rel="stylesheet" href="styles.css?v=20261230a">
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <style>
     .auth-card {
@@ -260,6 +260,7 @@
           <h1 class="display-title">Sign in to LIFTX.</h1>
           <p class="welcome-subtitle">Continue with your Google account to open your LIFTX workspace.</p>
 
+          <div id="g_id_signin" style="display:flex;justify-content:center;margin-bottom:10px;min-height:40px;"></div>
           <button type="button" id="btn-google" class="btn btn-primary auth-btn-full">
             <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
               <path fill="#FFFFFF" d="M21.35 11.1H12v2.98h5.35c-.23 1.48-1.72 4.35-5.35 4.35-3.22 0-5.85-2.67-5.85-5.93s2.63-5.93 5.85-5.93c1.83 0 3.06.78 3.76 1.45l2.56-2.47C16.68 4.02 14.54 3.1 12 3.1 7.03 3.1 3 7.13 3 12.1s4.03 9 9 9c5.2 0 8.65-3.65 8.65-8.8 0-.59-.06-1.04-.15-1.2z"/>
@@ -316,7 +317,7 @@
     (function () {
       if (window.__LIFTX_REDIRECTING__) return;
       var s = document.createElement('script');
-      s.src = 'app.js?v=20261227a';
+      s.src = 'app.js?v=20261230a';
       s.onload = initSignin;
       s.onerror = initSignin;
       document.body.appendChild(s);
@@ -570,123 +571,186 @@ function isMobileBrowser() {
   }
 }
 
+var OAUTH_TX_KEY = 'liftx_google_oauth_tx_v1';
+var OAUTH_TX_TTL_MS = 10 * 60 * 1000;
 var googleAuthInProgress = false;
-async function fetchGoogleUserInfo(accessToken) {
+
+function base64UrlEncode(bytes) {
+  var bin = '';
+  for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function randomBase64Url(byteLen) {
+  var buf = new Uint8Array(byteLen);
+  crypto.getRandomValues(buf);
+  return base64UrlEncode(buf);
+}
+
+async function computePKCEChallenge(verifier) {
+  var encoded = new TextEncoder().encode(verifier);
+  var digest = await crypto.subtle.digest('SHA-256', encoded);
+  return base64UrlEncode(new Uint8Array(digest));
+}
+
+function saveOAuthTx(tx) {
+  try { sessionStorage.setItem(OAUTH_TX_KEY, JSON.stringify(tx)); } catch (e) {}
+}
+
+function consumeOAuthTx() {
+  try {
+    var raw = sessionStorage.getItem(OAUTH_TX_KEY);
+    sessionStorage.removeItem(OAUTH_TX_KEY);
+    if (!raw) return null;
+    var tx = JSON.parse(raw);
+    if (!tx || !tx.createdAt || (Date.now() - tx.createdAt) > OAUTH_TX_TTL_MS) return null;
+    return tx;
+  } catch (e) {
+    return null;
+  }
+}
+
+async function completeVerifiedGoogleSession(authPayload) {
   googleAuthInProgress = true;
   setGoogleBtnBusy(true, 'Verifying Google account…');
   showError(googleError, '');
   try {
-    var res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
-      headers: { 'Authorization': 'Bearer ' + accessToken }
-    });
-    if (!res.ok) throw new Error('Google userinfo request failed (' + res.status + ')');
-    var info = await res.json();
-    if (!info || !info.email) {
-      setGoogleBtnBusy(false);
-      showError(googleError, 'Google did not return a verified email address. Please try again.');
-      return;
+    var existing = loadStateSafe() || {};
+    delete existing.backend;
+    existing.sessionActive = false;
+    existing.auth = Object.assign({ signedIn: false, method: 'google' }, authPayload);
+    saveStateSafe(existing);
+
+    await window.SocialAgent.ensureBackendSession();
+    var meResponse = await window.SocialAgent.apiFetch('/auth/me');
+    var profile = await meResponse.json();
+    profile = (profile && (profile.user || profile.data)) || profile || {};
+    if (!profile || !profile.email) {
+      throw new Error('Backend did not return a verified Google profile.');
     }
-    setGoogleBtnBusy(true, 'Starting LIFTX session…');
-    await goToStep2(info.email, 'google', {
-      name: info.name || '',
-      picture: info.picture || '',
-      sub: info.sub || ''
+    await goToStep2(profile.email, 'google', {
+      name: profile.display_name || '',
+      picture: profile.avatar_url || '',
+      sub: ''
     });
   } catch (err) {
+    googleAuthInProgress = false;
     setGoogleBtnBusy(false);
     showError(googleError, (err && err.message) ? err.message : 'Unable to verify your Google account. Please try again.');
   }
 }
 
-function redirectToGoogleOAuth() {
+async function redirectToGoogleOAuth() {
   setGoogleBtnBusy(true, 'Redirecting to Google…');
-  var redirectUri = window.location.origin + window.location.pathname;
-  var url = 'https://accounts.google.com/o/oauth2/v2/auth'
-    + '?client_id=' + encodeURIComponent(GOOGLE_CLIENT_ID)
-    + '&redirect_uri=' + encodeURIComponent(redirectUri)
-    + '&response_type=token'
-    + '&scope=' + encodeURIComponent(GOOGLE_SCOPES)
-    + '&prompt=select_account';
-  window.location.assign(url);
+  try {
+    var redirectUri = window.location.origin + window.location.pathname;
+    var state = randomBase64Url(24);
+    var nonce = randomBase64Url(24);
+    var codeVerifier = randomBase64Url(48);
+    var codeChallenge = await computePKCEChallenge(codeVerifier);
+    saveOAuthTx({
+      state: state,
+      nonce: nonce,
+      codeVerifier: codeVerifier,
+      redirectUri: redirectUri,
+      createdAt: Date.now()
+    });
+    var url = 'https://accounts.google.com/o/oauth2/v2/auth'
+      + '?client_id=' + encodeURIComponent(GOOGLE_CLIENT_ID)
+      + '&redirect_uri=' + encodeURIComponent(redirectUri)
+      + '&response_type=code'
+      + '&scope=' + encodeURIComponent(GOOGLE_SCOPES)
+      + '&state=' + encodeURIComponent(state)
+      + '&nonce=' + encodeURIComponent(nonce)
+      + '&code_challenge=' + encodeURIComponent(codeChallenge)
+      + '&code_challenge_method=S256'
+      + '&prompt=select_account';
+    window.location.assign(url);
+  } catch (err) {
+    setGoogleBtnBusy(false);
+    showError(googleError, 'Your browser does not support secure PKCE sign-in. Please use the Google button above.');
+  }
 }
 
-(function handleGoogleHashRedirect() {
-  var hashStr = (window.location.hash && window.location.hash.length > 1) ? window.location.hash.slice(1) : '';
-  var searchStr = (window.location.search && window.location.search.length > 1) ? window.location.search.slice(1) : '';
-  var params = new URLSearchParams(hashStr || searchStr);
-  var accessToken = params.get('access_token');
-  var oauthError = params.get('error');
-  if (!accessToken && !oauthError && hashStr && searchStr) {
-    params = new URLSearchParams(searchStr);
-    accessToken = params.get('access_token');
-    oauthError = params.get('error');
+function initGoogleIdentityServices() {
+  if (!window.google || !google.accounts || !google.accounts.id) return false;
+  var gisNonce = randomBase64Url(24);
+  try { sessionStorage.setItem('liftx_gis_nonce', gisNonce); } catch (e) {}
+  google.accounts.id.initialize({
+    client_id: GOOGLE_CLIENT_ID,
+    nonce: gisNonce,
+    auto_select: false,
+    cancel_on_tap_outside: true,
+    callback: function (resp) {
+      if (!resp || !resp.credential) {
+        showError(googleError, 'Google did not return a verifiable ID token. Please try again.');
+        return;
+      }
+      var expectedNonce = '';
+      try {
+        expectedNonce = sessionStorage.getItem('liftx_gis_nonce') || '';
+        sessionStorage.removeItem('liftx_gis_nonce');
+      } catch (e) {}
+      completeVerifiedGoogleSession({
+        idToken: resp.credential,
+        nonce: expectedNonce || gisNonce
+      });
+    }
+  });
+  var container = document.getElementById('g_id_signin');
+  if (container && !container.hasChildNodes()) {
+    google.accounts.id.renderButton(container, {
+      theme: 'outline',
+      size: 'large',
+      width: 320,
+      text: 'continue_with',
+      shape: 'pill'
+    });
   }
-  if (accessToken || oauthError) {
+  return true;
+}
+
+if (!initGoogleIdentityServices()) {
+  var gisTries = 0;
+  var gisTimer = setInterval(function () {
+    gisTries += 1;
+    if (initGoogleIdentityServices() || gisTries >= 25) clearInterval(gisTimer);
+  }, 200);
+}
+
+(function handleGoogleCodeRedirect() {
+  var searchStr = (window.location.search && window.location.search.length > 1) ? window.location.search.slice(1) : '';
+  var params = new URLSearchParams(searchStr);
+  var code = params.get('code');
+  var returnedState = params.get('state');
+  var oauthError = params.get('error');
+  if (code || returnedState || oauthError) {
     try { history.replaceState(null, document.title, window.location.pathname); } catch (e) {}
   }
   if (oauthError) {
+    consumeOAuthTx();
     var desc = params.get('error_description');
     showError(googleError, oauthError === 'access_denied' ? 'Google sign-in was cancelled. Please select an account to continue.' : (desc || ('Google sign-in failed: ' + oauthError)));
     return;
   }
-  if (accessToken) {
-    fetchGoogleUserInfo(accessToken);
+  if (code) {
+    var tx = consumeOAuthTx();
+    if (!tx || !tx.state || !returnedState || returnedState !== tx.state) {
+      showError(googleError, 'Google sign-in verification failed (invalid or expired OAuth state). Please try again.');
+      return;
+    }
+    completeVerifiedGoogleSession({
+      authCode: code,
+      codeVerifier: tx.codeVerifier,
+      redirectUri: tx.redirectUri,
+      nonce: tx.nonce
+    });
   }
 })();
 
 btnGoogle.addEventListener('click', function () {
   showError(googleError, '');
-  // On mobile browsers (iOS Safari/Chrome, Android), GIS popup mode frequently drops window.opener
-  // after tapping Allow and bounces back to signin.html with no token. Always use direct OAuth redirect on mobile.
-  if (isMobileBrowser()) {
-    redirectToGoogleOAuth();
-    return;
-  }
-  if (window.google && google.accounts && google.accounts.oauth2 && typeof google.accounts.oauth2.initTokenClient === 'function') {
-    try {
-      var tokenClient = google.accounts.oauth2.initTokenClient({
-        client_id: GOOGLE_CLIENT_ID,
-        scope: GOOGLE_SCOPES,
-        prompt: 'select_account',
-        callback: function (resp) {
-          if (!resp) {
-            showError(googleError, 'Google sign-in did not complete. Please try again.');
-            return;
-          }
-          if (resp.error) {
-            if (resp.error === 'popup_failed_to_open') {
-              redirectToGoogleOAuth();
-              return;
-            }
-            if (resp.error === 'popup_closed' || resp.error === 'access_denied') {
-              showError(googleError, 'Google sign-in was cancelled. Please select an account and allow access to continue.');
-              return;
-            }
-            showError(googleError, resp.error_description || ('Google sign-in error: ' + resp.error));
-            return;
-          }
-          if (resp.access_token) {
-            fetchGoogleUserInfo(resp.access_token);
-          } else {
-            showError(googleError, 'No access token returned by Google. Please try again.');
-          }
-        },
-        error_callback: function (err) {
-          if (googleAuthInProgress) return;
-          if (err && err.type === 'popup_closed') {
-            showError(googleError, 'Google sign-in was cancelled. Please try again.');
-            return;
-          }
-          redirectToGoogleOAuth();
-        }
-      });
-      tokenClient.requestAccessToken({ prompt: 'select_account' });
-    } catch (e) {
-      redirectToGoogleOAuth();
-    }
-  } else {
-    redirectToGoogleOAuth();
-  }
+  redirectToGoogleOAuth();
 });
 
       profileUsernameInput.addEventListener('input', function () {

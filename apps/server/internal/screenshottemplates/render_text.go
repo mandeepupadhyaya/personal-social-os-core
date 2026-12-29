@@ -47,7 +47,7 @@ var loadFonts = sync.OnceValues(func() (*fontSet, error) {
 	}{
 		{"Inter.ttf", &set.inter}, {"CourierPrime-Regular.ttf", &set.mono}, {"CourierPrime-Bold.ttf", &set.monoBold},
 		{"NotoSansArabic.ttf", &set.arabic}, {"NotoSansHebrew-Bold.ttf", &set.hebrew}, {"NotoColorEmoji.ttf", &set.emoji},
-		{"HG-Mincho-B.ttc", &set.cjk}, {"NotoEmoji.ttf", &set.emojiMono},
+		{"BIZUDMincho-Bold.ttf", &set.cjk}, {"NotoEmoji.ttf", &set.emojiMono},
 	} {
 		font, err := parse(entry.name)
 		if err != nil {

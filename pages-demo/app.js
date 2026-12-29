@@ -689,96 +689,49 @@
     return _ensureSessionPromise;
   }
 
-  async function _ensureBackendSessionImpl() {
-    const state = loadState();
-    if (state.backend && state.backend.token && state.backend.workspaceId) {
-      return { token: state.backend.token, workspaceId: state.backend.workspaceId };
-    }
-    const email = (state.auth && state.auth.email) || (state.profile && state.profile.email) || '';
-    const googleCredential = (state.auth && (state.auth.idToken || state.auth.credential)) || state.googleCredential;
-    if (googleCredential) {
-      const googleRes = await fetch(BACKEND_API_BASE + '/auth/google', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ credential: googleCredential })
-      });
-      if (googleRes.ok) {
-        const googleData = await googleRes.json();
-        const googleToken = googleData.access_token || googleData.token || (googleData.data && (googleData.data.access_token || googleData.data.token));
-        if (googleToken) {
-          state.backend = { token: googleToken, workspaceId: googleData.workspace_id || (googleData.workspace && googleData.workspace.id) || null };
-          if (!state.backend.workspaceId) {
-            const wsRes = await fetch(BACKEND_API_BASE + '/workspaces', { headers: { Authorization: 'Bearer ' + googleToken } });
-            const wsData = await wsRes.json();
-            const workspaces = Array.isArray(wsData) ? wsData : (wsData.workspaces || wsData.items || wsData.data || []);
-            state.backend.workspaceId = workspaces[0] && workspaces[0].id;
-          }
-          if (state.backend.workspaceId) {
-            if (state.auth && state.auth.signedIn) state.sessionActive = true;
-            saveState(state);
-            return state.backend;
-          }
-        }
-      } else if (googleRes.status === 401) {
-        expireFrontendSession();
-        const expired = new Error('Session expired');
-        expired.sessionExpired = true;
-        throw expired;
-      } else if (googleRes.status !== 404 && googleRes.status !== 501) {
-        const googleBody = await googleRes.json().catch(() => ({}));
-        throw new Error(googleBody.detail || 'Google sign-in verification failed');
-      }
-    }
-
-    if (!email) {
-      toast('Please sign in first to connect your accounts.', true);
-      throw new Error('Not signed in');
-    }
-    const seed = (state.auth && state.auth.sub) ? String(state.auth.sub) : String(email).toLowerCase();
-    let hash = 5381;
-    for (let i = 0; i < seed.length; i++) {
-      hash = ((hash << 5) + hash) + seed.charCodeAt(i);
-      hash = hash & 0xffffffff;
-    }
-    const cleanSeed = seed.replace(/[^a-zA-Z0-9]/g, '');
-    const password = ('SaOs_' + Math.abs(hash).toString(36) + '_' + cleanSeed + '_2026!').padEnd(18, 'X9').slice(0, 32);
-    const rawName = (email.split('@')[0] || 'user').replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
-    const username = ((rawName || 'user') + Math.abs(hash).toString(36)).replace(/[^a-zA-Z0-9]/g, '').slice(0, 24);
-    let authRes = await fetch(BACKEND_API_BASE + '/auth/login', {
+  async function _exchangeBackendSession(path, payload) {
+    const res = await fetch(BACKEND_API_BASE + path, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password })
+      body: JSON.stringify(payload)
     });
-    if (authRes.status === 401) {
-      authRes = await fetch(BACKEND_API_BASE + '/auth/register', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, username, password })
-      });
+    if (res.status === 401) {
+      expireFrontendSession();
+      const errBody = await res.json().catch(() => ({}));
+      const expired = new Error(errBody.detail || errBody.error || 'Session expired — please sign in again with Google.');
+      expired.sessionExpired = true;
+      expired.status = 401;
+      throw expired;
     }
-    if (!authRes.ok) {
-      const errBody = await authRes.json().catch(() => ({}));
-      const err = new Error(authRes.status === 429
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => ({}));
+      const err = new Error(res.status === 429
         ? 'Too many sign-in requests — please wait 60 seconds and try again.'
-        : (errBody.detail || errBody.error || errBody.message || ('Auth failed (' + authRes.status + ')')));
-      err.status = authRes.status;
+        : (errBody.detail || errBody.error || errBody.message || ('Google sign-in verification failed (' + res.status + ')')));
+      err.status = res.status;
       throw err;
     }
-    const authData = await authRes.json();
+    return await res.json();
+  }
+
+  async function _finalizeBackendSession(state, authData) {
     const token = authData.access_token || authData.token || (authData.data && (authData.data.access_token || authData.data.token));
     if (!token) {
       throw new Error('No access token returned from backend');
     }
-    const wsRes = await fetch(BACKEND_API_BASE + '/workspaces', {
-      headers: { 'Authorization': 'Bearer ' + token }
-    });
-    if (!wsRes.ok) {
-      const errBody = await wsRes.json().catch(() => ({}));
-      throw new Error(errBody.detail || errBody.error || errBody.message || ('Failed to load workspaces (' + wsRes.status + ')'));
+    let workspaceId = authData.workspace_id || (authData.workspace && authData.workspace.id) || null;
+    if (!workspaceId) {
+      const wsRes = await fetch(BACKEND_API_BASE + '/workspaces', {
+        headers: { 'Authorization': 'Bearer ' + token }
+      });
+      if (!wsRes.ok) {
+        const errBody = await wsRes.json().catch(() => ({}));
+        throw new Error(errBody.detail || errBody.error || errBody.message || ('Failed to load workspaces (' + wsRes.status + ')'));
+      }
+      const wsData = await wsRes.json();
+      const workspaces = Array.isArray(wsData) ? wsData : (wsData.workspaces || wsData.items || wsData.data || []);
+      workspaceId = workspaces.length > 0 ? workspaces[0].id : null;
     }
-    const wsData = await wsRes.json();
-    const workspaces = Array.isArray(wsData) ? wsData : (wsData.workspaces || wsData.items || wsData.data || []);
-    let workspaceId = workspaces.length > 0 ? workspaces[0].id : null;
     if (!workspaceId) {
       const createWsRes = await fetch(BACKEND_API_BASE + '/workspaces', {
         method: 'POST',
@@ -798,11 +751,52 @@
     if (!workspaceId) {
       throw new Error('Could not determine workspaceId');
     }
+    // Strip transient OAuth artifacts after session exchange.
+    delete state.googleCredential;
+    if (state.auth) {
+      delete state.auth.idToken;
+      delete state.auth.credential;
+      delete state.auth.nonce;
+      delete state.auth.authCode;
+      delete state.auth.codeVerifier;
+      delete state.auth.redirectUri;
+    }
     state.backend = { token, workspaceId };
     if (state.auth && state.auth.signedIn) state.sessionActive = true;
     saveState(state);
     return { token, workspaceId };
+  }
+
+  async function _ensureBackendSessionImpl() {
+    const state = loadState();
+    if (state.backend && state.backend.token && state.backend.workspaceId) {
+      return { token: state.backend.token, workspaceId: state.backend.workspaceId };
     }
+
+    const authCode = state.auth && state.auth.authCode;
+    const codeVerifier = state.auth && state.auth.codeVerifier;
+    const redirectUri = state.auth && state.auth.redirectUri;
+    const nonce = (state.auth && state.auth.nonce) || undefined;
+    if (authCode && codeVerifier && redirectUri) {
+      const payload = { code: authCode, code_verifier: codeVerifier, redirect_uri: redirectUri };
+      if (nonce) payload.nonce = nonce;
+      const authData = await _exchangeBackendSession('/auth/google/code', payload);
+      return await _finalizeBackendSession(state, authData);
+    }
+
+    const googleCredential = (state.auth && (state.auth.idToken || state.auth.credential)) || state.googleCredential;
+    if (googleCredential) {
+      const payload = { credential: googleCredential };
+      if (nonce) payload.nonce = nonce;
+      const authData = await _exchangeBackendSession('/auth/google', payload);
+      return await _finalizeBackendSession(state, authData);
+    }
+
+    toast('Please sign in with Google to continue.', true);
+    const err = new Error('Please sign in with Google to continue.');
+    err.sessionExpired = true;
+    throw err;
+  }
   
   let _lastWakeToastMs = 0;
   function maybeToastWaking(attemptNum, maxTries) {
@@ -1236,32 +1230,21 @@
     return await res.json();
   }
 
-  function computeInternalAuthPassword(state) {
-    const email = (state && ((state.auth && state.auth.email) || (state.profile && state.profile.email))) || '';
-    if (!email) return '';
-    const seed = (state.auth && state.auth.sub) ? String(state.auth.sub) : String(email).toLowerCase();
-    let hash = 5381;
-    for (let i = 0; i < seed.length; i++) {
-      hash = ((hash << 5) + hash) + seed.charCodeAt(i);
-      hash = hash & 0xffffffff;
-    }
-    const cleanSeed = seed.replace(/[^a-zA-Z0-9]/g, '');
-    return ('SaOs_' + Math.abs(hash).toString(36) + '_' + cleanSeed + '_2026!').padEnd(18, 'X9').slice(0, 32);
-  }
-
-  async function deleteAccountPermanently(confirmEmail, manualPassword, googleAccessToken) {
+  async function deleteAccountPermanently(confirmEmail, manualPassword, googleTokenOrCredential) {
     await ensureBackendSession();
-    const s = loadState();
     const body = {
       confirm_email: String(confirmEmail || '').trim()
     };
-    if (googleAccessToken) {
-      body.google_access_token = String(googleAccessToken).trim();
+    const gTok = String(googleTokenOrCredential || '').trim();
+    if (gTok) {
+      // JWT-shaped strings are Google ID tokens; otherwise treat as OAuth2 access token.
+      if (gTok.split('.').length === 3) {
+        body.google_credential = gTok;
+      } else {
+        body.google_access_token = gTok;
+      }
     } else if (manualPassword) {
       body.current_password = String(manualPassword);
-    } else {
-      const derived = computeInternalAuthPassword(s);
-      if (derived) body.current_password = derived;
     }
     const res = await apiFetch('/auth/account', {
       method: 'DELETE',

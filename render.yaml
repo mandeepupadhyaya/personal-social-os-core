@@ -62,3 +62,9 @@ services:
         sync: false
       - key: OPENPOST_PROVIDER_APPS
         sync: false
+      - key: GOOGLE_OAUTH_CLIENT_ID
+        sync: false
+      - key: GOOGLE_OAUTH_CLIENT_SECRET
+        sync: false
+      - key: LIFTX_ADMIN_EMAILS
+        sync: false

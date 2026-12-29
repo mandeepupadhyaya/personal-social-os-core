@@ -54,15 +54,15 @@ mkdirSync(join(stagingRoot, "templates"), { recursive: true });
 mkdirSync(join(stagingRoot, "thumbnails"), { recursive: true });
 mkdirSync(join(stagingRoot, "fonts"), { recursive: true });
 
+// Proprietary fonts from upstream memegen (HG-Mincho-B.ttc, Impact.ttf,
+// Segoe UI Bold.ttf, Tahoma-Bold.ttf) are intentionally NOT synced; this
+// repository replaces them with SIL OFL 1.1 equivalents (BIZUDMincho-Bold.ttf,
+// Anton-Regular.ttf, Lato-Bold.ttf, NotoSans-Bold.ttf).
 for (const filename of [
-  "HG-Mincho-B.ttc",
-  "Impact.ttf",
   "Kalam-Regular.ttf",
   "MicroFLF-Bold.ttf",
   "NotoSans-Bold.ttf",
   "NotoSansHebrew-Bold.ttf",
-  "Segoe UI Bold.ttf",
-  "Tahoma-Bold.ttf",
   "TitilliumWeb-Black.ttf",
   "TitilliumWeb-SemiBold.ttf",
 ]) {

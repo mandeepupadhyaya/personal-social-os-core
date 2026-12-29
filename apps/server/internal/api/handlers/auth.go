@@ -660,6 +660,11 @@ func (h *AuthHandler) Login(api huma.API) {
 			return nil, authRateLimited("sign-in", 15*time.Minute)
 		}
 
+		if isLegacyDerivedLIFTXPassword(input.Body.Password) {
+			_ = h.auth.CheckPassword(input.Body.Password, "")
+			return nil, huma.Error401Unauthorized("Please continue with Google to sign in to your account.")
+		}
+
 		user := new(models.User)
 		err := h.db.NewSelect().Model(user).
 			Where("email = ?", normalizedEmail).
@@ -669,6 +674,16 @@ func (h *AuthHandler) Login(api huma.API) {
 				_ = h.auth.CheckPassword(input.Body.Password, "")
 			}
 			return nil, huma.Error401Unauthorized("Email or password is incorrect.")
+		}
+		if strings.TrimSpace(user.PasswordHash) == "" {
+			_ = h.auth.CheckPassword(input.Body.Password, "")
+			return nil, huma.Error401Unauthorized("Email or password is incorrect.")
+		}
+		if existingSub, signInMethod, bindErr := h.loadUserGoogleBinding(ctx, user.ID); bindErr == nil {
+			if existingSub != "" || strings.EqualFold(signInMethod, "Google") {
+				_ = h.auth.CheckPassword(input.Body.Password, "")
+				return nil, huma.Error401Unauthorized("Please continue with Google to sign in to your account.")
+			}
 		}
 		if h.identity != nil {
 			allowed, policyErr := h.identity.PasswordCredentialAllowed(ctx, user.ID)
