@@ -344,4 +344,25 @@ func TestGoogleAuth_RealPostgres_PasswordResetReauthCodeAndRateLimits(t *testing
 		}
 	}
 	require.True(t, saw429, "expected POST /auth/google/code to return 429 after exceeding IP limit")
+
+	// Replay protection (F-06): POST /auth/google accepts an ID token once and rejects reuse.
+	googleVerifyIDFunc = func(_ context.Context, _ string, _ string) (googleIdentityClaims, error) {
+		return googleIdentityClaims{
+			Email:         "replay-test@example.com",
+			Sub:           "sub-replay-1",
+			EmailVerified: true,
+			Nonce:         "nonce-replay",
+		}, nil
+	}
+	firstGIS := jsonRequest(t, e, http.MethodPost, "/api/v1/auth/google", map[string]any{
+		"credential": "single-use-gis-id-token-sample",
+		"nonce":      "nonce-replay",
+	}, "")
+	require.Equal(t, http.StatusOK, firstGIS.Code, firstGIS.Body.String())
+	replayGIS := jsonRequest(t, e, http.MethodPost, "/api/v1/auth/google", map[string]any{
+		"credential": "single-use-gis-id-token-sample",
+		"nonce":      "nonce-replay",
+	}, "")
+	require.Equal(t, http.StatusUnauthorized, replayGIS.Code, replayGIS.Body.String())
+	require.Contains(t, replayGIS.Body.String(), "already been used")
 }

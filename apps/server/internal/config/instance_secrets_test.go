@@ -278,3 +278,20 @@ func TestRequireEnvSecretsFlagFailsClosed(t *testing.T) {
 	_, err := Load().ResolveInstanceSecrets(dataDir, nil)
 	require.ErrorContains(t, err, "FATAL: OPENPOST_JWT_SECRET is not set")
 }
+
+func TestRenderSuppressesLocalhostCORSUnlessOptedIn(t *testing.T) {
+	t.Setenv("OPENPOST_EDITION", EditionSelfHost)
+	t.Setenv("OPENPOST_APP_URL", "https://api.example.com")
+	t.Setenv("OPENPOST_EXTRA_CORS_ORIGINS", "https://liftx.me")
+	t.Setenv("RENDER", "true")
+	t.Setenv("OPENPOST_ALLOW_LOCALHOST_CORS", "")
+
+	origins := Load().CORSOrigins
+	require.Contains(t, origins, "https://liftx.me")
+	require.NotContains(t, origins, "http://localhost:5173")
+	require.NotContains(t, origins, "http://localhost")
+	require.NotContains(t, origins, "https://localhost")
+
+	t.Setenv("OPENPOST_ALLOW_LOCALHOST_CORS", "true")
+	require.Contains(t, Load().CORSOrigins, "http://localhost:5173")
+}

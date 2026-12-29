@@ -645,7 +645,10 @@ func buildCORSOrigins(edition, frontendURL, extraRaw string) []string {
 		// The hosted marketing site reads the cached public GitHub count from the app API.
 		addOrigin("https://openpo.st")
 	}
-	if edition != EditionCloud {
+	allowLocalhost := edition != EditionCloud &&
+		(!strings.EqualFold(strings.TrimSpace(os.Getenv("RENDER")), "true") ||
+			getEnvBoolWithAliases(false, "OPENPOST_ALLOW_LOCALHOST_CORS"))
+	if allowLocalhost {
 		addOrigin("http://localhost:5173")
 		addOrigin("http://localhost")
 		addOrigin("https://localhost")

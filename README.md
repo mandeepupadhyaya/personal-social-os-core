@@ -151,7 +151,7 @@ Copy [`.env.example`](./.env.example) (or [`apps/server/.env.example`](./apps/se
 
 ## Contributing & Security
 
-- Read [`.github/CONTRIBUTING.md`](./.github/CONTRIBUTING.md) before opening a pull request.
+- Read [`.github/CONTRIBUTING.md`](./.github/CONTRIBUTING.md) and our [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md) before opening a pull request.
 - Report vulnerabilities privately following [`.github/SECURITY.md`](./.github/SECURITY.md) — never open a public issue for security reports.
 
 ---

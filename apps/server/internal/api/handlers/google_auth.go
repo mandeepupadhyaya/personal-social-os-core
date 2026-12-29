@@ -2,8 +2,10 @@ package handlers
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/subtle"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -30,8 +32,10 @@ const (
 	defaultGoogleIssuer       = "https://accounts.google.com"
 	defaultGoogleTokenInfoURL = "https://oauth2.googleapis.com/tokeninfo"
 	defaultGoogleTokenURL     = "https://oauth2.googleapis.com/token"
-	googleOIDCProviderTTL     = time.Hour
-	googleAuthRateLimitWindow = 15 * time.Minute
+	googleOIDCProviderTTL      = time.Hour
+	googleIDTokenReplayTTL     = 2 * time.Hour
+	googleIDTokenReplayType    = "google_id_token_replay"
+	googleAuthRateLimitWindow  = 15 * time.Minute
 	googleAuthIPLimit         = 20
 	googleReauthUserLimit     = 15
 	googleReauthIPLimit       = 30
@@ -356,11 +360,47 @@ func (h *AuthHandler) isGoogleBoundAccount(ctx context.Context, userID string) (
 	return existingSub != "" || strings.EqualFold(signInMethod, "Google"), nil
 }
 
+func googleIDTokenReplayID(rawCredential string) string {
+	sum := sha256.Sum256([]byte(strings.TrimSpace(rawCredential)))
+	return "gid-replay:" + hex.EncodeToString(sum[:])
+}
+
+func (h *AuthHandler) claimGoogleIDTokenOnce(ctx context.Context, tx bun.Tx, userID, rawCredential string) (bool, error) {
+	id := strings.TrimSpace(rawCredential)
+	if id == "" {
+		return true, nil
+	}
+	replayID := googleIDTokenReplayID(id)
+	now := time.Now().UTC()
+	_, _ = tx.NewRaw(
+		`DELETE FROM auth_challenges WHERE type = ? AND expires_at < ?`,
+		googleIDTokenReplayType, now,
+	).Exec(ctx)
+	res, err := tx.NewRaw(
+		`INSERT INTO auth_challenges (id, user_id, type, payload, expires_at, created_at)
+		 VALUES (?, ?, ?, '{}'::jsonb, ?, ?)
+		 ON CONFLICT (id) DO NOTHING`,
+		replayID, userID, googleIDTokenReplayType, now.Add(googleIDTokenReplayTTL), now,
+	).Exec(ctx)
+	if err != nil {
+		return false, err
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return affected == 1, nil
+}
+
 // loginOrMigrateGoogleUser authenticates a verified Google identity and
 // seamlessly migrates legacy accounts (preserving user ID, workspaces, OAuth
 // connections, drafts, analytics, and admin flags) while atomically binding
 // google_sub and clearing any legacy password hash.
 func (h *AuthHandler) loginOrMigrateGoogleUser(ctx context.Context, claims googleIdentityClaims) (*AuthOutput, error) {
+	return h.loginOrMigrateGoogleUserWithReplayGuard(ctx, claims, "")
+}
+
+func (h *AuthHandler) loginOrMigrateGoogleUserWithReplayGuard(ctx context.Context, claims googleIdentityClaims, rawIDToken string) (*AuthOutput, error) {
 	user := new(models.User)
 	var existingSub string
 
@@ -399,7 +439,10 @@ func (h *AuthHandler) loginOrMigrateGoogleUser(ctx context.Context, claims googl
 		if existingSub != "" && subtle.ConstantTimeCompare([]byte(existingSub), []byte(claims.Sub)) != 1 {
 			return nil, huma.Error401Unauthorized("Google account does not match the linked identity")
 		}
-		var conflict bool
+		var (
+			conflict bool
+			replayed bool
+		)
 		err := h.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
 			res, execErr := tx.NewUpdate().
 				Table("users").
@@ -418,6 +461,16 @@ func (h *AuthHandler) loginOrMigrateGoogleUser(ctx context.Context, claims googl
 			}
 			if affected == 0 {
 				conflict = true
+				return nil
+			}
+			if strings.TrimSpace(rawIDToken) != "" {
+				claimed, claimErr := h.claimGoogleIDTokenOnce(txCtx, tx, user.ID, rawIDToken)
+				if claimErr != nil {
+					return claimErr
+				}
+				if !claimed {
+					replayed = true
+				}
 			}
 			return nil
 		})
@@ -426,6 +479,9 @@ func (h *AuthHandler) loginOrMigrateGoogleUser(ctx context.Context, claims googl
 		}
 		if conflict {
 			return nil, huma.Error401Unauthorized("Google account does not match the linked identity")
+		}
+		if replayed {
+			return nil, huma.Error401Unauthorized("Google identity token has already been used")
 		}
 		user.PasswordHash = ""
 		if user.EmailVerifiedAt.IsZero() {
@@ -438,7 +494,10 @@ func (h *AuthHandler) loginOrMigrateGoogleUser(ctx context.Context, claims googl
 	if err != nil {
 		return nil, registrationHTTPError(err)
 	}
-	var bindConflict bool
+	var (
+		bindConflict bool
+		bindReplayed bool
+	)
 	if err := h.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
 		res, execErr := tx.NewUpdate().
 			Table("users").
@@ -457,6 +516,16 @@ func (h *AuthHandler) loginOrMigrateGoogleUser(ctx context.Context, claims googl
 		}
 		if affected == 0 {
 			bindConflict = true
+			return nil
+		}
+		if strings.TrimSpace(rawIDToken) != "" {
+			claimed, claimErr := h.claimGoogleIDTokenOnce(txCtx, tx, created.ID, rawIDToken)
+			if claimErr != nil {
+				return claimErr
+			}
+			if !claimed {
+				bindReplayed = true
+			}
 		}
 		return nil
 	}); err != nil {
@@ -464,6 +533,9 @@ func (h *AuthHandler) loginOrMigrateGoogleUser(ctx context.Context, claims googl
 	}
 	if bindConflict {
 		return nil, huma.Error401Unauthorized("Google account does not match the linked identity")
+	}
+	if bindReplayed {
+		return nil, huma.Error401Unauthorized("Google identity token has already been used")
 	}
 	created.PasswordHash = ""
 	if created.EmailVerifiedAt.IsZero() {
@@ -572,7 +644,7 @@ func (h *AuthHandler) Google(api huma.API) {
 		if err != nil {
 			return nil, err
 		}
-		return h.loginOrMigrateGoogleUser(ctx, claims)
+		return h.loginOrMigrateGoogleUserWithReplayGuard(ctx, claims, input.Body.Credential)
 	})
 }
 
