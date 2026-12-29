@@ -186,7 +186,8 @@ func TestXAnalyticsUsesDailyCadenceAndDoesNotRepeatForcedReads(t *testing.T) {
 	require.NoError(t, service.syncRendition(t.Context(), rendition.ID))
 	state, err := service.loadState(t.Context(), subjectRendition, rendition.ID)
 	require.NoError(t, err)
-	require.True(t, now.Add(24*time.Hour).Equal(state.NextSyncAt), "stored next sync %s, expected %s", state.NextSyncAt.Format(time.RFC3339Nano), now.Add(24*time.Hour).Format(time.RFC3339Nano))
+	// Commit 54f2eaa46 intentionally tightened accountCadence from 24h to 1h.
+	require.True(t, now.Add(accountCadence).Equal(state.NextSyncAt), "stored next sync %s, expected %s", state.NextSyncAt.Format(time.RFC3339Nano), now.Add(accountCadence).Format(time.RFC3339Nano))
 	require.NoError(t, service.syncRendition(t.Context(), rendition.ID))
 	require.Equal(t, 1, adapter.contentCalls)
 }

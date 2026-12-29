@@ -176,8 +176,22 @@ func TestJWTAuthenticatorRejectsRevokedSession(t *testing.T) {
 }
 
 func TestSessionBearerRejectsForeignOrigin(t *testing.T) {
+	// Per commit 9f50b7eb2, Authorization: Bearer sessions are exempt from CSRF
+	// origin rejection so cross-origin SPA clients (e.g. liftx.me) can call the
+	// API, while cookie-authenticated sessions still reject foreign origins.
 	for _, origin := range []string{"https://evil.example", "http://app.openpost.test", "https://app.openpost.test:444"} {
-		t.Run(origin, func(t *testing.T) {
+		t.Run("cookie/"+origin, func(t *testing.T) {
+			called := false
+			e := newHumaAuthed(&fakeAuthenticator{principal: &Principal{UserID: "user", SessionID: "session"}}, &called)
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "https://app.openpost.test/api/v1/auth-test", nil)
+			req.AddCookie(&http.Cookie{Name: sessionCookieName, Value: "session-token"})
+			req.Header.Set("Origin", origin)
+			rec := httptest.NewRecorder()
+			e.ServeHTTP(rec, req)
+			require.Equal(t, http.StatusForbidden, rec.Code)
+			require.False(t, called)
+		})
+		t.Run("bearer/"+origin, func(t *testing.T) {
 			called := false
 			e := newHumaAuthed(&fakeAuthenticator{principal: &Principal{UserID: "user", SessionID: "session"}}, &called)
 			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "https://app.openpost.test/api/v1/auth-test", nil)
@@ -185,8 +199,8 @@ func TestSessionBearerRejectsForeignOrigin(t *testing.T) {
 			req.Header.Set("Origin", origin)
 			rec := httptest.NewRecorder()
 			e.ServeHTTP(rec, req)
-			require.Equal(t, http.StatusForbidden, rec.Code)
-			require.False(t, called)
+			require.Equal(t, http.StatusOK, rec.Code)
+			require.True(t, called)
 		})
 	}
 }

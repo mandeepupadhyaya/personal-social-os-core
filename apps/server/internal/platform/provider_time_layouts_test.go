@@ -2,9 +2,7 @@ package platform
 
 import (
 	"errors"
-	"io"
 	"net/http"
-	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -15,14 +13,17 @@ import (
 // rejects. The collected message must keep its sent time.
 func TestNativePostAndMessageTimesSurviveProviderLayouts(t *testing.T) {
 	t.Run("x direct message", func(t *testing.T) {
-		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Override SSRF-guarded package httpClient so mock requests do not trip
+		// loopback blocking after X migrated to doSignedRequestObserved (a0db61cb2).
+		original := httpClient
+		t.Cleanup(func() { httpClient = original })
+		httpClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 			require.Equal(t, "/2/dm_events", r.URL.Path)
-			_, _ = io.WriteString(w, `{"data":[{"id":"event-1","text":"hello","created_at":"2026-10-20T09:00:00.000Z","sender_id":"222","dm_conversation_id":"111-222","event_type":"MessageCreate"}],"includes":{"users":[{"id":"222","username":"friend","name":"Friend"}]}}`)
-		}))
-		defer server.Close()
+			return jsonResponse(r, `{"data":[{"id":"event-1","text":"hello","created_at":"2026-10-20T09:00:00.000Z","sender_id":"222","dm_conversation_id":"111-222","event_type":"MessageCreate"}],"includes":{"users":[{"id":"222","username":"friend","name":"Friend"}]}}`), nil
+		})}
 		adapter := NewXAdapter("consumer", "secret", "")
 		defer close(adapter.cleanupDone)
-		adapter.apiBaseURL = server.URL
+		adapter.apiBaseURL = "https://api.x.com"
 		result, err := adapter.FetchMessages(t.Context(), "access|secret", FetchMessagesRequest{AccountID: "111"})
 		require.NoError(t, err)
 		require.Len(t, result.Conversations, 1)
