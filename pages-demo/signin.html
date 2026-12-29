@@ -24,7 +24,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=20261230a">
+  <link rel="stylesheet" href="styles.css?v=20261230b">
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <style>
     .auth-card {
@@ -320,7 +320,7 @@
     (function () {
       if (window.__LIFTX_REDIRECTING__) return;
       var s = document.createElement('script');
-      s.src = 'app.js?v=20261230a';
+      s.src = 'app.js?v=20261230b';
       s.onload = initSignin;
       s.onerror = initSignin;
       document.body.appendChild(s);
@@ -575,8 +575,26 @@ function isMobileBrowser() {
 }
 
 var OAUTH_TX_KEY = 'liftx_google_oauth_tx_v1';
+var DELETE_REAUTH_GRANT_KEY = 'liftx_delete_reauth_grant_v1';
 var OAUTH_TX_TTL_MS = 10 * 60 * 1000;
 var googleAuthInProgress = false;
+var requestedReauthAction = (function () {
+  try {
+    var p = new URLSearchParams(window.location.search || '');
+    return p.get('reauth') === 'delete' ? 'account.delete' : '';
+  } catch (e) {
+    return '';
+  }
+})();
+if (requestedReauthAction === 'account.delete') {
+  var stCheck = loadStateSafe() || {};
+  if (!(stCheck.backend && stCheck.backend.token)) {
+    requestedReauthAction = '';
+  } else {
+    var subEl = document.querySelector('.welcome-subtitle');
+    if (subEl) subEl.textContent = 'Verify your Google account to confirm permanent account deletion.';
+  }
+}
 
 function base64UrlEncode(bytes) {
   var bin = '';
@@ -613,12 +631,44 @@ function consumeOAuthTx() {
   }
 }
 
+async function completeDeleteReauth(reauthPayload, isCodeFlow) {
+  googleAuthInProgress = true;
+  setGoogleBtnBusy(true, 'Verifying Google account…');
+  showError(googleError, '');
+  try {
+    var endpoint = isCodeFlow ? '/auth/reauth/google/code' : '/auth/reauth/google';
+    var res = await window.SocialAgent.apiFetch(endpoint, {
+      method: 'POST',
+      body: JSON.stringify(Object.assign({ action: 'account.delete' }, reauthPayload))
+    });
+    var data = await res.json().catch(function () { return {}; });
+    if (!res.ok || !data.grant) {
+      throw new Error(data.detail || data.error || 'Google verification failed. Please try again.');
+    }
+    var st = loadStateSafe() || {};
+    var acctEmail = (st.profile && st.profile.email) || (st.auth && st.auth.email) || '';
+    try {
+      sessionStorage.setItem(DELETE_REAUTH_GRANT_KEY, JSON.stringify({
+        grant: data.grant,
+        email: acctEmail,
+        createdAt: Date.now()
+      }));
+    } catch (e) {}
+    window.location.replace('workspace.html?delete_reauth=1');
+  } catch (err) {
+    googleAuthInProgress = false;
+    setGoogleBtnBusy(false);
+    showError(googleError, (err && err.message) ? err.message : 'Unable to verify your Google account. Please try again.');
+  }
+}
+
 async function completeVerifiedGoogleSession(authPayload) {
   googleAuthInProgress = true;
   setGoogleBtnBusy(true, 'Verifying Google account…');
   showError(googleError, '');
   try {
     var existing = loadStateSafe() || {};
+    var prevEmail = String((existing.auth && existing.auth.email) || (existing.profile && existing.profile.email) || '').toLowerCase();
     delete existing.backend;
     existing.sessionActive = false;
     existing.auth = Object.assign({ signedIn: false, method: 'google' }, authPayload);
@@ -630,6 +680,13 @@ async function completeVerifiedGoogleSession(authPayload) {
     profile = (profile && (profile.user || profile.data)) || profile || {};
     if (!profile || !profile.email) {
       throw new Error('Backend did not return a verified Google profile.');
+    }
+    if (prevEmail && prevEmail !== String(profile.email).toLowerCase()) {
+      var latest = loadStateSafe() || {};
+      delete latest.accounts;
+      delete latest.profile;
+      latest.onboardingDone = false;
+      saveStateSafe(latest);
     }
     await goToStep2(profile.email, 'google', {
       name: profile.display_name || '',
@@ -656,6 +713,7 @@ async function redirectToGoogleOAuth() {
       nonce: nonce,
       codeVerifier: codeVerifier,
       redirectUri: redirectUri,
+      reauthAction: requestedReauthAction || '',
       createdAt: Date.now()
     });
     var url = 'https://accounts.google.com/o/oauth2/v2/auth'
@@ -714,6 +772,13 @@ function initGoogleIdentityServices() {
         expectedNonce = sessionStorage.getItem('liftx_gis_nonce') || '';
         sessionStorage.removeItem('liftx_gis_nonce');
       } catch (e) {}
+      if (requestedReauthAction === 'account.delete') {
+        completeDeleteReauth({
+          credential: resp.credential,
+          nonce: expectedNonce || gisNonce
+        }, false);
+        return;
+      }
       completeVerifiedGoogleSession({
         idToken: resp.credential,
         nonce: expectedNonce || gisNonce
@@ -771,6 +836,15 @@ if (isMobileBrowser()) {
     var tx = consumeOAuthTx();
     if (!tx || !tx.state || !returnedState || returnedState !== tx.state) {
       showError(googleError, 'Google sign-in verification failed (invalid or expired OAuth state). Please try again.');
+      return;
+    }
+    if (tx.reauthAction === 'account.delete') {
+      completeDeleteReauth({
+        code: code,
+        code_verifier: tx.codeVerifier,
+        redirect_uri: tx.redirectUri,
+        nonce: tx.nonce
+      }, true);
       return;
     }
     completeVerifiedGoogleSession({

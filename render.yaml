@@ -19,6 +19,10 @@ services:
       # Independent random signing secret (min 32 chars); do not derive from OPENPOST_ENCRYPTION_KEY
       - key: OPENPOST_JWT_SECRET
         sync: false
+      # Persistent master encryption key (min 32 chars) for stored social OAuth tokens.
+      # NEVER leave unset on Render free-tier ephemeral disk; do NOT rotate without re-encrypting DB tokens.
+      - key: OPENPOST_ENCRYPTION_KEY
+        sync: false
       # Permanent external PostgreSQL (Neon or Supabase free tier — never expires/wipes on Render sleep)
       - key: OPENPOST_DATABASE_URL
         sync: false

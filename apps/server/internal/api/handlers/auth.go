@@ -679,11 +679,14 @@ func (h *AuthHandler) Login(api huma.API) {
 			_ = h.auth.CheckPassword(input.Body.Password, "")
 			return nil, huma.Error401Unauthorized("Email or password is incorrect.")
 		}
-		if existingSub, signInMethod, bindErr := h.loadUserGoogleBinding(ctx, user.ID); bindErr == nil {
-			if existingSub != "" || strings.EqualFold(signInMethod, "Google") {
-				_ = h.auth.CheckPassword(input.Body.Password, "")
-				return nil, huma.Error401Unauthorized("Please continue with Google to sign in to your account.")
-			}
+		existingSub, signInMethod, bindErr := h.loadUserGoogleBinding(ctx, user.ID)
+		if bindErr != nil {
+			_ = h.auth.CheckPassword(input.Body.Password, "")
+			return nil, huma.Error500InternalServerError("failed to verify sign-in method")
+		}
+		if existingSub != "" || strings.EqualFold(signInMethod, "Google") {
+			_ = h.auth.CheckPassword(input.Body.Password, "")
+			return nil, huma.Error401Unauthorized("Please continue with Google to sign in to your account.")
 		}
 		if h.identity != nil {
 			allowed, policyErr := h.identity.PasswordCredentialAllowed(ctx, user.ID)

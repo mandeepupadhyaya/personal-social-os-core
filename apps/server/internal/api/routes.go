@@ -251,6 +251,7 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 	authHandler.Google(api)
 	authHandler.GoogleCode(api)
 	authHandler.GoogleReauth(api)
+	authHandler.GoogleReauthCode(api)
 	authHandler.Logout(api)
 	authHandler.RequestPasswordReset(api)
 	authHandler.ResetPassword(api)

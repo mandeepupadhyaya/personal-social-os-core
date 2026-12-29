@@ -81,6 +81,13 @@ func (c *Config) ResolveInstanceSecrets(dataDir string, encryptedDataExists func
 		}
 		return resolution, validateBootstrapSecrets(c.JWTSecret, c.EncryptionKey)
 	}
+	// Ephemeral cloud platforms (such as Render free tier) discard local container
+	// storage on restart/redeploy. Refuse to generate random secrets into
+	// instance.json when RENDER=true or OPENPOST_REQUIRE_ENV_SECRETS=true so
+	// stored OAuth tokens and sessions are never silently orphaned.
+	if requiresPersistentEnvSecrets() {
+		return resolution, validateBootstrapSecrets(c.JWTSecret, c.EncryptionKey)
+	}
 	resolution.Path = InstanceSecretsPath(dataDir)
 	stored, err := readInstanceSecrets(resolution.Path)
 	if err != nil {
@@ -110,6 +117,11 @@ func (c *Config) ResolveInstanceSecrets(dataDir string, encryptedDataExists func
 		return resolution, validateSecrets(c.JWTSecret, "", true)
 	}
 	return resolution, validateBootstrapSecrets(c.JWTSecret, c.EncryptionKey)
+}
+
+func requiresPersistentEnvSecrets() bool {
+	return strings.EqualFold(strings.TrimSpace(os.Getenv("RENDER")), "true") ||
+		strings.EqualFold(strings.TrimSpace(os.Getenv("OPENPOST_REQUIRE_ENV_SECRETS")), "true")
 }
 
 func deriveJWTSecret(encryptionKey string) string {

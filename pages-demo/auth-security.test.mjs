@@ -44,3 +44,20 @@ test('all pages-demo HTML files share one cache-buster version', () => {
   }
   assert.equal(versions.size, 1, `Expected 1 cache-buster version, got: ${[...versions].join(', ')}`);
 });
+
+test('Google-only account deletion uses fresh reauth grant without stale hasDerivedCred', () => {
+  const app = fs.readFileSync(path.join(dir, 'app.js'), 'utf8');
+  const signin = fs.readFileSync(path.join(dir, 'signin.html'), 'utf8');
+  const workspace = fs.readFileSync(path.join(dir, 'workspace.html'), 'utf8');
+
+  assert.doesNotMatch(app, /hasDerivedCred/);
+  assert.match(app, /\/auth\/reauth\/google/);
+  assert.match(app, /reauth_grant/);
+  assert.match(app, /sessionStorage\.getItem\(DELETE_REAUTH_GRANT_KEY\)/);
+  assert.doesNotMatch(app, /localStorage\.setItem\(DELETE_REAUTH_GRANT_KEY/);
+
+  assert.match(signin, /reauth=delete|reauth.*delete/);
+  assert.match(signin, /\/auth\/reauth\/google\/code/);
+  assert.match(signin, /var prevEmail =/);
+  assert.match(workspace, /delete_reauth/);
+});

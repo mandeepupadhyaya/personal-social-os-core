@@ -1230,13 +1230,16 @@
     return await res.json();
   }
 
-  async function deleteAccountPermanently(confirmEmail, manualPassword, googleTokenOrCredential) {
+  async function deleteAccountPermanently(confirmEmail, manualPassword, googleTokenOrCredential, reauthGrant) {
     await ensureBackendSession();
     const body = {
       confirm_email: String(confirmEmail || '').trim()
     };
+    const grant = String(reauthGrant || '').trim();
     const gTok = String(googleTokenOrCredential || '').trim();
-    if (gTok) {
+    if (grant) {
+      body.reauth_grant = grant;
+    } else if (gTok) {
       // JWT-shaped strings are Google ID tokens; otherwise treat as OAuth2 access token.
       if (gTok.split('.').length === 3) {
         body.google_credential = gTok;
@@ -2359,10 +2362,74 @@
     };
   }
 
+  const GOOGLE_OAUTH_CLIENT_ID = '972969872640-toqhenvjh95940m3i73s48li2v0gb3i0.apps.googleusercontent.com';
+  const DELETE_REAUTH_GRANT_KEY = 'liftx_delete_reauth_grant_v1';
+  const DELETE_REAUTH_GRANT_TTL_MS = 5 * 60 * 1000;
+
+  function _randomDeleteNonce(byteLen) {
+    const buf = new Uint8Array(byteLen || 24);
+    crypto.getRandomValues(buf);
+    let bin = '';
+    for (let i = 0; i < buf.length; i++) bin += String.fromCharCode(buf[i]);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function _consumeDeleteReauthGrant(expectedEmail) {
+    try {
+      const raw = sessionStorage.getItem(DELETE_REAUTH_GRANT_KEY);
+      sessionStorage.removeItem(DELETE_REAUTH_GRANT_KEY);
+      if (!raw) return '';
+      const parsed = JSON.parse(raw);
+      if (!parsed || !parsed.grant || !parsed.createdAt) return '';
+      if ((Date.now() - parsed.createdAt) > DELETE_REAUTH_GRANT_TTL_MS) return '';
+      if (expectedEmail && parsed.email && String(parsed.email).toLowerCase() !== String(expectedEmail).toLowerCase()) return '';
+      return String(parsed.grant);
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function _isMobileDeleteBrowser() {
+    try {
+      return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile/i.test(navigator.userAgent || '')
+        || (navigator.maxTouchPoints > 1 && window.innerWidth <= 1024);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function _loadGoogleIdentityScript(onReady, onTimeout) {
+    if (window.google && window.google.accounts && window.google.accounts.id) {
+      onReady();
+      return;
+    }
+    const existing = document.querySelector('script[src="https://accounts.google.com/gsi/client"]');
+    if (!existing) {
+      const script = document.createElement('script');
+      script.src = 'https://accounts.google.com/gsi/client';
+      script.async = true;
+      script.defer = true;
+      document.head.appendChild(script);
+    }
+    let tries = 0;
+    const timer = setInterval(() => {
+      tries += 1;
+      if (window.google && window.google.accounts && window.google.accounts.id) {
+        clearInterval(timer);
+        onReady();
+      } else if (tries >= 9) {
+        clearInterval(timer);
+        if (onTimeout) onTimeout();
+      }
+    }, 200);
+  }
+
   function openPermanentDeleteModal(onCancel) {
     const st = loadState();
     const acctEmail = String((st.profile && st.profile.email) || (st.auth && st.auth.email) || '').trim();
-    const hasDerivedCred = Boolean(st.auth && st.auth.sub);
+    const isGoogleAuth = Boolean(st.auth && String(st.auth.method || '').toLowerCase() === 'google');
+    let pendingReauthGrant = _consumeDeleteReauthGrant(acctEmail);
+
     openModal({
       title: 'Permanently Delete Account',
       bodyHtml: `
@@ -2373,10 +2440,18 @@
             <label class="field-label" for="sa-del-email">Type your email to confirm (${escapeHtml(acctEmail)})</label>
             <input class="input" id="sa-del-email" type="email" autocomplete="off" placeholder="${escapeHtml(acctEmail)}">
           </div>
-          <div id="sa-del-pass-wrap" style="display:${hasDerivedCred ? 'none' : 'block'};">
-            <label class="field-label" for="sa-del-pass">Account Password (if set)</label>
-            <input class="input" id="sa-del-pass" type="password" autocomplete="current-password" placeholder="Optional for Google sign-in">
+          <div id="sa-del-google-wrap" style="display:${isGoogleAuth ? 'grid' : 'none'};gap:8px;">
+            <span class="field-label">Fresh Google verification required</span>
+            <div id="sa-del-google-status" style="display:${pendingReauthGrant ? 'block' : 'none'};color:var(--success, #16A34A);font-size:12.5px;font-weight:600;">Google identity verified &#10003; — click Permanently Delete Everything below.</div>
+            <div id="sa-del-g-btn" style="display:${pendingReauthGrant ? 'none' : 'flex'};justify-content:center;min-height:42px;"></div>
+            <button type="button" class="btn" id="sa-del-google-redirect" style="display:none;">Verify with Google</button>
+            <button type="button" id="sa-del-google-redirect-link" style="display:${pendingReauthGrant ? 'none' : 'inline'};background:none;border:0;color:var(--muted);font-size:12px;text-decoration:underline;cursor:pointer;padding:0;justify-self:start;">Having trouble with the popup? Verify via redirect &rarr;</button>
           </div>
+          <div id="sa-del-pass-wrap" style="display:${isGoogleAuth ? 'none' : 'block'};">
+            <label class="field-label" for="sa-del-pass">Current Account Password</label>
+            <input class="input" id="sa-del-pass" type="password" autocomplete="current-password" placeholder="Enter your password">
+          </div>
+          ${isGoogleAuth ? '' : '<button type="button" id="sa-del-use-google" style="background:none;border:0;color:var(--muted);font-size:12px;text-decoration:underline;cursor:pointer;padding:0;justify-self:start;">Use Google verification instead</button>'}
           <div id="sa-del-err" style="color:var(--danger, #DC2626);font-size:12px;display:none;"></div>
         </div>
       `,
@@ -2385,34 +2460,153 @@
         <button type="button" class="btn btn-danger" id="sa-del-confirm">Permanently Delete Everything</button>
       `
     });
+
+    const errEl = document.getElementById('sa-del-err');
+    const googleWrap = document.getElementById('sa-del-google-wrap');
+    const googleStatus = document.getElementById('sa-del-google-status');
+    const googleBtnWrap = document.getElementById('sa-del-g-btn');
+    const googleRedirectBtn = document.getElementById('sa-del-google-redirect');
+    const googleRedirectLink = document.getElementById('sa-del-google-redirect-link');
+    const passWrap = document.getElementById('sa-del-pass-wrap');
+    const useGoogleBtn = document.getElementById('sa-del-use-google');
+
+    function showDeleteErr(msg) {
+      if (!errEl) return;
+      errEl.textContent = msg;
+      errEl.style.display = msg ? 'block' : 'none';
+    }
+
+    function markGoogleVerified(grant) {
+      pendingReauthGrant = grant;
+      showDeleteErr('');
+      if (googleBtnWrap) googleBtnWrap.style.display = 'none';
+      if (googleRedirectBtn) googleRedirectBtn.style.display = 'none';
+      if (googleRedirectLink) googleRedirectLink.style.display = 'none';
+      if (googleStatus) googleStatus.style.display = 'block';
+    }
+
+    function startRedirectReauth() {
+      window.location.assign('signin.html?reauth=delete');
+    }
+
+    function setupGoogleReauthUI() {
+      if (pendingReauthGrant || !googleWrap) return;
+      if (_isMobileDeleteBrowser()) {
+        if (googleBtnWrap) googleBtnWrap.style.display = 'none';
+        if (googleRedirectLink) googleRedirectLink.style.display = 'none';
+        if (googleRedirectBtn) googleRedirectBtn.style.display = '';
+        return;
+      }
+      _loadGoogleIdentityScript(
+        () => {
+          try {
+            const nonce = _randomDeleteNonce(24);
+            window.google.accounts.id.initialize({
+              client_id: GOOGLE_OAUTH_CLIENT_ID,
+              nonce,
+              auto_select: false,
+              cancel_on_tap_outside: true,
+              callback: async (resp) => {
+                if (!resp || !resp.credential) {
+                  showDeleteErr('Google did not return a verifiable ID token. Please try again.');
+                  return;
+                }
+                try {
+                  showDeleteErr('');
+                  const reauthRes = await apiFetch('/auth/reauth/google', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                      action: 'account.delete',
+                      credential: resp.credential,
+                      nonce
+                    })
+                  });
+                  const data = await reauthRes.json().catch(() => ({}));
+                  if (!reauthRes.ok || !data.grant) {
+                    throw new Error(data.detail || data.error || 'Google reauthentication failed.');
+                  }
+                  markGoogleVerified(data.grant);
+                } catch (e) {
+                  showDeleteErr((e && e.message) || 'Google verification failed. Please try again.');
+                }
+              }
+            });
+            if (googleBtnWrap && !googleBtnWrap.hasChildNodes()) {
+              window.google.accounts.id.renderButton(googleBtnWrap, {
+                theme: 'outline',
+                size: 'large',
+                width: 280,
+                text: 'continue_with',
+                shape: 'pill'
+              });
+            }
+          } catch (_) {
+            if (googleBtnWrap) googleBtnWrap.style.display = 'none';
+            if (googleRedirectLink) googleRedirectLink.style.display = 'none';
+            if (googleRedirectBtn) googleRedirectBtn.style.display = '';
+          }
+        },
+        () => {
+          if (googleBtnWrap) googleBtnWrap.style.display = 'none';
+          if (googleRedirectLink) googleRedirectLink.style.display = 'none';
+          if (googleRedirectBtn) googleRedirectBtn.style.display = '';
+        }
+      );
+    }
+
+    if (googleRedirectBtn) googleRedirectBtn.onclick = startRedirectReauth;
+    if (googleRedirectLink) googleRedirectLink.onclick = startRedirectReauth;
+    if (useGoogleBtn) {
+      useGoogleBtn.onclick = () => {
+        if (passWrap) passWrap.style.display = 'none';
+        if (googleWrap) googleWrap.style.display = 'grid';
+        useGoogleBtn.style.display = 'none';
+        setupGoogleReauthUI();
+      };
+    }
+    if (isGoogleAuth && !pendingReauthGrant) {
+      setupGoogleReauthUI();
+    }
+
     document.getElementById('sa-del-cancel').onclick = onCancel || closeModal;
     document.getElementById('sa-del-confirm').onclick = async () => {
       const emailEl = document.getElementById('sa-del-email');
       const passEl = document.getElementById('sa-del-pass');
-      const passWrap = document.getElementById('sa-del-pass-wrap');
-      const errEl = document.getElementById('sa-del-err');
       const confirmBtn = document.getElementById('sa-del-confirm');
       const entered = String((emailEl && emailEl.value) || '').trim();
       if (entered.toLowerCase() !== acctEmail.toLowerCase()) {
-        if (errEl) { errEl.textContent = 'Please type your exact account email to confirm.'; errEl.style.display = 'block'; }
+        showDeleteErr('Please type your exact account email to confirm.');
+        return;
+      }
+      const password = passEl ? passEl.value : '';
+      if (!pendingReauthGrant && !password) {
+        if (isGoogleAuth || (googleWrap && googleWrap.style.display !== 'none')) {
+          showDeleteErr('Please verify your Google account first to confirm permanent deletion.');
+        } else {
+          showDeleteErr('Please enter your password or use Google verification to confirm permanent deletion.');
+        }
         return;
       }
       try {
-        if (errEl) errEl.style.display = 'none';
+        showDeleteErr('');
         if (confirmBtn) { confirmBtn.disabled = true; confirmBtn.textContent = 'Deleting permanently…'; }
-        await deleteAccountPermanently(entered, passEl ? passEl.value : '');
+        await deleteAccountPermanently(entered, password, '', pendingReauthGrant);
+        pendingReauthGrant = '';
         closeModal();
         toast('Account and all data permanently deleted');
         setTimeout(() => { window.location.replace('index.html'); }, 350);
       } catch (err) {
+        pendingReauthGrant = '';
         if (confirmBtn) { confirmBtn.disabled = false; confirmBtn.textContent = 'Permanently Delete Everything'; }
-        if (err && err.status === 401 && passWrap) passWrap.style.display = 'block';
-        if (errEl) {
-          errEl.textContent = (err && err.status === 401)
-            ? 'Verification required — enter your password above or sign in again with Google to confirm permanent deletion.'
-            : ((err && err.message) || 'Could not delete account right now.');
-          errEl.style.display = 'block';
+        if (err && err.status === 401 && isGoogleAuth && googleWrap) {
+          if (googleStatus) googleStatus.style.display = 'none';
+          if (googleBtnWrap) googleBtnWrap.style.display = 'flex';
+          if (googleRedirectLink) googleRedirectLink.style.display = 'inline';
+          setupGoogleReauthUI();
         }
+        showDeleteErr((err && err.status === 401)
+          ? 'Fresh verification required — complete Google verification above (or enter your password if you have a password account) and try again.'
+          : ((err && err.message) || 'Could not delete account right now.'));
       }
     };
   }

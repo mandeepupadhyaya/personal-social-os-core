@@ -8,8 +8,11 @@ import (
 	"net/http/httptest"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
+	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/stretchr/testify/require"
 )
 
@@ -152,6 +155,29 @@ func TestVerifyGoogleAccessTokenClaims_EnforcesAudienceAndVerifiedEmail(t *testi
 				"sub":        "sub-valid-1",
 				"expires_in": "3500",
 			})
+		case "missing-exp":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"aud":            "expected-client.apps.googleusercontent.com",
+				"email":          "user@example.com",
+				"email_verified": "true",
+				"sub":            "sub-valid-1",
+			})
+		case "zero-exp":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"aud":            "expected-client.apps.googleusercontent.com",
+				"email":          "user@example.com",
+				"email_verified": "true",
+				"sub":            "sub-valid-1",
+				"expires_in":     "0",
+			})
+		case "bad-exp":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"aud":            "expected-client.apps.googleusercontent.com",
+				"email":          "user@example.com",
+				"email_verified": "true",
+				"sub":            "sub-valid-1",
+				"expires_in":     "not-a-number",
+			})
 		default:
 			w.WriteHeader(http.StatusBadRequest)
 		}
@@ -174,6 +200,65 @@ func TestVerifyGoogleAccessTokenClaims_EnforcesAudienceAndVerifiedEmail(t *testi
 
 	_, err = verifyGoogleAccessTokenClaims(context.Background(), "missing-verified")
 	require.Error(t, err)
+
+	_, err = verifyGoogleAccessTokenClaims(context.Background(), "missing-exp")
+	require.Error(t, err)
+
+	_, err = verifyGoogleAccessTokenClaims(context.Background(), "zero-exp")
+	require.Error(t, err)
+
+	_, err = verifyGoogleAccessTokenClaims(context.Background(), "bad-exp")
+	require.Error(t, err)
+}
+
+func TestGetCachedGoogleOIDCProvider_CachesAndSkipsErrors(t *testing.T) {
+	origNew := googleOIDCNewProvider
+	origNow := googleOIDCNow
+	googleOIDCMu.Lock()
+	origProv, origFetch := googleOIDCProvider, googleOIDCProviderFetch
+	googleOIDCProvider, googleOIDCProviderFetch = nil, time.Time{}
+	googleOIDCMu.Unlock()
+	defer func() {
+		googleOIDCNewProvider = origNew
+		googleOIDCNow = origNow
+		googleOIDCMu.Lock()
+		googleOIDCProvider, googleOIDCProviderFetch = origProv, origFetch
+		googleOIDCMu.Unlock()
+	}()
+
+	now := time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC)
+	googleOIDCNow = func() time.Time { return now }
+
+	var calls atomic.Int32
+	fakeErr := context.DeadlineExceeded
+	googleOIDCNewProvider = func(_ context.Context, _ string) (*oidc.Provider, error) {
+		n := calls.Add(1)
+		if n == 1 {
+			return nil, fakeErr
+		}
+		return &oidc.Provider{}, nil
+	}
+
+	// Errors must never be cached.
+	_, err := getCachedGoogleOIDCProvider(context.Background())
+	require.ErrorIs(t, err, fakeErr)
+	require.Equal(t, int32(1), calls.Load())
+
+	// Success should be cached within TTL.
+	p1, err := getCachedGoogleOIDCProvider(context.Background())
+	require.NoError(t, err)
+	require.NotNil(t, p1)
+	p2, err := getCachedGoogleOIDCProvider(context.Background())
+	require.NoError(t, err)
+	require.Same(t, p1, p2)
+	require.Equal(t, int32(2), calls.Load())
+
+	// After TTL elapses, provider refreshes.
+	now = now.Add(googleOIDCProviderTTL + time.Second)
+	p3, err := getCachedGoogleOIDCProvider(context.Background())
+	require.NoError(t, err)
+	require.NotNil(t, p3)
+	require.Equal(t, int32(3), calls.Load())
 }
 
 func TestIsAllowedGoogleRedirectURI(t *testing.T) {

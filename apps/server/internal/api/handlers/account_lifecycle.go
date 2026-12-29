@@ -502,10 +502,6 @@ func (h *AccountLifecycleHandler) verifyUserGoogleSubMatch(ctx context.Context, 
 		GoogleSub sql.NullString `bun:"google_sub"`
 	}
 	if err := h.db.NewSelect().Table("users").Column("google_sub").Where("id = ?", userID).Scan(ctx, &row); err != nil {
-		// Graceful fallback only if database has not applied migration 0088 yet.
-		if strings.Contains(strings.ToLower(err.Error()), "google_sub") {
-			return nil
-		}
 		return huma.Error500InternalServerError("failed to verify Google account binding")
 	}
 	existing := strings.TrimSpace(row.GoogleSub.String)

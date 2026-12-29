@@ -90,8 +90,8 @@ jobs:
           trap 'rm -rf -- "$WORKDIR"' EXIT
           chmod 700 "$WORKDIR"
 
-          ARTIFACTS_JSON="$(gh api "repos/${REPO}/actions/artifacts?per_page=100")"
-          mapfile -t IDS < <(echo "$ARTIFACTS_JSON" | jq -r '.artifacts[] | select(.expired == false and (.name | startswith("liftx-db-backup-"))) | "\(.id) \(.name)"')
+          ARTIFACTS_JSON="$(gh api --paginate --slurp "repos/${REPO}/actions/artifacts?per_page=100")"
+          mapfile -t IDS < <(echo "$ARTIFACTS_JSON" | jq -r '.[].artifacts[] | select(.expired == false and (.name | startswith("liftx-db-backup-"))) | "\(.id) \(.name)"')
           if [ "${#IDS[@]}" -eq 0 ]; then
             echo "No active liftx-db-backup-* GitHub Actions artifacts remain."
             exit 0
