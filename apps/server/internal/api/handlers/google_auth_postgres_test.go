@@ -99,6 +99,7 @@ func TestGoogleAuth_RealPostgres_MigrationNewUserAndAtomicBinding(t *testing.T) 
 		Platform:        "linkedin",
 		AccountID:       "li-123",
 		AccountUsername: "legacyowner",
+		AccessTokenEnc:  []byte("fixture-encrypted"),
 	}).Exec(ctx)
 	require.NoError(t, err)
 
