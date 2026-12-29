@@ -248,9 +248,9 @@ func FetchLiveWebContext(ctx context.Context, apiKey, baseURL string, client *ht
 		return ""
 	}
 
-	endpoint := fmt.Sprintf(defaultGeminiEndpointFormat, model, key)
+	endpoint := fmt.Sprintf(defaultGeminiEndpointFormat, model)
 	if strings.TrimSpace(baseURL) != "" {
-		endpoint = strings.TrimRight(baseURL, "/") + fmt.Sprintf("/v1beta/models/%s:generateContent?key=%s", model, key)
+		endpoint = strings.TrimRight(baseURL, "/") + fmt.Sprintf("/v1beta/models/%s:generateContent", model)
 	}
 
 	timeout := resolveWebSearchTimeout()
@@ -262,6 +262,7 @@ func FetchLiveWebContext(ctx context.Context, apiKey, baseURL string, client *ht
 		return ""
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
+	httpReq.Header.Set("x-goog-api-key", key)
 
 	if client == nil {
 		client = SharedHTTPClient(timeout + 500*time.Millisecond)

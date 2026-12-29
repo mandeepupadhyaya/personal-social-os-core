@@ -66,10 +66,10 @@ jobs:
           # Prune backup snapshots older than 30 days (live DB data is never touched)
           rclone delete --s3-no-check-bucket "${REMOTE_NAME}:liftx-db-backups" --min-age 30d || true
 
-      - name: Retain backup as short-lived GitHub artifact (7 days)
-        if: steps.check.outputs.ready == 'true'
-        uses: actions/upload-artifact@v7
-        with:
-          name: liftx-db-backup-${{ github.run_id }}
-          path: ${{ env.BACKUP_FILE }}
-          retention-days: 7
+      # IMPORTANT: Do NOT upload production PostgreSQL dumps as GitHub Actions
+      # artifacts in a public repository — artifacts are downloadable by any
+      # signed-in GitHub user. Store backups strictly in a private encrypted
+      # bucket (such as Cloudflare R2) configured via secrets.RCLONE_R2_CONFIG.
+      - name: Remove temporary backup file from runner
+        if: always() && env.BACKUP_FILE != ''
+        run: rm -f -- "$BACKUP_FILE"

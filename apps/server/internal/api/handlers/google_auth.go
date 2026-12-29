@@ -88,7 +88,7 @@ func verifyGoogleAccessTokenEmail(ctx context.Context, accessToken string) (stri
 	if err := json.Unmarshal(raw, &info); err != nil || strings.TrimSpace(info.Email) == "" {
 		return "", huma.Error401Unauthorized("Google account did not return an email address")
 	}
-	if info.EmailVerified != nil && !*info.EmailVerified {
+	if info.EmailVerified == nil || !*info.EmailVerified {
 		return "", huma.Error401Unauthorized("Google account email is not verified")
 	}
 	return strings.ToLower(strings.TrimSpace(info.Email)), nil

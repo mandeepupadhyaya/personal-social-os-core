@@ -18,7 +18,7 @@ const (
 	DefaultGeminiThinkingLevel  = "minimal"
 	ExecutionModeLive           = "live"
 	ExecutionModeFallback       = "deterministic_fallback"
-	defaultGeminiEndpointFormat = "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s"
+	defaultGeminiEndpointFormat = "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent"
 )
 
 // TextVariantRequest captures authentic source material for text-only platform adaptation.
@@ -208,9 +208,9 @@ func (c *GeminiClient) callLiveAPI(ctx context.Context, req TextVariantRequest, 
 		return nil, err
 	}
 
-	endpoint := fmt.Sprintf(defaultGeminiEndpointFormat, model, c.APIKey)
+	endpoint := fmt.Sprintf(defaultGeminiEndpointFormat, model)
 	if strings.TrimSpace(c.BaseURL) != "" {
-		endpoint = strings.TrimRight(c.BaseURL, "/") + fmt.Sprintf("/v1beta/models/%s:generateContent?key=%s", model, c.APIKey)
+		endpoint = strings.TrimRight(c.BaseURL, "/") + fmt.Sprintf("/v1beta/models/%s:generateContent", model)
 	}
 
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(rawBody))
@@ -218,6 +218,7 @@ func (c *GeminiClient) callLiveAPI(ctx context.Context, req TextVariantRequest, 
 		return nil, err
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
+	httpReq.Header.Set("x-goog-api-key", c.APIKey)
 
 	client := c.HTTPClient
 	if client == nil {

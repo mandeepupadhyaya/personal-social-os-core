@@ -1,10 +1,10 @@
 # Third-Party Notices Addendum & AGPL-3.0 Provenance Notes
 
-This addendum documents license compliance, upstream provenance, and architectural reference boundaries for **Personal Social OS** (`mandeepupadhyaya/personal-social-os-core`, branch `mandeepupadhyaya-social-os-project-foundation`).
+This addendum documents license compliance, upstream provenance, and architectural reference boundaries for **Personal Social OS** (`mandeepupadhyaya/personal-social-os-core`).
 
 ## 1. Upstream Base: OpenPost (AGPL-3.0)
 
-- **Upstream Project**: OpenPost (`v9.1.1`)
+- **Upstream Project**: [OpenPost](https://github.com/getopenpost/openpost) (`v9.1.1`)
 - **License**: GNU Affero General Public License v3.0 (`AGPL-3.0`)
 - **Compliance & Provenance**:
   - `mandeepupadhyaya/personal-social-os-core` is a derivative fork of OpenPost and retains the full `AGPL-3.0` license, copyright notices, and `apps/server` (Go) + `apps/web` (SvelteKit) + `apps/cli` (Go/Cobra) architecture.
@@ -24,3 +24,14 @@ During planning (`mandeepupadhyaya/personal-social-os`), three external open-sou
 - **Integration**: `apps/server/internal/ai/gemini.go` calls the official Gemini REST API using Go's `net/http` standard library only when `GEMINI_API_KEY` is configured and enabled in `personal_os_workspace_policies`.
 - **Fallback**: When disabled, unconfigured, or unreachable, the service degrades deterministically (`execution_mode = 'deterministic_fallback'`) without blocking publishing workflows or fabricating facts/media.
 - **No Unofficial Scrapers**: Analytics (`personal_os_official_analytics`) and recommendations (`recommendations.go`) strictly enforce `source = 'official_api'`; no third-party scraping libraries or unofficial platform clients are included.
+
+## 4. Bundled Assets Requiring Redistribution Review (Inherited from Upstream)
+
+The following four font binaries under `apps/server/internal/memes/catalog/fonts/` were inherited unchanged from upstream OpenPost (`v9.1.1`) and carry proprietary copyright/EULA headers without a separate open-source font license file in this repository:
+
+- `Impact.ttf` — Monotype Corporation (`NOTIFICATION OF LICENSE AGREEMENT`)
+- `Segoe UI Bold.ttf` — Microsoft Corporation (`© 2006 Microsoft Corporation. All Rights Reserved.`)
+- `Tahoma-Bold.ttf` — Microsoft Corporation (`© 2004 Microsoft Corporation. All rights reserved.`)
+- `HG-Mincho-B.ttc` — Ricoh Company, Ltd. / Ryobi Imagix Co. (`(C) 1997 RICOH COMPANY,LTD.`)
+
+Because `apps/server/internal/memes/catalog/fonts/fonts.go` embeds `*.ttf` and `*.ttc` into the Go server binary, redistributors and maintainers should confirm licensing rights or replace these four files with SIL OFL-licensed equivalents before public redistribution. Meme template images in `apps/server/internal/memes/catalog/templates/` remain subject to upstream's disclaimer in `licenses/README.md`.

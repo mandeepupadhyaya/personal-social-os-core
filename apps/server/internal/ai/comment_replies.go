@@ -279,12 +279,13 @@ func callGeminiCommentReplies(ctx context.Context, client *http.Client, apiKey, 
 	}
 	callCtx, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()
-	endpoint := fmt.Sprintf(defaultGeminiEndpointFormat, model, apiKey)
+	endpoint := fmt.Sprintf(defaultGeminiEndpointFormat, model)
 	httpReq, err := http.NewRequestWithContext(callCtx, http.MethodPost, endpoint, bytes.NewReader(raw))
 	if err != nil {
 		return nil, err
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
+	httpReq.Header.Set("x-goog-api-key", apiKey)
 	resp, err := client.Do(httpReq)
 	if err != nil {
 		return nil, err

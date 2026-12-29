@@ -666,9 +666,9 @@ func (b *BotAgent) callGeminiWithLevel(ctx context.Context, model, configuredLev
 		return nil, err
 	}
 
-	endpoint := fmt.Sprintf(defaultGeminiEndpointFormat, model, b.GeminiAPIKey)
+	endpoint := fmt.Sprintf(defaultGeminiEndpointFormat, model)
 	if strings.TrimSpace(b.GeminiBaseURL) != "" {
-		endpoint = strings.TrimRight(b.GeminiBaseURL, "/") + fmt.Sprintf("/v1beta/models/%s:generateContent?key=%s", model, b.GeminiAPIKey)
+		endpoint = strings.TrimRight(b.GeminiBaseURL, "/") + fmt.Sprintf("/v1beta/models/%s:generateContent", model)
 	}
 	// Fail over quickly (7s) to Groq's ~0.7s LPU if Gemini Free Tier stalls.
 	callCtx, cancel := context.WithTimeout(ctx, 7*time.Second)
@@ -678,6 +678,7 @@ func (b *BotAgent) callGeminiWithLevel(ctx context.Context, model, configuredLev
 		return nil, err
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
+	httpReq.Header.Set("x-goog-api-key", b.GeminiAPIKey)
 
 	client := b.HTTPClient
 	if client == nil {
