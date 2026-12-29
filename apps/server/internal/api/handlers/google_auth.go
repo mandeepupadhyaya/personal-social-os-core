@@ -541,9 +541,9 @@ func (h *AuthHandler) issueGoogleReauthGrant(ctx context.Context, action string,
 		ctx,
 		user.ID,
 		middleware.GetSessionID(ctx),
-		middleware.GetTokenID(ctx),
 		action,
 		"google",
+		"",
 	)
 	if err != nil {
 		return nil, huma.Error500InternalServerError("failed to create reauthentication grant")
