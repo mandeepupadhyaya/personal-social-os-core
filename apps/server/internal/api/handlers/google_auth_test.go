@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"math"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -69,7 +68,6 @@ func TestIsLegacyDerivedLIFTXPassword(t *testing.T) {
 	} {
 		require.False(t, isLegacyDerivedLIFTXPassword(ok), "expected normal password %q not to match legacy pattern", ok)
 	}
-	_ = math.Abs
 }
 
 func TestVerifyGoogleIdentityTokenClaims_EnforcesNonceAndVerifiedSub(t *testing.T) {

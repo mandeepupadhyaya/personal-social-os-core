@@ -23,9 +23,8 @@ jobs:
   # within a minute. `release ship` tags only after main CI passed for this
   # exact SHA, so no step here waits for CI.
   setup:
-    if: github.repository == 'getopenpost/openpost'
+    if: github.repository == 'getopenpost/openpost' && github.event_name == 'push'
     name: Qualify candidate and prepare draft
-    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

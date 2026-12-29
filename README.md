@@ -134,7 +134,7 @@ Copy [`.env.example`](./.env.example) (or [`apps/server/.env.example`](./apps/se
 | **Core & Database** | `OPENPOST_DATABASE_URL`, `OPENPOST_APP_URL`, `OPENPOST_JWT_SECRET`, `OPENPOST_ENCRYPTION_KEY`, `OPENPOST_MEDIA_PATH` | Ignored local `.env`; host secrets manager (e.g. Render env vars) in production |
 | **Object Storage (S3/R2)** | `OPENPOST_STORAGE_DRIVER`, `OPENPOST_S3_ENDPOINT`, `OPENPOST_S3_REGION`, `OPENPOST_S3_BUCKET`, `OPENPOST_S3_ACCESS_KEY_ID`, `OPENPOST_S3_SECRET_ACCESS_KEY`, `OPENPOST_S3_PUBLIC_BASE_URL` | Host secrets manager |
 | **Social Platform OAuth** | `X_CLIENT_ID`, `X_CLIENT_SECRET`, `X_REDIRECT_URI`, `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET`, `LINKEDIN_REDIRECT_URI`, `THREADS_CLIENT_ID`, `THREADS_CLIENT_SECRET`, `THREADS_REDIRECT_URI`, `OPENPOST_PROVIDER_APPS` | Host secrets manager |
-| **Google Sign-In & Admin** | `GOOGLE_OAUTH_CLIENT_ID` (public ID), `LIFTX_ADMIN_EMAILS`, `LIFTX_FEEDBACK_WEBHOOK_URL` | Host env vars / secrets manager |
+| **Google Sign-In & Admin** | `GOOGLE_OAUTH_CLIENT_ID` (public ID), `GOOGLE_OAUTH_CLIENT_SECRET`, `LIFTX_ADMIN_EMAILS`, `LIFTX_FEEDBACK_WEBHOOK_URL` | Host env vars / secrets manager |
 | **AI Providers (optional)** | `PERSONAL_OS_AI_PROVIDER`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `GROQ_API_KEY`, `GROQ_MODEL`, `MISTRAL_API_KEY`, `OPENROUTER_API_KEY`, `PERSONAL_OS_OPENAI_API_KEY` | Host secrets manager |
 | **External KMS / Vault (optional)** | `AZURE_KEYVAULT_URL`, `AZURE_KEYVAULT_KEY_NAME`, `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` (or `GCP_KMS_*` / `INFISICAL_*`) | Host secrets manager with least-privilege IAM |
 | **CI Backup Automation** | `OPENPOST_DATABASE_URL`, `RCLONE_R2_CONFIG` | GitHub Actions Secrets (upload to private R2 only; never Artifacts) |

@@ -13,8 +13,11 @@ services:
       - key: OPENPOST_EDITION
         value: "selfhost"
       - key: OPENPOST_EXTRA_CORS_ORIGINS
-        value: "https://mandeepupadhyaya.github.io"
+        value: "https://liftx.me,https://mandeepupadhyaya.github.io"
       - key: OPENPOST_APP_URL
+        sync: false
+      # Independent random signing secret (min 32 chars); do not derive from OPENPOST_ENCRYPTION_KEY
+      - key: OPENPOST_JWT_SECRET
         sync: false
       # Permanent external PostgreSQL (Neon or Supabase free tier — never expires/wipes on Render sleep)
       - key: OPENPOST_DATABASE_URL
