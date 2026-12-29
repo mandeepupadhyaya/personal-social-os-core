@@ -1,5 +1,8 @@
 name: Build and Release
 
+# Upstream-only release workflow disabled on forks (requires openpost-bot,
+# Android signing keys, and probes app.openpo.st). Kept inert so
+# scripts/check-release-workflows.mjs remains valid.
 on:
   workflow_dispatch:
     inputs:
@@ -8,9 +11,6 @@ on:
         required: true
         type: choice
         options: [n8n, sdk]
-  push:
-    tags:
-      - "v*"
 
 env:
   REGISTRY: ghcr.io
@@ -23,6 +23,7 @@ jobs:
   # within a minute. `release ship` tags only after main CI passed for this
   # exact SHA, so no step here waits for CI.
   setup:
+    if: github.repository == 'getopenpost/openpost'
     name: Qualify candidate and prepare draft
     if: github.event_name == 'push'
     runs-on: ubuntu-latest

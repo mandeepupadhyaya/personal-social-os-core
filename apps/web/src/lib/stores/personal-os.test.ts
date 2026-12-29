@@ -290,12 +290,19 @@ describe('Personal Social OS OpenAPI 3.1.0 contract validation', () => {
     }
   });
 
-  it('keeps pages-demo/personal-os.html hero parity counts synced with OpenAPI 3.1.0 (37 Operations / 29 paths)', () => {
+  it('keeps pages-demo/personal-os.html valid (workspace redirect or OpenAPI hero parity)', () => {
     const demoHtmlPath = path.resolve(webRoot, '..', '..', 'pages-demo', 'personal-os.html');
     if (!fs.existsSync(demoHtmlPath)) {
       return;
     }
     const html = fs.readFileSync(demoHtmlPath, 'utf8');
+    if (html.includes('http-equiv="refresh"') && html.includes('url=workspace.html')) {
+      expect(html).toContain('noindex, nofollow');
+      expect(html).toContain("window.location.replace('workspace.html')");
+      const workspacePath = path.resolve(webRoot, '..', '..', 'pages-demo', 'workspace.html');
+      expect(fs.existsSync(workspacePath)).toBe(true);
+      return;
+    }
     expect(html).toContain('37 Operations');
     expect(html).toContain('29 OpenAPI 3.1.0 paths');
   });

@@ -1,10 +1,8 @@
 name: README assets
 
+# Upstream-only workflow disabled on forks (requires openpost-bot credentials
+# and queries getopenpost/openpost). Kept only for scripts/star-history.test.mjs.
 on:
-  schedule:
-    # Once every two days so badge refreshes do not bloat commit history;
-    # the star-count guard still skips chart regeneration unless stars increased.
-    - cron: "17 9 */2 * *"
   workflow_dispatch:
 
 permissions:
@@ -17,6 +15,7 @@ concurrency:
 
 jobs:
   update:
+    if: github.repository == 'getopenpost/openpost'
     runs-on: ubuntu-latest
     timeout-minutes: 10
 

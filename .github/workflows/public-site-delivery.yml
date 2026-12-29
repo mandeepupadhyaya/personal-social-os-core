@@ -1,11 +1,7 @@
+# Upstream-only delivery workflow disabled on forks (deploys openpo.st via
+# Cloudflare secrets). Kept inert so scripts/check-release-workflows.mjs remains valid.
 name: Public site delivery
 on:
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
-  push:
-    branches: [main]
-    paths: [CHANGELOG.md]
   workflow_dispatch:
     inputs:
       delivery:
@@ -39,10 +35,11 @@ env:
 jobs:
   qualify:
     if: >-
-      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
+      github.repository == 'getopenpost/openpost' &&
+      ((github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
        github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository &&
        (github.event.workflow_run.head_branch == 'main' || (startsWith(github.event.workflow_run.head_branch, 'v') && !contains(github.event.workflow_run.head_branch, '-')))) ||
-      (github.event_name != 'workflow_run' && github.ref == 'refs/heads/main')
+      (github.event_name != 'workflow_run' && github.ref == 'refs/heads/main'))
     runs-on: ubuntu-latest
     timeout-minutes: 45
     outputs:

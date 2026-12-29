@@ -260,13 +260,16 @@
           <h1 class="display-title">Sign in to LIFTX.</h1>
           <p class="welcome-subtitle">Continue with your Google account to open your LIFTX workspace.</p>
 
-          <div id="g_id_signin" style="display:flex;justify-content:center;margin-bottom:10px;min-height:40px;"></div>
-          <button type="button" id="btn-google" class="btn btn-primary auth-btn-full">
+          <div id="g_id_signin" style="display:flex;justify-content:center;min-height:44px;width:100%;"></div>
+          <button type="button" id="btn-google" class="btn btn-primary auth-btn-full" style="display:none;">
             <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
               <path fill="#FFFFFF" d="M21.35 11.1H12v2.98h5.35c-.23 1.48-1.72 4.35-5.35 4.35-3.22 0-5.85-2.67-5.85-5.93s2.63-5.93 5.85-5.93c1.83 0 3.06.78 3.76 1.45l2.56-2.47C16.68 4.02 14.54 3.1 12 3.1 7.03 3.1 3 7.13 3 12.1s4.03 9 9 9c5.2 0 8.65-3.65 8.65-8.8 0-.59-.06-1.04-.15-1.2z"/>
             </svg>
             <span>Continue with Google</span>
           </button>
+          <div id="google-redirect-fallback" style="display:none;text-align:center;margin-top:10px;">
+            <button type="button" id="btn-google-redirect" class="auth-link-btn" style="font-size:12.5px;">Having trouble with the popup? Continue via redirect &rarr;</button>
+          </div>
 
           <div id="google-error" class="auth-error" style="margin-top: 10px;"></div>
           <p class="auth-hint" style="text-align:center;margin-top:16px;">Official Google OAuth 2.0 · Email sign-in coming soon.</p>
@@ -672,7 +675,27 @@ async function redirectToGoogleOAuth() {
   }
 }
 
+function showPrimaryRedirectButton() {
+  var container = document.getElementById('g_id_signin');
+  var fallbackWrap = document.getElementById('google-redirect-fallback');
+  if (container) container.style.display = 'none';
+  if (fallbackWrap) fallbackWrap.style.display = 'none';
+  if (btnGoogle) btnGoogle.style.display = '';
+}
+
+function showGISPrimaryWithFallbackLink() {
+  var container = document.getElementById('g_id_signin');
+  var fallbackWrap = document.getElementById('google-redirect-fallback');
+  if (container) container.style.display = 'flex';
+  if (btnGoogle) btnGoogle.style.display = 'none';
+  if (fallbackWrap) fallbackWrap.style.display = 'block';
+}
+
 function initGoogleIdentityServices() {
+  if (isMobileBrowser()) {
+    showPrimaryRedirectButton();
+    return true;
+  }
   if (!window.google || !google.accounts || !google.accounts.id) return false;
   var gisNonce = randomBase64Url(24);
   try { sessionStorage.setItem('liftx_gis_nonce', gisNonce); } catch (e) {}
@@ -699,22 +722,33 @@ function initGoogleIdentityServices() {
   });
   var container = document.getElementById('g_id_signin');
   if (container && !container.hasChildNodes()) {
+    var parentWidth = (container.parentElement && container.parentElement.clientWidth) || 320;
+    var btnWidth = Math.min(340, Math.max(240, Math.floor(parentWidth)));
     google.accounts.id.renderButton(container, {
       theme: 'outline',
       size: 'large',
-      width: 320,
+      width: btnWidth,
       text: 'continue_with',
       shape: 'pill'
     });
   }
+  showGISPrimaryWithFallbackLink();
   return true;
 }
 
-if (!initGoogleIdentityServices()) {
+if (isMobileBrowser()) {
+  showPrimaryRedirectButton();
+} else if (!initGoogleIdentityServices()) {
+  // Show a single primary redirect button if GIS is blocked/slow (>1.8s).
   var gisTries = 0;
   var gisTimer = setInterval(function () {
     gisTries += 1;
-    if (initGoogleIdentityServices() || gisTries >= 25) clearInterval(gisTimer);
+    if (initGoogleIdentityServices()) {
+      clearInterval(gisTimer);
+    } else if (gisTries >= 9) {
+      clearInterval(gisTimer);
+      showPrimaryRedirectButton();
+    }
   }, 200);
 }
 
@@ -752,6 +786,13 @@ btnGoogle.addEventListener('click', function () {
   showError(googleError, '');
   redirectToGoogleOAuth();
 });
+var btnGoogleRedirect = document.getElementById('btn-google-redirect');
+if (btnGoogleRedirect) {
+  btnGoogleRedirect.addEventListener('click', function () {
+    showError(googleError, '');
+    redirectToGoogleOAuth();
+  });
+}
 
       profileUsernameInput.addEventListener('input', function () {
         var cleaned = cleanUsername(profileUsernameInput.value);
