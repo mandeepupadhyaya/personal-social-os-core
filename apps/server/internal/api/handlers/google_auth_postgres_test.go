@@ -130,7 +130,7 @@ func TestGoogleAuth_RealPostgres_MigrationNewUserAndAtomicBinding(t *testing.T) 
 
 	saCount, err := h.db.NewSelect().Model((*models.SocialAccount)(nil)).Where("id = ? AND workspace_id = ?", acctID, wsID).Count(ctx)
 	require.NoError(t, err)
-	require.Equal(t, 1, saCount)
+	require.Equal(t, int64(1), saCount)
 
 	// Hijacking attempt with different Google sub for the same email must fail closed.
 	_, err = h.loginOrMigrateGoogleUser(ctx, googleIdentityClaims{
