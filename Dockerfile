@@ -11,7 +11,7 @@ COPY pages-demo/ ./cmd/openpost/public/
 RUN printf '%s\n' '{"schema_version":1,"routes":["/","/settings"]}' > ./cmd/openpost/public/app-routes.json
 RUN CGO_ENABLED=0 GOOS=linux go build -o /app/server ./cmd/openpost
 
-FROM postgres:17-bookworm
+FROM postgres:19-bookworm
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates tzdata ffmpeg && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 
