@@ -479,7 +479,7 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 		OperationID: "personal-os-ai-variants",
 		Method:      http.MethodPost,
 		Path:        "/personal-os/ai/variants",
-		Summary:     "Generate optional Gemini text variants with token/cost and deterministic fallback tracking",
+		Summary:     "Generate Gemini text variants with cost and fallback tracking",
 		Tags:        []string{"PersonalSocialOS"},
 		Middlewares: huma.Middlewares{authMiddleware},
 	}, h.handleAIVariants)
@@ -582,7 +582,7 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 		OperationID: "personal-os-templates-render",
 		Method:      http.MethodPost,
 		Path:        "/personal-os/templates/render",
-		Summary:     "Render a reusable template with strict variable validation and optional platform hashtag group",
+		Summary:     "Render a reusable template with validation and hashtag groups",
 		Tags:        []string{"PersonalSocialOS"},
 		Middlewares: huma.Middlewares{authMiddleware},
 	}, h.handleRenderTemplate)
@@ -618,7 +618,7 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 		OperationID: "personal-os-media-assets-list",
 		Method:      http.MethodGet,
 		Path:        "/personal-os/media/assets",
-		Summary:     "List SHA-256 deduplicated immutable media library assets by tag, collection, or favorite",
+		Summary:     "List deduplicated immutable media assets by tag or favorite",
 		Tags:        []string{"PersonalSocialOS"},
 		Middlewares: huma.Middlewares{authMiddleware},
 	}, h.handleListMediaAssets)
@@ -637,7 +637,7 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 		OperationID: "personal-os-media-assets-organize",
 		Method:      http.MethodPatch,
 		Path:        "/personal-os/media/assets/{id}/organize",
-		Summary:     "Update tags, collection, favorite flag, and source attribution without mutating original media",
+		Summary:     "Organize media tags, collection, favorite, and attribution",
 		Tags:        []string{"PersonalSocialOS"},
 		Middlewares: huma.Middlewares{authMiddleware},
 	}, h.handleOrganizeMediaAsset)
@@ -655,7 +655,7 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 		OperationID: "personal-os-notifications-config-upsert",
 		Method:      http.MethodPost,
 		Path:        "/personal-os/notifications/config",
-		Summary:     "Update workspace notification channels, quiet hours, and minimum severity settings",
+		Summary:     "Update notification channels, quiet hours, and min severity",
 		Tags:        []string{"PersonalSocialOS"},
 		Middlewares: huma.Middlewares{authMiddleware},
 	}, h.handleUpsertNotificationConfig)
@@ -664,7 +664,7 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 		OperationID: "personal-os-notifications-test-dispatch",
 		Method:      http.MethodPost,
 		Path:        "/personal-os/notifications/test-dispatch",
-		Summary:     "Run a dry-run notification test using SecretRedactingNotifier and quiet-hours enforcement",
+		Summary:     "Run a dry-run notification test with secret redaction",
 		Tags:        []string{"PersonalSocialOS"},
 		Middlewares: huma.Middlewares{authMiddleware},
 	}, h.handleTestNotificationDispatch)
@@ -673,7 +673,7 @@ func (h *PersonalOSHandler) registerRoutes(api huma.API, authMiddleware func(hum
 		OperationID: "personal-os-analytics-ingest",
 		Method:      http.MethodPost,
 		Path:        "/personal-os/analytics/ingest",
-		Summary:     "Ingest an official_api analytics snapshot (strictly rejects scraped or unverified sources)",
+		Summary:     "Ingest an official_api analytics snapshot",
 		Tags:        []string{"PersonalSocialOS"},
 		Middlewares: huma.Middlewares{authMiddleware},
 	}, h.handleIngestAnalytics)

@@ -68,7 +68,7 @@
     "/personal-os/ai/variants": {
       "post": {
         "operationId": "personal-os-ai-variants",
-        "summary": "Generate optional Gemini text variants with token/cost and deterministic fallback tracking",
+        "summary": "Generate Gemini text variants with cost and fallback tracking",
         "tags": [
           "PersonalSocialOS"
         ],
@@ -211,7 +211,7 @@
     "/personal-os/templates/render": {
       "post": {
         "operationId": "personal-os-templates-render",
-        "summary": "Render reusable template with strict variable validation and optional platform hashtag group",
+        "summary": "Render reusable template with validation and hashtag groups",
         "tags": [
           "PersonalSocialOS"
         ],
@@ -303,7 +303,7 @@
     "/personal-os/media/assets": {
       "get": {
         "operationId": "personal-os-media-assets-list",
-        "summary": "List SHA-256 deduplicated immutable media library assets by tag, collection, or favorite",
+        "summary": "List deduplicated immutable media assets by tag or favorite",
         "tags": [
           "PersonalSocialOS"
         ],
@@ -334,7 +334,7 @@
     "/personal-os/media/assets/{id}/organize": {
       "patch": {
         "operationId": "personal-os-media-assets-organize",
-        "summary": "Update tags, collection, favorite flag, and source attribution without mutating original media",
+        "summary": "Organize media tags, collection, favorite, and attribution",
         "tags": [
           "PersonalSocialOS"
         ],
@@ -364,7 +364,7 @@
       },
       "post": {
         "operationId": "personal-os-notifications-config-upsert",
-        "summary": "Update workspace notification channels, quiet hours, and minimum severity settings",
+        "summary": "Update notification channels, quiet hours, and min severity",
         "tags": [
           "PersonalSocialOS"
         ],
@@ -380,7 +380,7 @@
     "/personal-os/notifications/test-dispatch": {
       "post": {
         "operationId": "personal-os-notifications-test-dispatch",
-        "summary": "Run a dry-run notification test using SecretRedactingNotifier and quiet-hours enforcement",
+        "summary": "Run a dry-run notification test with secret redaction",
         "tags": [
           "PersonalSocialOS"
         ],
@@ -396,7 +396,7 @@
     "/personal-os/analytics/ingest": {
       "post": {
         "operationId": "personal-os-analytics-ingest",
-        "summary": "Ingest an official_api analytics snapshot (strictly rejects scraped or unverified sources)",
+        "summary": "Ingest an official_api analytics snapshot",
         "tags": [
           "PersonalSocialOS"
         ],
