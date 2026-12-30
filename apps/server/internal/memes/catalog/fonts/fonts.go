@@ -3,5 +3,5 @@ package fonts
 
 import "embed"
 
-//go:embed *.ttf *.ttc
+//go:embed *.ttf
 var Files embed.FS

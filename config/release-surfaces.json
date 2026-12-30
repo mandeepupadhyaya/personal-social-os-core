@@ -11,7 +11,8 @@
         "docs/examples/",
         "apps/web/",
         "apps/mobile/",
-        "packages/"
+        "packages/",
+        "pages-demo/"
       ]
     },
     "marketing": {
@@ -40,12 +41,15 @@
       "paths": [
         "AGENTS.md",
         "CHANGELOG.md",
+        "CODE_OF_CONDUCT.md",
         ".github/CODE_OF_CONDUCT.md",
         ".github/CONTRIBUTING.md",
         "DESIGN.md",
+        "FINAL_SECURITY_AND_DEPLOYMENT_AUDIT.md",
         "PRODUCT.md",
         "README.md",
         ".github/SECURITY.md",
+        "THIRD_PARTY_NOTICES_ADDENDUM.md",
         "licenses/README.md"
       ]
     },
@@ -76,9 +80,11 @@
         "devenv.nix",
         "devenv.yaml",
         "docker-compose.yml",
+        "Dockerfile",
         "config/knip.jsonc",
         "package.json",
         "config/release-surfaces.json",
+        "render.yaml",
         "turbo.json"
       ]
     },

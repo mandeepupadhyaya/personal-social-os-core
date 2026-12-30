@@ -53,8 +53,16 @@ for p in "${PATCHES[@]}"; do
     echo "[missing] $p" >&2
     exit 1
   fi
+  if [[ "$p" == "patches/01-server-routes.patch" ]] && [[ -f "apps/server/internal/api/routes.go" ]] && grep -q "PersonalOSCoordinator" "apps/server/internal/api/routes.go" && grep -q "personalOSHandler.RegisterRoutes(api)" "apps/server/internal/api/routes.go"; then
+    echo "[already applied] $p"
+    continue
+  fi
   if [[ "$p" == "patches/04-web-composer-panel.patch" ]] && [[ -f "apps/web/src/lib/components/compose-text-post.svelte" ]] && grep -q "PersonalOSGuardrailPanel" "apps/web/src/lib/components/compose-text-post.svelte"; then
     echo "[already applied] $p"
+    continue
+  fi
+  if [[ "$p" == "patches/05-pages-demo-index.patch" ]] && [[ -f "pages-demo/personal-os.html" ]] && [[ -f "pages-demo/index.html" ]] && grep -qE "personal-os\.html|workspace\.html" "pages-demo/index.html"; then
+    echo "[already applied / superseded by LIFTX landing] $p"
     continue
   fi
   if git apply --reverse --check "$p" 2>/dev/null; then

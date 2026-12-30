@@ -7062,7 +7062,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Generate optional Gemini text variants with token/cost and deterministic fallback tracking */
+        /** Generate Gemini text variants with cost and fallback tracking */
         post: operations["personal-os-ai-variants"];
         delete?: never;
         options?: never;
@@ -7202,7 +7202,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Render reusable template with strict variable validation and optional platform hashtag group */
+        /** Render reusable template with validation and hashtag groups */
         post: operations["personal-os-templates-render"];
         delete?: never;
         options?: never;
@@ -7270,7 +7270,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List SHA-256 deduplicated immutable media library assets by tag, collection, or favorite */
+        /** List deduplicated immutable media assets by tag or favorite */
         get: operations["personal-os-media-assets-list"];
         put?: never;
         /**
@@ -7297,7 +7297,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Update tags, collection, favorite flag, and source attribution without mutating original media */
+        /** Organize media tags, collection, favorite, and attribution */
         patch: operations["personal-os-media-assets-organize"];
         trace?: never;
     };
@@ -7311,7 +7311,7 @@ export interface paths {
         /** Get workspace notification channels, quiet hours, and minimum severity settings */
         get: operations["personal-os-notifications-config-get"];
         put?: never;
-        /** Update workspace notification channels, quiet hours, and minimum severity settings */
+        /** Update notification channels, quiet hours, and min severity */
         post: operations["personal-os-notifications-config-upsert"];
         delete?: never;
         options?: never;
@@ -7328,7 +7328,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Run a dry-run notification test using SecretRedactingNotifier and quiet-hours enforcement */
+        /** Run a dry-run notification test with secret redaction */
         post: operations["personal-os-notifications-test-dispatch"];
         delete?: never;
         options?: never;
@@ -7345,7 +7345,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Ingest an official_api analytics snapshot (strictly rejects scraped or unverified sources) */
+        /** Ingest an official_api analytics snapshot */
         post: operations["personal-os-analytics-ingest"];
         delete?: never;
         options?: never;

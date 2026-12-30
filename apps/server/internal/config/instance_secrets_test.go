@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -237,4 +238,60 @@ func TestPublicAndMediaURLsDeriveFromTheAppURL(t *testing.T) {
 
 	t.Setenv("OPENPOST_MEDIA_URL", "https://cdn.example.com/files/")
 	require.Equal(t, "https://cdn.example.com/files", Load().MediaURL)
+}
+
+func TestRenderRefusesEphemeralGeneratedSecrets(t *testing.T) {
+	dataDir := t.TempDir()
+	t.Setenv("OPENPOST_EDITION", EditionSelfHost)
+	t.Setenv("RENDER", "true")
+	t.Setenv("OPENPOST_JWT_SECRET", strings.Repeat("j", 36))
+	t.Setenv("OPENPOST_ENCRYPTION_KEY", "")
+
+	_, err := Load().ResolveInstanceSecrets(dataDir, nil)
+	require.ErrorContains(t, err, "FATAL: OPENPOST_ENCRYPTION_KEY is not set")
+	_, statErr := os.Stat(InstanceSecretsPath(dataDir))
+	require.ErrorIs(t, statErr, os.ErrNotExist)
+
+	t.Setenv("OPENPOST_ENCRYPTION_KEY", "too-short")
+	_, err = Load().ResolveInstanceSecrets(dataDir, nil)
+	require.ErrorContains(t, err, "FATAL: OPENPOST_ENCRYPTION_KEY is shorter than 32 characters")
+
+	t.Setenv("OPENPOST_ENCRYPTION_KEY", strings.Repeat("e", 36))
+	t.Setenv("OPENPOST_JWT_SECRET", "")
+	_, err = Load().ResolveInstanceSecrets(dataDir, nil)
+	require.ErrorContains(t, err, "FATAL: OPENPOST_JWT_SECRET is not set")
+
+	t.Setenv("OPENPOST_JWT_SECRET", strings.Repeat("s", 36))
+	res, err := Load().ResolveInstanceSecrets(dataDir, nil)
+	require.NoError(t, err)
+	require.Equal(t, SecretFromEnvironment, res.EncryptionKey)
+	require.Equal(t, SecretFromEnvironment, res.JWTSecret)
+}
+
+func TestRequireEnvSecretsFlagFailsClosed(t *testing.T) {
+	dataDir := t.TempDir()
+	t.Setenv("OPENPOST_EDITION", EditionSelfHost)
+	t.Setenv("OPENPOST_REQUIRE_ENV_SECRETS", "true")
+	t.Setenv("OPENPOST_JWT_SECRET", "")
+	t.Setenv("OPENPOST_ENCRYPTION_KEY", "")
+
+	_, err := Load().ResolveInstanceSecrets(dataDir, nil)
+	require.ErrorContains(t, err, "FATAL: OPENPOST_JWT_SECRET is not set")
+}
+
+func TestRenderSuppressesLocalhostCORSUnlessOptedIn(t *testing.T) {
+	t.Setenv("OPENPOST_EDITION", EditionSelfHost)
+	t.Setenv("OPENPOST_APP_URL", "https://api.example.com")
+	t.Setenv("OPENPOST_EXTRA_CORS_ORIGINS", "https://liftx.me")
+	t.Setenv("RENDER", "true")
+	t.Setenv("OPENPOST_ALLOW_LOCALHOST_CORS", "")
+
+	origins := Load().CORSOrigins
+	require.Contains(t, origins, "https://liftx.me")
+	require.NotContains(t, origins, "http://localhost:5173")
+	require.NotContains(t, origins, "http://localhost")
+	require.NotContains(t, origins, "https://localhost")
+
+	t.Setenv("OPENPOST_ALLOW_LOCALHOST_CORS", "true")
+	require.Contains(t, Load().CORSOrigins, "http://localhost:5173")
 }

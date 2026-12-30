@@ -5,31 +5,150 @@ on:
     # Runs daily at 02:30 IST (21:00 UTC)
     - cron: '0 21 * * *'
   workflow_dispatch:
+    inputs:
+      verify_existing_artifacts:
+        description: "Verify existing liftx-db-backup-* artifacts exist in R2 (never prints database contents)"
+        type: boolean
+        required: false
+        default: false
+      delete_verified_artifacts:
+        description: "After verifying all existing artifacts in R2, delete those GitHub Actions artifacts"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+  actions: write
 
 jobs:
   backup:
+    if: github.repository == 'mandeepupadhyaya/personal-social-os-core'
     runs-on: ubuntu-latest
     steps:
       - name: Check required secrets
         id: check
         env:
           DB_URL: ${{ secrets.OPENPOST_DATABASE_URL }}
+          RCLONE_R2: ${{ secrets.RCLONE_R2_CONFIG }}
         run: |
+          set -euo pipefail
           if [ -z "$DB_URL" ]; then
-            echo "OPENPOST_DATABASE_URL secret is not configured yet — skipping backup."
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "ready=true" >> "$GITHUB_OUTPUT"
+            echo "::error::OPENPOST_DATABASE_URL secret is not configured."
+            exit 1
+          fi
+          if [ -z "$RCLONE_R2" ]; then
+            echo "::error::RCLONE_R2_CONFIG secret is not configured — refusing to run backup without private R2 destination."
+            exit 1
           fi
 
-      - name: Install rclone
-        if: steps.check.outputs.ready == 'true'
+      - name: Install current rclone (replaces Ubuntu apt v1.60.1 that triggers R2 HTTP 501)
         run: |
-          sudo apt-get update -y
-          sudo apt-get install -y rclone
+          set -euo pipefail
+          RCLONE_VER="v1.76.1"
+          ZIP="rclone-${RCLONE_VER}-linux-amd64.zip"
+          URL="https://downloads.rclone.org/${RCLONE_VER}/${ZIP}"
+          SUMS_URL="https://downloads.rclone.org/${RCLONE_VER}/SHA256SUMS"
+          curl -fsSL "$URL" -o "/tmp/${ZIP}"
+          curl -fsSL "$SUMS_URL" -o /tmp/rclone.SHA256SUMS
+          (cd /tmp && grep "  ${ZIP}$" rclone.SHA256SUMS | sha256sum -c -)
+          unzip -q "/tmp/${ZIP}" -d /tmp/rclone-extract
+          sudo install -m 0755 "/tmp/rclone-extract/rclone-${RCLONE_VER}-linux-amd64/rclone" /usr/local/bin/rclone
+          rm -rf "/tmp/${ZIP}" /tmp/rclone.SHA256SUMS /tmp/rclone-extract
+          rclone version | head -n 2
 
-      - name: Create compressed SQL dump (Postgres 18)
-        if: steps.check.outputs.ready == 'true'
+      - name: Configure private rclone remote
+        env:
+          RCLONE_R2: ${{ secrets.RCLONE_R2_CONFIG }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.config/rclone"
+          chmod 700 "$HOME/.config/rclone"
+          printf "%s\n" "$RCLONE_R2" > "$HOME/.config/rclone/rclone.conf"
+          chmod 600 "$HOME/.config/rclone/rclone.conf"
+          REMOTE_NAME=$(grep -m1 '^\[.*\]$' "$HOME/.config/rclone/rclone.conf" | tr -d '[]' || true)
+          if [ -z "$REMOTE_NAME" ]; then
+            REMOTE_NAME="r2"
+          fi
+          echo "REMOTE_NAME=${REMOTE_NAME}" >> "$GITHUB_ENV"
+
+      - name: Verify and optionally migrate/delete existing GitHub Actions backup artifacts
+        if: github.event_name == 'workflow_dispatch' && inputs.verify_existing_artifacts == true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          DELETE_VERIFIED: ${{ inputs.delete_verified_artifacts }}
+        run: |
+          set -euo pipefail
+          RCLONE_FLAGS=(
+            --s3-provider Cloudflare
+            --s3-no-check-bucket
+            --s3-disable-checksum
+            --no-update-modtime
+          )
+          WORKDIR="$(mktemp -d)"
+          trap 'rm -rf -- "$WORKDIR"' EXIT
+          chmod 700 "$WORKDIR"
+
+          ARTIFACTS_JSON="$(gh api --paginate --slurp "repos/${REPO}/actions/artifacts?per_page=100")"
+          mapfile -t IDS < <(echo "$ARTIFACTS_JSON" | jq -r '.[].artifacts[] | select(.expired == false and (.name | startswith("liftx-db-backup-"))) | "\(.id) \(.name)"')
+          if [ "${#IDS[@]}" -eq 0 ]; then
+            echo "No active liftx-db-backup-* GitHub Actions artifacts remain."
+            exit 0
+          fi
+
+          VERIFIED_IDS=()
+          for ENTRY in "${IDS[@]}"; do
+            ID="${ENTRY%% *}"
+            NAME="${ENTRY#* }"
+            ZIP="${WORKDIR}/${NAME}.zip"
+            EXTRACT="${WORKDIR}/${NAME}"
+            mkdir -p "$EXTRACT"
+            gh api "repos/${REPO}/actions/artifacts/${ID}/zip" > "$ZIP"
+            unzip -q "$ZIP" -d "$EXTRACT"
+            SQL_GZ="$(find "$EXTRACT" -maxdepth 2 -name 'liftx-db-*.sql.gz' -print -quit)"
+            if [ -z "$SQL_GZ" ]; then
+              echo "::error::Artifact ${NAME} (${ID}) did not contain liftx-db-*.sql.gz"
+              exit 1
+            fi
+            gzip -t "$SQL_GZ"
+            BASENAME="$(basename "$SQL_GZ")"
+            LOCAL_SIZE="$(wc -c < "$SQL_GZ" | tr -d ' ')"
+            if [ "$LOCAL_SIZE" -lt 100 ]; then
+              echo "::error::Artifact ${BASENAME} is unexpectedly small (${LOCAL_SIZE} bytes)."
+              exit 1
+            fi
+
+            REMOTE_PATH="${REMOTE_NAME}:liftx-db-backups/${BASENAME}"
+            REMOTE_SIZE="$(rclone lsjson "${RCLONE_FLAGS[@]}" "$REMOTE_PATH" 2>/dev/null | jq -r '.[0].Size // empty' || true)"
+            if [ "$REMOTE_SIZE" != "$LOCAL_SIZE" ]; then
+              echo "Uploading missing/mismatched ${BASENAME} (${LOCAL_SIZE} bytes) to private R2..."
+              rclone copyto "${RCLONE_FLAGS[@]}" "$SQL_GZ" "$REMOTE_PATH"
+              REMOTE_SIZE="$(rclone lsjson "${RCLONE_FLAGS[@]}" "$REMOTE_PATH" | jq -r '.[0].Size // empty')"
+            fi
+            if [ "$REMOTE_SIZE" != "$LOCAL_SIZE" ]; then
+              echo "::error::R2 verification failed for ${BASENAME}: local=${LOCAL_SIZE} remote=${REMOTE_SIZE}"
+              exit 1
+            fi
+            # Confirm remote gzip header/stream integrity without printing SQL contents
+            rclone cat "${RCLONE_FLAGS[@]}" "$REMOTE_PATH" | gzip -t
+            echo "Verified in R2 (gzip OK, ${LOCAL_SIZE} bytes): ${BASENAME} (artifact ${ID})"
+            VERIFIED_IDS+=("$ID")
+            rm -rf -- "$ZIP" "$EXTRACT"
+          done
+
+          if [ "$DELETE_VERIFIED" = "true" ]; then
+            for ID in "${VERIFIED_IDS[@]}"; do
+              echo "Deleting verified GitHub Actions artifact ID ${ID}..."
+              gh api -X DELETE "repos/${REPO}/actions/artifacts/${ID}"
+            done
+            echo "Deleted ${#VERIFIED_IDS[@]} verified GitHub Actions backup artifacts."
+          else
+            echo "Dry-run complete: all ${#VERIFIED_IDS[@]} artifacts are verified in R2. Re-run with delete_verified_artifacts=true to remove them."
+          fi
+
+      - name: Create compressed SQL dump (Postgres 18) and verify gzip integrity
+        if: github.event_name != 'workflow_dispatch' || inputs.verify_existing_artifacts != true
         env:
           DB_URL: ${{ secrets.OPENPOST_DATABASE_URL }}
         run: |
@@ -37,39 +156,49 @@ jobs:
           STAMP=$(date -u +%Y-%m-%d_%H%M%S)
           FILE="liftx-db-${STAMP}.sql.gz"
           docker run --rm -e DB_URL postgres:18-alpine sh -c 'pg_dump "$DB_URL" --no-owner --no-acl' | gzip -9 > "$FILE"
-          SIZE=$(wc -c < "$FILE")
+          gzip -t "$FILE"
+          SIZE=$(wc -c < "$FILE" | tr -d ' ')
           if [ "$SIZE" -lt 100 ]; then
-            echo "Backup dump is unexpectedly empty ($SIZE bytes)."
+            echo "::error::Backup dump is unexpectedly empty (${SIZE} bytes)."
             exit 1
           fi
+          SHA256=$(sha256sum "$FILE" | awk '{print $1}')
           echo "BACKUP_FILE=$FILE" >> "$GITHUB_ENV"
-          ls -lh "$FILE"
+          echo "BACKUP_SIZE=$SIZE" >> "$GITHUB_ENV"
+          echo "Backup created and gzip-verified: ${FILE} (${SIZE} bytes, sha256=${SHA256})"
 
-      - name: Upload backup to private Cloudflare R2 bucket (liftx-db-backups)
-        if: steps.check.outputs.ready == 'true'
-        env:
-          RCLONE_R2: ${{ secrets.RCLONE_R2_CONFIG }}
+      - name: Upload backup to private Cloudflare R2 bucket (liftx-db-backups) and verify
+        if: github.event_name != 'workflow_dispatch' || inputs.verify_existing_artifacts != true
         run: |
           set -euo pipefail
-          if [ -z "$RCLONE_R2" ]; then
-            echo "RCLONE_R2_CONFIG secret not set — skipping Cloudflare R2 upload."
-            exit 0
-          fi
-          mkdir -p ~/.config/rclone
-          printf "%s\n" "$RCLONE_R2" > ~/.config/rclone/rclone.conf
-          REMOTE_NAME=$(grep -m1 '^\[.*\]$' ~/.config/rclone/rclone.conf | tr -d '[]' || true)
-          if [ -z "$REMOTE_NAME" ]; then
-            REMOTE_NAME="r2"
-          fi
-          echo "Uploading $BACKUP_FILE to ${REMOTE_NAME}:liftx-db-backups/..."
-          rclone copyto --s3-no-check-bucket "$BACKUP_FILE" "${REMOTE_NAME}:liftx-db-backups/$BACKUP_FILE"
-          # Prune backup snapshots older than 30 days (live DB data is never touched)
-          rclone delete --s3-no-check-bucket "${REMOTE_NAME}:liftx-db-backups" --min-age 30d || true
+          RCLONE_FLAGS=(
+            --s3-provider Cloudflare
+            --s3-no-check-bucket
+            --s3-disable-checksum
+            --no-update-modtime
+          )
+          REMOTE_PATH="${REMOTE_NAME}:liftx-db-backups/${BACKUP_FILE}"
+          echo "Uploading ${BACKUP_FILE} (${BACKUP_SIZE} bytes) to private R2..."
+          rclone copyto "${RCLONE_FLAGS[@]}" "$BACKUP_FILE" "$REMOTE_PATH"
 
-      - name: Retain backup as short-lived GitHub artifact (7 days)
-        if: steps.check.outputs.ready == 'true'
-        uses: actions/upload-artifact@v7
-        with:
-          name: liftx-db-backup-${{ github.run_id }}
-          path: ${{ env.BACKUP_FILE }}
-          retention-days: 7
+          REMOTE_SIZE=$(rclone lsjson "${RCLONE_FLAGS[@]}" "$REMOTE_PATH" | jq -r '.[0].Size // empty')
+          if [ "$REMOTE_SIZE" != "$BACKUP_SIZE" ]; then
+            echo "::error::R2 upload verification failed: local=${BACKUP_SIZE} remote=${REMOTE_SIZE}"
+            exit 1
+          fi
+          rclone cat "${RCLONE_FLAGS[@]}" "$REMOTE_PATH" | gzip -t
+          echo "Verified upload in R2 (gzip OK, ${REMOTE_SIZE} bytes): ${BACKUP_FILE}"
+
+          # Prune backup snapshots older than 30 days (live DB data is never touched)
+          rclone delete "${RCLONE_FLAGS[@]}" "${REMOTE_NAME}:liftx-db-backups" --min-age 30d || true
+
+      # IMPORTANT: Never upload production PostgreSQL dumps as GitHub Actions
+      # artifacts in a public repository — artifacts are downloadable by any
+      # signed-in GitHub user.
+      - name: Scrub temporary backup file and rclone config from runner
+        if: always()
+        run: |
+          if [ -n "${BACKUP_FILE:-}" ]; then
+            rm -f -- "$BACKUP_FILE"
+          fi
+          rm -f -- "$HOME/.config/rclone/rclone.conf"

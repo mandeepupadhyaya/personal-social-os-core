@@ -15,7 +15,7 @@ OpenPost Image Editor is an original implementation. It does not redistribute th
 
 OpenPost Logo Maker includes search metadata from Lucide 0.577.0 under the ISC License, with portions derived from Feather under the MIT License. The pinned source revision is `0ea8780434e2b4527dc860b18ff94883d080b59c`; see `licenses/LUCIDE.txt`.
 
-OpenPost Meme Maker includes a pinned catalog snapshot from Memegen at commit `aa0fc3af4dd1c669cc35039a7d8efcca7d4eb98a`, Copyright (c) 2015 Jace Browning, under the MIT License. The bundled source notice is in `apps/server/internal/memes/catalog/LICENSE-MEMEGEN.txt`. Bundled fonts retain their SIL Open Font License notices in `apps/server/internal/memes/catalog/fonts/`.
+OpenPost Meme Maker includes a pinned catalog snapshot from Memegen at commit `aa0fc3af4dd1c669cc35039a7d8efcca7d4eb98a`, Copyright (c) 2015 Jace Browning, under the MIT License. The bundled source notice is in `apps/server/internal/memes/catalog/LICENSE-MEMEGEN.txt`. Bundled fonts retain their SIL Open Font License notices in `apps/server/internal/memes/catalog/fonts/`. Four proprietary fonts from the upstream catalog (`Impact.ttf`, `Segoe UI Bold.ttf`, `Tahoma-Bold.ttf`, and `HG-Mincho-B.ttc`) have been replaced with SIL OFL 1.1 equivalents (`Anton-Regular.ttf`, `Lato-Bold.ttf`, `NotoSans-Bold.ttf`, and `BIZUDMincho-Bold.ttf`); see `THIRD_PARTY_NOTICES_ADDENDUM.md`.
 
 Template source links provide provenance only. Rights in photos, characters, trademarks, and other depicted material can differ by template and use. Redistributors and users must confirm their own right to publish a chosen template.
 

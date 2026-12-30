@@ -10,6 +10,12 @@ import (
 
 func TestGeminiClient_LiveAPIAndCostTracking(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if got := r.Header.Get("x-goog-api-key"); got != "test-key" {
+			t.Errorf("expected x-goog-api-key header, got %q", got)
+		}
+		if r.URL.Query().Get("key") != "" {
+			t.Errorf("API key must not be passed in URL query string")
+		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"candidates": []map[string]any{{

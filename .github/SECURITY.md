@@ -2,35 +2,44 @@
 
 ## Supported Versions
 
-Security patches are currently provided for the latest OpenPost release.
+Security patches are provided on the repository's default branch.
 
-| Version        | Supported |
-| -------------- | --------- |
-| Latest release | Yes       |
-| Older releases | No        |
+| Version | Supported |
+| --- | --- |
+| Default branch (latest) | Yes |
+| Older commits / tags | No |
 
-We recommend always using the latest release for security patches and improvements.
+We recommend deploying the latest patched version and keeping dependencies updated.
 
 ## Reporting a Vulnerability
 
-Please do not create a public GitHub issue for security vulnerabilities.
+Please **do not** open a public GitHub issue for security vulnerabilities.
 
-Email the maintainer at `openpost+security@rgo.pt` and include:
+Instead, report vulnerabilities privately using either:
 
-- Description of the vulnerability
-- Steps to reproduce the issue
+1. **GitHub Private Vulnerability Reporting** on `mandeepupadhyaya/personal-social-os-core` (Security tab → *Report a vulnerability*), or
+2. Email at `support@liftx.me` with `[SECURITY]` in the subject line.
+
+For vulnerabilities specific to upstream **OpenPost** (outside this fork's modifications), you may also notify the upstream OpenPost maintainers per `https://github.com/getopenpost/openpost/security`.
+
+Please include:
+
+- Description of the vulnerability and affected component/file
+- Steps to reproduce or proof of concept
 - Potential impact
-- Any suggested fixes, if available
+- Any suggested fix, if available
 
 ## Security Best Practices for Self-Hosters
 
 ### Secrets Management
 
-- Never commit `.env` files to version control.
-- Use strong, randomly generated secrets, for example `openssl rand -base64 32`.
-- Rotate secrets periodically.
-- Use Docker secrets, Kubernetes secrets, or a secrets manager in production where possible.
-- Restrict access to `OPENPOST_ENCRYPTION_KEY`, `.env`, backup archives, and service configuration files.
+- Never commit `.env` files, private keys, certificates, `rclone.conf`, or database dumps to version control.
+- Store secrets in an ignored local `.env` (development), your hosting provider's secrets manager (production), or GitHub Actions Secrets (CI/CD).
+- Generate strong, independent random secrets for `OPENPOST_JWT_SECRET` and `OPENPOST_ENCRYPTION_KEY` (e.g. `openssl rand -base64 32`). Do not rely on deriving `OPENPOST_JWT_SECRET` from `OPENPOST_ENCRYPTION_KEY` in production.
+- Never upload production database dumps as GitHub Actions Artifacts in a public repository — store backups strictly in private encrypted object storage (e.g. Cloudflare R2).
+- Restrict `LIFTX_ADMIN_EMAILS` strictly to verified administrator email addresses (fails closed when unset).
+- Use least-privilege IAM roles when enabling Azure Key Vault, GCP KMS, or Infisical envelope encryption.
+- Rotate any credential immediately if it may have been exposed.
 
 ### Network Security
 

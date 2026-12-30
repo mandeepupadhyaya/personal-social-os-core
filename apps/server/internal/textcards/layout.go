@@ -18,7 +18,7 @@ const textWidth = 808
 
 var loadFonts = sync.OnceValues(func() ([]*textfont.Font, error) {
 	var fonts []*textfont.Font
-	for _, name := range []string{"TitilliumWeb-SemiBold.ttf", "NotoSans-Bold.ttf", "NotoSansArabic.ttf", "NotoSansHebrew-Bold.ttf", "HG-Mincho-B.ttc", "NotoColorEmoji.ttf"} {
+	for _, name := range []string{"TitilliumWeb-SemiBold.ttf", "NotoSans-Bold.ttf", "NotoSansArabic.ttf", "NotoSansHebrew-Bold.ttf", "BIZUDMincho-Bold.ttf", "NotoColorEmoji.ttf"} {
 		data, err := fontassets.Files.ReadFile(name)
 		if err != nil {
 			return nil, err

@@ -376,10 +376,10 @@ var builtinFontFiles = map[string]string{
 	"comic":    "Kalam-Regular.ttf",
 	"notosans": "NotoSans-Bold.ttf",
 	"he":       "NotoSansHebrew-Bold.ttf",
-	"impact":   "Impact.ttf",
-	"segoe":    "Segoe UI Bold.ttf",
-	"jp":       "HG-Mincho-B.ttc",
-	"tahoma":   "Tahoma-Bold.ttf",
+	"impact":   "Anton-Regular.ttf",
+	"segoe":    "Lato-Bold.ttf",
+	"jp":       "BIZUDMincho-Bold.ttf",
+	"tahoma":   "NotoSans-Bold.ttf",
 	"microflf": "MicroFLF-Bold.ttf",
 }
 

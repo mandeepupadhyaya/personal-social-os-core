@@ -46,7 +46,8 @@ function wireInvestorPagesWorkflow() {
   }
 
   // 2. Ensure pages-demo/personal-os.html is copied into dist/investor-pages/
-  if (!content.includes('pages-demo/personal-os.html')) {
+  const copiesEntirePagesDemo = /\bcp\s+-[a-zA-Z]*[rR][a-zA-Z]*\s+pages-demo\/\.?\s+dist\/investor-pages\/?/.test(content);
+  if (!content.includes('pages-demo/personal-os.html') && !copiesEntirePagesDemo) {
     const lines = content.split(/\r?\n/);
     const eol = content.includes('\r\n') ? '\r\n' : '\n';
     let updatedCopy = false;

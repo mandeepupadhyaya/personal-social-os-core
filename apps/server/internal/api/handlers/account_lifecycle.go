@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"crypto/subtle"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -295,7 +296,8 @@ func (h *AccountLifecycleHandler) RegisterRoutes(api huma.API) {
 		OperationID: "deactivate-account",
 		Method:      http.MethodPost,
 		Path:        "/auth/account/deactivate",
-		Summary:     "Temporarily deactivate account and pause channels while retaining up to 1 year of analytics history",
+		Summary:     "Temporarily deactivate account (1-year history)",
+		Description: "Temporarily deactivate account and pause channels while retaining up to 1 year of analytics history.",
 		Tags:        []string{tagAuth},
 		Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware(), authMiddleware},
 		Errors:      []int{400, 401},
@@ -453,25 +455,34 @@ func (h *AccountLifecycleHandler) reauthenticate(
 		}
 		return nil, huma.Error401Unauthorized("recent reauthentication is required")
 	}
-	if strings.TrimSpace(googleAccessToken) != "" {
-		email, err := verifyGoogleAccessTokenEmail(ctx, googleAccessToken)
+	if strings.TrimSpace(googleCredential) != "" {
+		claims, err := verifyGoogleIdentityTokenClaims(ctx, googleCredential, "")
 		if err != nil {
 			return nil, err
 		}
-		if !strings.EqualFold(email, strings.TrimSpace(user.Email)) {
+		if !strings.EqualFold(claims.Email, strings.TrimSpace(user.Email)) {
 			return nil, huma.Error401Unauthorized("Google verification does not match this account")
+		}
+		if err := h.verifyUserGoogleSubMatch(ctx, user.ID, claims.Sub); err != nil {
+			return nil, err
 		}
 		return &user, nil
 	}
-	if strings.TrimSpace(googleCredential) != "" {
-		email, err := verifyGoogleIdentityTokenEmail(ctx, googleCredential)
+	if strings.TrimSpace(googleAccessToken) != "" {
+		claims, err := verifyGoogleAccessTokenClaims(ctx, googleAccessToken)
 		if err != nil {
 			return nil, err
 		}
-		if !strings.EqualFold(email, strings.TrimSpace(user.Email)) {
+		if !strings.EqualFold(claims.Email, strings.TrimSpace(user.Email)) {
 			return nil, huma.Error401Unauthorized("Google verification does not match this account")
 		}
+		if err := h.verifyUserGoogleSubMatch(ctx, user.ID, claims.Sub); err != nil {
+			return nil, err
+		}
 		return &user, nil
+	}
+	if isLegacyDerivedLIFTXPassword(password) {
+		return nil, huma.Error401Unauthorized("recent reauthentication is required")
 	}
 	passwordAllowed := true
 	if h.identity != nil {
@@ -485,6 +496,20 @@ func (h *AccountLifecycleHandler) reauthenticate(
 		return nil, huma.Error401Unauthorized("recent reauthentication is required")
 	}
 	return &user, nil
+}
+
+func (h *AccountLifecycleHandler) verifyUserGoogleSubMatch(ctx context.Context, userID, sub string) error {
+	var row struct {
+		GoogleSub sql.NullString `bun:"google_sub"`
+	}
+	if err := h.db.NewSelect().Table("users").Column("google_sub").Where("id = ?", userID).Scan(ctx, &row); err != nil {
+		return huma.Error500InternalServerError("failed to verify Google account binding")
+	}
+	existing := strings.TrimSpace(row.GoogleSub.String)
+	if existing != "" && subtle.ConstantTimeCompare([]byte(existing), []byte(strings.TrimSpace(sub))) != 1 {
+		return huma.Error401Unauthorized("Google verification identity does not match this account")
+	}
+	return nil
 }
 
 func (h *AccountLifecycleHandler) buildExport(ctx context.Context, user *models.User) (AccountExport, error) {

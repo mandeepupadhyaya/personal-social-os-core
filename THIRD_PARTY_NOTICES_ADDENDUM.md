@@ -1,10 +1,10 @@
 # Third-Party Notices Addendum & AGPL-3.0 Provenance Notes
 
-This addendum documents license compliance, upstream provenance, and architectural reference boundaries for **Personal Social OS** (`mandeepupadhyaya/personal-social-os-core`, branch `mandeepupadhyaya-social-os-project-foundation`).
+This addendum documents license compliance, upstream provenance, and architectural reference boundaries for **Personal Social OS** (`mandeepupadhyaya/personal-social-os-core`).
 
 ## 1. Upstream Base: OpenPost (AGPL-3.0)
 
-- **Upstream Project**: OpenPost (`v9.1.1`)
+- **Upstream Project**: [OpenPost](https://github.com/getopenpost/openpost) (`v9.1.1`)
 - **License**: GNU Affero General Public License v3.0 (`AGPL-3.0`)
 - **Compliance & Provenance**:
   - `mandeepupadhyaya/personal-social-os-core` is a derivative fork of OpenPost and retains the full `AGPL-3.0` license, copyright notices, and `apps/server` (Go) + `apps/web` (SvelteKit) + `apps/cli` (Go/Cobra) architecture.
@@ -24,3 +24,14 @@ During planning (`mandeepupadhyaya/personal-social-os`), three external open-sou
 - **Integration**: `apps/server/internal/ai/gemini.go` calls the official Gemini REST API using Go's `net/http` standard library only when `GEMINI_API_KEY` is configured and enabled in `personal_os_workspace_policies`.
 - **Fallback**: When disabled, unconfigured, or unreachable, the service degrades deterministically (`execution_mode = 'deterministic_fallback'`) without blocking publishing workflows or fabricating facts/media.
 - **No Unofficial Scrapers**: Analytics (`personal_os_official_analytics`) and recommendations (`recommendations.go`) strictly enforce `source = 'official_api'`; no third-party scraping libraries or unofficial platform clients are included.
+
+## 4. Bundled Meme & Fallback Font Replacements (SIL OFL 1.1)
+
+Four proprietary font binaries inherited from upstream OpenPost (`v9.1.1`) / `memegen` (`Impact.ttf`, `Segoe UI Bold.ttf`, `Tahoma-Bold.ttf`, and `HG-Mincho-B.ttc`) were **removed** and replaced with SIL Open Font License 1.1 equivalents from [Google Fonts](https://github.com/google/fonts):
+
+- `Anton-Regular.ttf` (replaces `Impact.ttf` for the `impact` meme slot) — SIL OFL 1.1; see `apps/server/internal/memes/catalog/fonts/OFL-Anton.txt`.
+- `Lato-Bold.ttf` (replaces `Segoe UI Bold.ttf` for the `segoe` meme slot) — SIL OFL 1.1; see `apps/server/internal/memes/catalog/fonts/OFL-Lato.txt`.
+- `NotoSans-Bold.ttf` (replaces `Tahoma-Bold.ttf` for the `tahoma` meme slot) — SIL OFL 1.1; see `apps/server/internal/memes/catalog/fonts/OFL.txt`.
+- `BIZUDMincho-Bold.ttf` (replaces `HG-Mincho-B.ttc` for the `jp` meme slot, `textcards`, and `screenshottemplates`) — SIL OFL 1.1; see `apps/server/internal/memes/catalog/fonts/OFL-BIZUDMincho.txt`.
+
+`TestBundledFonts_NoProprietaryRedistributionHeadersAndOFLPresent` enforces that no embedded font file carries proprietary Monotype, Microsoft, or Ricoh/Ryobi copyright headers. Meme template images in `apps/server/internal/memes/catalog/templates/` remain subject to upstream's disclaimer in `licenses/README.md`.

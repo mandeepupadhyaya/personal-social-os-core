@@ -689,96 +689,49 @@
     return _ensureSessionPromise;
   }
 
-  async function _ensureBackendSessionImpl() {
-    const state = loadState();
-    if (state.backend && state.backend.token && state.backend.workspaceId) {
-      return { token: state.backend.token, workspaceId: state.backend.workspaceId };
-    }
-    const email = (state.auth && state.auth.email) || (state.profile && state.profile.email) || '';
-    const googleCredential = (state.auth && (state.auth.idToken || state.auth.credential)) || state.googleCredential;
-    if (googleCredential) {
-      const googleRes = await fetch(BACKEND_API_BASE + '/auth/google', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ credential: googleCredential })
-      });
-      if (googleRes.ok) {
-        const googleData = await googleRes.json();
-        const googleToken = googleData.access_token || googleData.token || (googleData.data && (googleData.data.access_token || googleData.data.token));
-        if (googleToken) {
-          state.backend = { token: googleToken, workspaceId: googleData.workspace_id || (googleData.workspace && googleData.workspace.id) || null };
-          if (!state.backend.workspaceId) {
-            const wsRes = await fetch(BACKEND_API_BASE + '/workspaces', { headers: { Authorization: 'Bearer ' + googleToken } });
-            const wsData = await wsRes.json();
-            const workspaces = Array.isArray(wsData) ? wsData : (wsData.workspaces || wsData.items || wsData.data || []);
-            state.backend.workspaceId = workspaces[0] && workspaces[0].id;
-          }
-          if (state.backend.workspaceId) {
-            if (state.auth && state.auth.signedIn) state.sessionActive = true;
-            saveState(state);
-            return state.backend;
-          }
-        }
-      } else if (googleRes.status === 401) {
-        expireFrontendSession();
-        const expired = new Error('Session expired');
-        expired.sessionExpired = true;
-        throw expired;
-      } else if (googleRes.status !== 404 && googleRes.status !== 501) {
-        const googleBody = await googleRes.json().catch(() => ({}));
-        throw new Error(googleBody.detail || 'Google sign-in verification failed');
-      }
-    }
-
-    if (!email) {
-      toast('Please sign in first to connect your accounts.', true);
-      throw new Error('Not signed in');
-    }
-    const seed = (state.auth && state.auth.sub) ? String(state.auth.sub) : String(email).toLowerCase();
-    let hash = 5381;
-    for (let i = 0; i < seed.length; i++) {
-      hash = ((hash << 5) + hash) + seed.charCodeAt(i);
-      hash = hash & 0xffffffff;
-    }
-    const cleanSeed = seed.replace(/[^a-zA-Z0-9]/g, '');
-    const password = ('SaOs_' + Math.abs(hash).toString(36) + '_' + cleanSeed + '_2026!').padEnd(18, 'X9').slice(0, 32);
-    const rawName = (email.split('@')[0] || 'user').replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
-    const username = ((rawName || 'user') + Math.abs(hash).toString(36)).replace(/[^a-zA-Z0-9]/g, '').slice(0, 24);
-    let authRes = await fetch(BACKEND_API_BASE + '/auth/login', {
+  async function _exchangeBackendSession(path, payload) {
+    const res = await fetch(BACKEND_API_BASE + path, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password })
+      body: JSON.stringify(payload)
     });
-    if (authRes.status === 401) {
-      authRes = await fetch(BACKEND_API_BASE + '/auth/register', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, username, password })
-      });
+    if (res.status === 401) {
+      expireFrontendSession();
+      const errBody = await res.json().catch(() => ({}));
+      const expired = new Error(errBody.detail || errBody.error || 'Session expired — please sign in again with Google.');
+      expired.sessionExpired = true;
+      expired.status = 401;
+      throw expired;
     }
-    if (!authRes.ok) {
-      const errBody = await authRes.json().catch(() => ({}));
-      const err = new Error(authRes.status === 429
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => ({}));
+      const err = new Error(res.status === 429
         ? 'Too many sign-in requests — please wait 60 seconds and try again.'
-        : (errBody.detail || errBody.error || errBody.message || ('Auth failed (' + authRes.status + ')')));
-      err.status = authRes.status;
+        : (errBody.detail || errBody.error || errBody.message || ('Google sign-in verification failed (' + res.status + ')')));
+      err.status = res.status;
       throw err;
     }
-    const authData = await authRes.json();
+    return await res.json();
+  }
+
+  async function _finalizeBackendSession(state, authData) {
     const token = authData.access_token || authData.token || (authData.data && (authData.data.access_token || authData.data.token));
     if (!token) {
       throw new Error('No access token returned from backend');
     }
-    const wsRes = await fetch(BACKEND_API_BASE + '/workspaces', {
-      headers: { 'Authorization': 'Bearer ' + token }
-    });
-    if (!wsRes.ok) {
-      const errBody = await wsRes.json().catch(() => ({}));
-      throw new Error(errBody.detail || errBody.error || errBody.message || ('Failed to load workspaces (' + wsRes.status + ')'));
+    let workspaceId = authData.workspace_id || (authData.workspace && authData.workspace.id) || null;
+    if (!workspaceId) {
+      const wsRes = await fetch(BACKEND_API_BASE + '/workspaces', {
+        headers: { 'Authorization': 'Bearer ' + token }
+      });
+      if (!wsRes.ok) {
+        const errBody = await wsRes.json().catch(() => ({}));
+        throw new Error(errBody.detail || errBody.error || errBody.message || ('Failed to load workspaces (' + wsRes.status + ')'));
+      }
+      const wsData = await wsRes.json();
+      const workspaces = Array.isArray(wsData) ? wsData : (wsData.workspaces || wsData.items || wsData.data || []);
+      workspaceId = workspaces.length > 0 ? workspaces[0].id : null;
     }
-    const wsData = await wsRes.json();
-    const workspaces = Array.isArray(wsData) ? wsData : (wsData.workspaces || wsData.items || wsData.data || []);
-    let workspaceId = workspaces.length > 0 ? workspaces[0].id : null;
     if (!workspaceId) {
       const createWsRes = await fetch(BACKEND_API_BASE + '/workspaces', {
         method: 'POST',
@@ -798,11 +751,52 @@
     if (!workspaceId) {
       throw new Error('Could not determine workspaceId');
     }
+    // Strip transient OAuth artifacts after session exchange.
+    delete state.googleCredential;
+    if (state.auth) {
+      delete state.auth.idToken;
+      delete state.auth.credential;
+      delete state.auth.nonce;
+      delete state.auth.authCode;
+      delete state.auth.codeVerifier;
+      delete state.auth.redirectUri;
+    }
     state.backend = { token, workspaceId };
     if (state.auth && state.auth.signedIn) state.sessionActive = true;
     saveState(state);
     return { token, workspaceId };
+  }
+
+  async function _ensureBackendSessionImpl() {
+    const state = loadState();
+    if (state.backend && state.backend.token && state.backend.workspaceId) {
+      return { token: state.backend.token, workspaceId: state.backend.workspaceId };
     }
+
+    const authCode = state.auth && state.auth.authCode;
+    const codeVerifier = state.auth && state.auth.codeVerifier;
+    const redirectUri = state.auth && state.auth.redirectUri;
+    const nonce = (state.auth && state.auth.nonce) || undefined;
+    if (authCode && codeVerifier && redirectUri) {
+      const payload = { code: authCode, code_verifier: codeVerifier, redirect_uri: redirectUri };
+      if (nonce) payload.nonce = nonce;
+      const authData = await _exchangeBackendSession('/auth/google/code', payload);
+      return await _finalizeBackendSession(state, authData);
+    }
+
+    const googleCredential = (state.auth && (state.auth.idToken || state.auth.credential)) || state.googleCredential;
+    if (googleCredential) {
+      const payload = { credential: googleCredential };
+      if (nonce) payload.nonce = nonce;
+      const authData = await _exchangeBackendSession('/auth/google', payload);
+      return await _finalizeBackendSession(state, authData);
+    }
+
+    toast('Please sign in with Google to continue.', true);
+    const err = new Error('Please sign in with Google to continue.');
+    err.sessionExpired = true;
+    throw err;
+  }
   
   let _lastWakeToastMs = 0;
   function maybeToastWaking(attemptNum, maxTries) {
@@ -1236,32 +1230,24 @@
     return await res.json();
   }
 
-  function computeInternalAuthPassword(state) {
-    const email = (state && ((state.auth && state.auth.email) || (state.profile && state.profile.email))) || '';
-    if (!email) return '';
-    const seed = (state.auth && state.auth.sub) ? String(state.auth.sub) : String(email).toLowerCase();
-    let hash = 5381;
-    for (let i = 0; i < seed.length; i++) {
-      hash = ((hash << 5) + hash) + seed.charCodeAt(i);
-      hash = hash & 0xffffffff;
-    }
-    const cleanSeed = seed.replace(/[^a-zA-Z0-9]/g, '');
-    return ('SaOs_' + Math.abs(hash).toString(36) + '_' + cleanSeed + '_2026!').padEnd(18, 'X9').slice(0, 32);
-  }
-
-  async function deleteAccountPermanently(confirmEmail, manualPassword, googleAccessToken) {
+  async function deleteAccountPermanently(confirmEmail, manualPassword, googleTokenOrCredential, reauthGrant) {
     await ensureBackendSession();
-    const s = loadState();
     const body = {
       confirm_email: String(confirmEmail || '').trim()
     };
-    if (googleAccessToken) {
-      body.google_access_token = String(googleAccessToken).trim();
+    const grant = String(reauthGrant || '').trim();
+    const gTok = String(googleTokenOrCredential || '').trim();
+    if (grant) {
+      body.reauth_grant = grant;
+    } else if (gTok) {
+      // JWT-shaped strings are Google ID tokens; otherwise treat as OAuth2 access token.
+      if (gTok.split('.').length === 3) {
+        body.google_credential = gTok;
+      } else {
+        body.google_access_token = gTok;
+      }
     } else if (manualPassword) {
       body.current_password = String(manualPassword);
-    } else {
-      const derived = computeInternalAuthPassword(s);
-      if (derived) body.current_password = derived;
     }
     const res = await apiFetch('/auth/account', {
       method: 'DELETE',
@@ -2376,10 +2362,74 @@
     };
   }
 
+  const GOOGLE_OAUTH_CLIENT_ID = '972969872640-toqhenvjh95940m3i73s48li2v0gb3i0.apps.googleusercontent.com';
+  const DELETE_REAUTH_GRANT_KEY = 'liftx_delete_reauth_grant_v1';
+  const DELETE_REAUTH_GRANT_TTL_MS = 5 * 60 * 1000;
+
+  function _randomDeleteNonce(byteLen) {
+    const buf = new Uint8Array(byteLen || 24);
+    crypto.getRandomValues(buf);
+    let bin = '';
+    for (let i = 0; i < buf.length; i++) bin += String.fromCharCode(buf[i]);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function _consumeDeleteReauthGrant(expectedEmail) {
+    try {
+      const raw = sessionStorage.getItem(DELETE_REAUTH_GRANT_KEY);
+      sessionStorage.removeItem(DELETE_REAUTH_GRANT_KEY);
+      if (!raw) return '';
+      const parsed = JSON.parse(raw);
+      if (!parsed || !parsed.grant || !parsed.createdAt) return '';
+      if ((Date.now() - parsed.createdAt) > DELETE_REAUTH_GRANT_TTL_MS) return '';
+      if (expectedEmail && parsed.email && String(parsed.email).toLowerCase() !== String(expectedEmail).toLowerCase()) return '';
+      return String(parsed.grant);
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function _isMobileDeleteBrowser() {
+    try {
+      return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile/i.test(navigator.userAgent || '')
+        || (navigator.maxTouchPoints > 1 && window.innerWidth <= 1024);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function _loadGoogleIdentityScript(onReady, onTimeout) {
+    if (window.google && window.google.accounts && window.google.accounts.id) {
+      onReady();
+      return;
+    }
+    const existing = document.querySelector('script[src="https://accounts.google.com/gsi/client"]');
+    if (!existing) {
+      const script = document.createElement('script');
+      script.src = 'https://accounts.google.com/gsi/client';
+      script.async = true;
+      script.defer = true;
+      document.head.appendChild(script);
+    }
+    let tries = 0;
+    const timer = setInterval(() => {
+      tries += 1;
+      if (window.google && window.google.accounts && window.google.accounts.id) {
+        clearInterval(timer);
+        onReady();
+      } else if (tries >= 9) {
+        clearInterval(timer);
+        if (onTimeout) onTimeout();
+      }
+    }, 200);
+  }
+
   function openPermanentDeleteModal(onCancel) {
     const st = loadState();
     const acctEmail = String((st.profile && st.profile.email) || (st.auth && st.auth.email) || '').trim();
-    const hasDerivedCred = Boolean(st.auth && st.auth.sub);
+    const isGoogleAuth = Boolean(st.auth && String(st.auth.method || '').toLowerCase() === 'google');
+    let pendingReauthGrant = _consumeDeleteReauthGrant(acctEmail);
+
     openModal({
       title: 'Permanently Delete Account',
       bodyHtml: `
@@ -2390,10 +2440,18 @@
             <label class="field-label" for="sa-del-email">Type your email to confirm (${escapeHtml(acctEmail)})</label>
             <input class="input" id="sa-del-email" type="email" autocomplete="off" placeholder="${escapeHtml(acctEmail)}">
           </div>
-          <div id="sa-del-pass-wrap" style="display:${hasDerivedCred ? 'none' : 'block'};">
-            <label class="field-label" for="sa-del-pass">Account Password (if set)</label>
-            <input class="input" id="sa-del-pass" type="password" autocomplete="current-password" placeholder="Optional for Google sign-in">
+          <div id="sa-del-google-wrap" style="display:${isGoogleAuth ? 'grid' : 'none'};gap:8px;">
+            <span class="field-label">Fresh Google verification required</span>
+            <div id="sa-del-google-status" style="display:${pendingReauthGrant ? 'block' : 'none'};color:var(--success, #16A34A);font-size:12.5px;font-weight:600;">Google identity verified &#10003; — click Permanently Delete Everything below.</div>
+            <div id="sa-del-g-btn" style="display:${pendingReauthGrant ? 'none' : 'flex'};justify-content:center;min-height:42px;"></div>
+            <button type="button" class="btn" id="sa-del-google-redirect" style="display:none;">Verify with Google</button>
+            <button type="button" id="sa-del-google-redirect-link" style="display:${pendingReauthGrant ? 'none' : 'inline'};background:none;border:0;color:var(--muted);font-size:12px;text-decoration:underline;cursor:pointer;padding:0;justify-self:start;">Having trouble with the popup? Verify via redirect &rarr;</button>
           </div>
+          <div id="sa-del-pass-wrap" style="display:${isGoogleAuth ? 'none' : 'block'};">
+            <label class="field-label" for="sa-del-pass">Current Account Password</label>
+            <input class="input" id="sa-del-pass" type="password" autocomplete="current-password" placeholder="Enter your password">
+          </div>
+          ${isGoogleAuth ? '' : '<button type="button" id="sa-del-use-google" style="background:none;border:0;color:var(--muted);font-size:12px;text-decoration:underline;cursor:pointer;padding:0;justify-self:start;">Use Google verification instead</button>'}
           <div id="sa-del-err" style="color:var(--danger, #DC2626);font-size:12px;display:none;"></div>
         </div>
       `,
@@ -2402,34 +2460,153 @@
         <button type="button" class="btn btn-danger" id="sa-del-confirm">Permanently Delete Everything</button>
       `
     });
+
+    const errEl = document.getElementById('sa-del-err');
+    const googleWrap = document.getElementById('sa-del-google-wrap');
+    const googleStatus = document.getElementById('sa-del-google-status');
+    const googleBtnWrap = document.getElementById('sa-del-g-btn');
+    const googleRedirectBtn = document.getElementById('sa-del-google-redirect');
+    const googleRedirectLink = document.getElementById('sa-del-google-redirect-link');
+    const passWrap = document.getElementById('sa-del-pass-wrap');
+    const useGoogleBtn = document.getElementById('sa-del-use-google');
+
+    function showDeleteErr(msg) {
+      if (!errEl) return;
+      errEl.textContent = msg;
+      errEl.style.display = msg ? 'block' : 'none';
+    }
+
+    function markGoogleVerified(grant) {
+      pendingReauthGrant = grant;
+      showDeleteErr('');
+      if (googleBtnWrap) googleBtnWrap.style.display = 'none';
+      if (googleRedirectBtn) googleRedirectBtn.style.display = 'none';
+      if (googleRedirectLink) googleRedirectLink.style.display = 'none';
+      if (googleStatus) googleStatus.style.display = 'block';
+    }
+
+    function startRedirectReauth() {
+      window.location.assign('signin.html?reauth=delete');
+    }
+
+    function setupGoogleReauthUI() {
+      if (pendingReauthGrant || !googleWrap) return;
+      if (_isMobileDeleteBrowser()) {
+        if (googleBtnWrap) googleBtnWrap.style.display = 'none';
+        if (googleRedirectLink) googleRedirectLink.style.display = 'none';
+        if (googleRedirectBtn) googleRedirectBtn.style.display = '';
+        return;
+      }
+      _loadGoogleIdentityScript(
+        () => {
+          try {
+            const nonce = _randomDeleteNonce(24);
+            window.google.accounts.id.initialize({
+              client_id: GOOGLE_OAUTH_CLIENT_ID,
+              nonce,
+              auto_select: false,
+              cancel_on_tap_outside: true,
+              callback: async (resp) => {
+                if (!resp || !resp.credential) {
+                  showDeleteErr('Google did not return a verifiable ID token. Please try again.');
+                  return;
+                }
+                try {
+                  showDeleteErr('');
+                  const reauthRes = await apiFetch('/auth/reauth/google', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                      action: 'account.delete',
+                      credential: resp.credential,
+                      nonce
+                    })
+                  });
+                  const data = await reauthRes.json().catch(() => ({}));
+                  if (!reauthRes.ok || !data.grant) {
+                    throw new Error(data.detail || data.error || 'Google reauthentication failed.');
+                  }
+                  markGoogleVerified(data.grant);
+                } catch (e) {
+                  showDeleteErr((e && e.message) || 'Google verification failed. Please try again.');
+                }
+              }
+            });
+            if (googleBtnWrap && !googleBtnWrap.hasChildNodes()) {
+              window.google.accounts.id.renderButton(googleBtnWrap, {
+                theme: 'outline',
+                size: 'large',
+                width: 280,
+                text: 'continue_with',
+                shape: 'pill'
+              });
+            }
+          } catch (_) {
+            if (googleBtnWrap) googleBtnWrap.style.display = 'none';
+            if (googleRedirectLink) googleRedirectLink.style.display = 'none';
+            if (googleRedirectBtn) googleRedirectBtn.style.display = '';
+          }
+        },
+        () => {
+          if (googleBtnWrap) googleBtnWrap.style.display = 'none';
+          if (googleRedirectLink) googleRedirectLink.style.display = 'none';
+          if (googleRedirectBtn) googleRedirectBtn.style.display = '';
+        }
+      );
+    }
+
+    if (googleRedirectBtn) googleRedirectBtn.onclick = startRedirectReauth;
+    if (googleRedirectLink) googleRedirectLink.onclick = startRedirectReauth;
+    if (useGoogleBtn) {
+      useGoogleBtn.onclick = () => {
+        if (passWrap) passWrap.style.display = 'none';
+        if (googleWrap) googleWrap.style.display = 'grid';
+        useGoogleBtn.style.display = 'none';
+        setupGoogleReauthUI();
+      };
+    }
+    if (isGoogleAuth && !pendingReauthGrant) {
+      setupGoogleReauthUI();
+    }
+
     document.getElementById('sa-del-cancel').onclick = onCancel || closeModal;
     document.getElementById('sa-del-confirm').onclick = async () => {
       const emailEl = document.getElementById('sa-del-email');
       const passEl = document.getElementById('sa-del-pass');
-      const passWrap = document.getElementById('sa-del-pass-wrap');
-      const errEl = document.getElementById('sa-del-err');
       const confirmBtn = document.getElementById('sa-del-confirm');
       const entered = String((emailEl && emailEl.value) || '').trim();
       if (entered.toLowerCase() !== acctEmail.toLowerCase()) {
-        if (errEl) { errEl.textContent = 'Please type your exact account email to confirm.'; errEl.style.display = 'block'; }
+        showDeleteErr('Please type your exact account email to confirm.');
+        return;
+      }
+      const password = passEl ? passEl.value : '';
+      if (!pendingReauthGrant && !password) {
+        if (isGoogleAuth || (googleWrap && googleWrap.style.display !== 'none')) {
+          showDeleteErr('Please verify your Google account first to confirm permanent deletion.');
+        } else {
+          showDeleteErr('Please enter your password or use Google verification to confirm permanent deletion.');
+        }
         return;
       }
       try {
-        if (errEl) errEl.style.display = 'none';
+        showDeleteErr('');
         if (confirmBtn) { confirmBtn.disabled = true; confirmBtn.textContent = 'Deleting permanently…'; }
-        await deleteAccountPermanently(entered, passEl ? passEl.value : '');
+        await deleteAccountPermanently(entered, password, '', pendingReauthGrant);
+        pendingReauthGrant = '';
         closeModal();
         toast('Account and all data permanently deleted');
         setTimeout(() => { window.location.replace('index.html'); }, 350);
       } catch (err) {
+        pendingReauthGrant = '';
         if (confirmBtn) { confirmBtn.disabled = false; confirmBtn.textContent = 'Permanently Delete Everything'; }
-        if (err && err.status === 401 && passWrap) passWrap.style.display = 'block';
-        if (errEl) {
-          errEl.textContent = (err && err.status === 401)
-            ? 'Verification required — enter your password above or sign in again with Google to confirm permanent deletion.'
-            : ((err && err.message) || 'Could not delete account right now.');
-          errEl.style.display = 'block';
+        if (err && err.status === 401 && isGoogleAuth && googleWrap) {
+          if (googleStatus) googleStatus.style.display = 'none';
+          if (googleBtnWrap) googleBtnWrap.style.display = 'flex';
+          if (googleRedirectLink) googleRedirectLink.style.display = 'inline';
+          setupGoogleReauthUI();
         }
+        showDeleteErr((err && err.status === 401)
+          ? 'Fresh verification required — complete Google verification above (or enter your password if you have a password account) and try again.'
+          : ((err && err.message) || 'Could not delete account right now.'));
       }
     };
   }

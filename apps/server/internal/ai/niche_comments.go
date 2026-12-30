@@ -427,9 +427,9 @@ func DiscoverNichePosts(ctx context.Context, apiKey, baseURL string, client *htt
 		return nil, err
 	}
 
-	endpoint := fmt.Sprintf(defaultGeminiEndpointFormat, model, key)
+	endpoint := fmt.Sprintf(defaultGeminiEndpointFormat, model)
 	if strings.TrimSpace(baseURL) != "" {
-		endpoint = strings.TrimRight(baseURL, "/") + fmt.Sprintf("/v1beta/models/%s:generateContent?key=%s", model, key)
+		endpoint = strings.TrimRight(baseURL, "/") + fmt.Sprintf("/v1beta/models/%s:generateContent", model)
 	}
 
 	callCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
@@ -439,6 +439,7 @@ func DiscoverNichePosts(ctx context.Context, apiKey, baseURL string, client *htt
 		return nil, err
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
+	httpReq.Header.Set("x-goog-api-key", key)
 	if client == nil {
 		client = SharedHTTPClient(6 * time.Second)
 	}

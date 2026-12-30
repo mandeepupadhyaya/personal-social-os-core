@@ -215,6 +215,11 @@ func (h *AuthHandler) RequestPasswordReset(api huma.API) {
 			}
 			return nil, huma.Error500InternalServerError("failed to request password reset")
 		}
+		if isGoogle, bindErr := h.isGoogleBoundAccount(ctx, user.ID); bindErr != nil {
+			return nil, huma.Error500InternalServerError("failed to request password reset")
+		} else if isGoogle {
+			return out, nil
+		}
 		if h.identity != nil {
 			allowed, policyErr := h.identity.PasswordCredentialAllowed(ctx, user.ID)
 			if policyErr != nil {
@@ -305,9 +310,6 @@ func (h *AuthHandler) ResetPassword(api huma.API) {
 }
 
 func (h *AuthHandler) validatePasswordResetPolicy(ctx context.Context, tokenHash string, now time.Time) error {
-	if h.identity == nil {
-		return nil
-	}
 	var pending models.PasswordResetToken
 	if err := h.db.NewSelect().Model(&pending).
 		Where("token_hash = ? AND used_at IS NULL AND expires_at > ?", tokenHash, now).
@@ -316,6 +318,14 @@ func (h *AuthHandler) validatePasswordResetPolicy(ctx context.Context, tokenHash
 			return huma.Error400BadRequest("password reset link is invalid or expired")
 		}
 		return huma.Error500InternalServerError("failed to reset password")
+	}
+	if isGoogle, bindErr := h.isGoogleBoundAccount(ctx, pending.UserID); bindErr != nil {
+		return huma.Error500InternalServerError("failed to reset password")
+	} else if isGoogle {
+		return huma.Error400BadRequest("password reset is not available for Google sign-in accounts")
+	}
+	if h.identity == nil {
+		return nil
 	}
 	allowed, err := h.identity.PasswordCredentialAllowed(ctx, pending.UserID)
 	if err != nil {
@@ -381,6 +391,11 @@ func (h *AuthHandler) ChangePassword(api huma.API) {
 		user, err := h.getUserByID(ctx, userID)
 		if err != nil {
 			return nil, huma.Error401Unauthorized("account not found")
+		}
+		if isGoogle, bindErr := h.isGoogleBoundAccount(ctx, user.ID); bindErr != nil {
+			return nil, huma.Error500InternalServerError("failed to evaluate password policy")
+		} else if isGoogle {
+			return nil, huma.Error403Forbidden("local passwords are not available for Google sign-in accounts")
 		}
 		if h.identity != nil {
 			allowed, policyErr := h.identity.PasswordCredentialAllowed(ctx, user.ID)

@@ -79,19 +79,86 @@ apps/server/                                 # Go backend API (deployed via Dock
 
 ---
 
-## Running Backend Tests Locally
+## Local Development Setup
+
+### Prerequisites
+
+- **Go** (`go.mod` version in `apps/server/go.mod`, currently Go 1.27+)
+- **Bun** (for workspace checks, SvelteKit `apps/web`, and unit tests)
+- **Node.js 22+** (for `pages-demo/` smoke checks and Cloudflare Worker tests)
+- **PostgreSQL 17+** (for server runtime and PostgreSQL integration tests)
+- **ffmpeg** (optional; required only for media processing and full baseline handler tests)
+
+### Quick Start
 
 ```bash
+git clone https://github.com/mandeepupadhyaya/personal-social-os-core.git
+cd personal-social-os-core
+
+# 1. Copy environment template (never commit .env)
+cp .env.example .env
+
+# 2. Run the Go backend API in dev mode
 cd apps/server
-go test ./internal/services/crypto/... ./internal/ai/... ./internal/api/handlers -run "TestAdmin|TestHandleGetAdminOverview|TestAzureKeyVault|TestFailover"
+go build -tags dev ./cmd/openpost
+go run -tags dev ./cmd/openpost
+
+# 3. Run the static LIFTX frontend locally (from repo root)
+python3 -m http.server 8081 --directory pages-demo
 ```
+
+## Running Tests & Checks
+
+```bash
+# Backend unit tests (crypto, AI failover, admin auth, Personal Social OS)
+cd apps/server
+go test ./internal/services/crypto/... ./internal/ai/... ./internal/services/personalos/...
+go test ./internal/api/handlers -run "TestAdmin|TestHandleGetAdminOverview|TestAzureKeyVault|TestFailover"
+
+# CLI build & tests
+cd ../cli
+go test ./internal/commands/...
+
+# Cloudflare Edge Router tests & Personal Social OS baseline check (from repo root)
+cd ../..
+node --test deploy/cloudflare/liftx-edge-router/worker.test.mjs
+bash scripts/check_upstream_baseline.sh
+```
+
+## Environment Variables & Credential Storage
+
+Copy [`.env.example`](./.env.example) (or [`apps/server/.env.example`](./apps/server/.env.example)) for local development. Store credentials strictly outside Git:
+
+| Scope | Variables | Recommended Storage |
+| :--- | :--- | :--- |
+| **Core & Database** | `OPENPOST_DATABASE_URL`, `OPENPOST_APP_URL`, `OPENPOST_JWT_SECRET`, `OPENPOST_ENCRYPTION_KEY`, `OPENPOST_MEDIA_PATH` | Ignored local `.env`; host secrets manager (e.g. Render env vars) in production |
+| **Object Storage (S3/R2)** | `OPENPOST_STORAGE_DRIVER`, `OPENPOST_S3_ENDPOINT`, `OPENPOST_S3_REGION`, `OPENPOST_S3_BUCKET`, `OPENPOST_S3_ACCESS_KEY_ID`, `OPENPOST_S3_SECRET_ACCESS_KEY`, `OPENPOST_S3_PUBLIC_BASE_URL` | Host secrets manager |
+| **Social Platform OAuth** | `X_CLIENT_ID`, `X_CLIENT_SECRET`, `X_REDIRECT_URI`, `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET`, `LINKEDIN_REDIRECT_URI`, `THREADS_CLIENT_ID`, `THREADS_CLIENT_SECRET`, `THREADS_REDIRECT_URI`, `OPENPOST_PROVIDER_APPS` | Host secrets manager |
+| **Google Sign-In & Admin** | `GOOGLE_OAUTH_CLIENT_ID` (public ID), `GOOGLE_OAUTH_CLIENT_SECRET`, `LIFTX_ADMIN_EMAILS`, `LIFTX_FEEDBACK_WEBHOOK_URL` | Host env vars / secrets manager |
+| **AI Providers (optional)** | `PERSONAL_OS_AI_PROVIDER`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `GROQ_API_KEY`, `GROQ_MODEL`, `MISTRAL_API_KEY`, `OPENROUTER_API_KEY`, `PERSONAL_OS_OPENAI_API_KEY` | Host secrets manager |
+| **External KMS / Vault (optional)** | `AZURE_KEYVAULT_URL`, `AZURE_KEYVAULT_KEY_NAME`, `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` (or `GCP_KMS_*` / `INFISICAL_*`) | Host secrets manager with least-privilege IAM |
+| **CI Backup Automation** | `OPENPOST_DATABASE_URL`, `RCLONE_R2_CONFIG` | GitHub Actions Secrets (upload to private R2 only; never Artifacts) |
+
+> Set a dedicated `OPENPOST_JWT_SECRET` in production rather than relying on derivation from `OPENPOST_ENCRYPTION_KEY`.
+
+## Deployment
+
+- **Backend API (Docker / Render):** Uses root [`Dockerfile`](./Dockerfile) and [`render.yaml`](./render.yaml). Configure all `sync: false` environment variables in your host's secrets manager.
+- **Frontend (`pages-demo/`):** Served statically (e.g. GitHub Pages) behind the optional Cloudflare Worker edge router in [`deploy/cloudflare/liftx-edge-router/`](./deploy/cloudflare/liftx-edge-router/README.md).
+- **Self-Hosting Compose / Other Targets:** See `docker-compose.yml` and `deploy/` (`casaos`, `cloudflare`, `coolify`, `docker`, `dockge`, `dokploy`, `portainer`, `umbrel`, `zimaos`).
+
+---
+
+## Contributing & Security
+
+- Read [`.github/CONTRIBUTING.md`](./.github/CONTRIBUTING.md) and our [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md) before opening a pull request.
+- Report vulnerabilities privately following [`.github/SECURITY.md`](./.github/SECURITY.md) — never open a public issue for security reports.
 
 ---
 
 ## License & Upstream Attribution
 
-LIFTX is built on a fork of **OpenPost** and is licensed under the **[GNU Affero General Public License v3.0 (AGPL-3.0)](./LICENSE)**.
+LIFTX / Personal Social OS is built on a derivative fork of **[OpenPost](https://github.com/getopenpost/openpost)** (`v9.1.1`) and is licensed under the **[GNU Affero General Public License v3.0 (AGPL-3.0)](./LICENSE)**.
 
-- All modifications and LIFTX additions in this repository are made available in compliance with AGPL-3.0 (including Section 13 remote network interaction).
-- See [`./licenses/README.md`](./licenses/README.md) for third-party dependency licenses and upstream notices.
-- To report a security issue privately, follow [`./.github/SECURITY.md`](./.github/SECURITY.md).
+- All modifications and additions in this repository remain licensed under AGPL-3.0 (including Section 13 remote network interaction).
+- See [`./THIRD_PARTY_NOTICES_ADDENDUM.md`](./THIRD_PARTY_NOTICES_ADDENDUM.md) and [`./licenses/README.md`](./licenses/README.md) for third-party dependency licenses, provenance notes, and redistribution notices.

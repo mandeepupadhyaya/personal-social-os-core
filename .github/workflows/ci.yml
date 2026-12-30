@@ -67,14 +67,14 @@ jobs:
           if [[ "$EVENT_NAME" == pull_request ]]; then
             bun scripts/ci-plan.mjs --base "$BASE_SHA" --head "$GITHUB_SHA"
           elif [[ "$EVENT_NAME" == schedule || "$EVENT_NAME" == workflow_dispatch ]]; then
-            previous_tag="$(bun scripts/published-release-tag.mjs)"
+            previous_tag="$(bun scripts/published-release-tag.mjs --fallback-latest-tag)"
             [[ -n "$previous_tag" ]]
             bun scripts/ci-plan.mjs --release --full --base "$previous_tag" --head "$GITHUB_SHA"
           else
             # A green main run is the release qualification for its SHA, so
             # core gates always run; distributions follow changes since the
             # last published stable release.
-            previous_tag="$(bun scripts/published-release-tag.mjs)"
+            previous_tag="$(bun scripts/published-release-tag.mjs --fallback-latest-tag)"
             [[ -n "$previous_tag" ]]
             bun scripts/ci-plan.mjs --release --base "$previous_tag" --head "$GITHUB_SHA"
           fi
@@ -829,7 +829,7 @@ jobs:
         run: |
           if [[ "$GITHUB_EVENT_NAME" != pull_request ]]; then
             # Main and nightly candidates compare with the base the next tag ships against.
-            BASE_SHA="$(bun scripts/published-release-tag.mjs)"
+            BASE_SHA="$(bun scripts/published-release-tag.mjs --fallback-latest-tag)"
           fi
           if [[ "$NPM" == true ]]; then
             bun scripts/npm-package-release.mjs check-version --package packages/sdk --base "$BASE_SHA" --head "$GITHUB_SHA"
