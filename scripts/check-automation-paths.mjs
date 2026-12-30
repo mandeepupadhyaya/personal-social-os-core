@@ -53,6 +53,15 @@ export function validateAutomationPaths(root, files) {
         else actionsCovered = true;
         continue;
       }
+      if (ecosystem === "bun") {
+        const prefix = relative ? `${relative}/` : "";
+        for (const manifest of ["package.json", "bun.lock"]) {
+          if (!files.includes(`${prefix}${manifest}`)) {
+            problems.push(`${label}: missing tracked ${prefix}${manifest}`);
+          }
+        }
+        continue;
+      }
       if (ecosystem !== "docker") {
         problems.push(`${label}: add manifest validation for this ecosystem`);
         continue;

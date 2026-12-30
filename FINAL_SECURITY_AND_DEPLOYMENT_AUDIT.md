@@ -2,9 +2,9 @@
 
 **Repository:** `https://github.com/mandeepupadhyaya/personal-social-os-core`  
 **Pull Request:** PR #57 (`chore/open-source-readiness` → `docs/reader-feedback-and-agent-prompts`, draft, unmerged)  
-**Baseline Audited Commit:** `e4d0d7afa9f1b82d3eeebbed975318f82f3b370f` (`e4d0d7afa`; updated through `657970d9b` + post-audit dependency/docs/audit remediation on `chore/open-source-readiness`)  
+**Baseline Audited Commit:** `e4d0d7afa9f1b82d3eeebbed975318f82f3b370f` (`e4d0d7afa`; latest verified CI milestone: `f38527a82` / run `52756216702` **`SUCCESS`**; this commit adds scheduled CI, release-surface, and Dependabot config fixes)  
 **Repository Visibility:** `PRIVATE`  
-**Active Backup Artifacts:** `7` (`liftx-db-backup-*`, untouched)
+**Active Backup Artifacts:** `7` active, `0` expired (`liftx-db-backup-*`, untouched; rotated on `2026-12-30T01:48:29Z` with `52657464960` replacing `51327164431`)
 
 > [!IMPORTANT]
 > **Merge Gate Enforced:** All PRs remain **unmerged**, repository remains **`PRIVATE`**, no live Render/Google Cloud settings were modified, no production deployments were executed, and none of the 7 backup artifacts were deleted. Production authentication is **not** claimed verified until live deployment testing completes.
@@ -64,11 +64,16 @@ This remediation pass addresses the **HIGH** and targeted **MODERATE/LOW** findi
 - **Strict YAML Validation:** All 7 `.github/workflows/*.yml` files + `render.yaml` passed AST duplicate-key validation.
 - **Secret Scans:** Full-history `gitleaks git` (`6,541` commits, `205.13 MB`): `29` hits (`25 generic-api-key`, `3 curl-auth-header`, `1 jwt`) — **all verified non-live**: `10 × playwright.app.config.ts`, `6 × backend/internal/**/_test.go`, `2 × secret_hygiene_test.go`, `1 × instance_secrets_test.go:71`, `1 × personal-os.test.ts:106`, `2 × pages-demo/workspace.html` (`ALEX_POS_KEY` localStorage UI-position key (`v1`/`v2`)), `2 × backend/.env.example` initial placeholders (`1e1a54814`), `2 × curl.test.ts`, `1 × docs/twitter-integration.md` example (`Bearer`), `1 × logging_test.go`. Zero new secrets introduced.
 - **Backup Workflow Deep Audit (`.github/workflows/nightly-db-backup.yml`):** Verified SHA-256-checked `rclone v1.76.1` install, `gh api --paginate --slurp`, `DB_URL` passed via env (not argv), `rclone lsjson` size match + `rclone cat | gzip -t` full remote stream integrity check before any `DELETE`, and `always()` runner scrub. Live R2 execution remains unverified (no R2 credentials in this environment).
-- **GitHub Security Settings:** Dependabot alerts (`HTTP 204`), Dependabot security updates (`enabled: true, paused: false`), branch protection on `docs/reader-feedback-and-agent-prompts` (required check `Verify Personal Social OS (...)`, no force-push/deletion), and labels `ci`/`dependencies` **ENABLED**. Private vulnerability reporting (`404`), secret scanning / push protection (`422`), and code scanning (`403`) require public visibility or GHAS.
+- **GitHub Security Settings:** Dependabot alerts (`HTTP 204`), Dependabot security updates (`enabled: true, paused: false`), branch protection on `docs/reader-feedback-and-agent-prompts` (required check `Verify Personal Social OS (...)`, no force-push/deletion), and labels `ci`/`dependencies`/`container` **ENABLED**. Private vulnerability reporting (`404`), secret scanning / push protection (`422`), and code scanning (`403`) require public visibility or GHAS.
 - **`govulncheck`:** Binary not installed locally during this pass; previously passed with `No vulnerabilities found` on `b7a929842` (zero `go.mod`/`go.sum` changes since `b7a929842`).
-- **PR CI Status:**
-  - **PR #57** (`Personal Social OS Verify`): run `52610776441` (`657970d9b`) **`SUCCESS`**; new run will trigger on updated commit.
-  - **PR #56** (`Go Server CI`): run `52615447638` (`26d2f07aa`) **`SUCCESS`** in `16m13s` (`encryptionrotation` fixed from `600.070s` timeout → `4.631s` via `pg_catalog` query).
+- **PR CI Status (Historical vs Current):**
+  - **PR #57 (`Personal Social OS Verify`):**
+    - *Historical:* run `52610776441` (`657970d9b`) **`SUCCESS`**; run `52756100465` (`363e752df`) cancelled on force-push amendment.
+    - *Latest completed verified run:* run `52756216702` (`f38527a82`) **`SUCCESS`** (`6m17s`, `2026-12-30T13:06:53Z` → `13:13:10Z`). *(Pending checks for subsequent commits are tracked on PR #57 directly.)*
+  - **PR #56 (`Go Server CI`):** run `52615447638` (`26d2f07aa`) **`SUCCESS`** in `16m13s` (`encryptionrotation` fixed from `600.070s` timeout → `4.631s` via `pg_catalog` query).
+- **Default-Branch Workflow Failures Diagnosed & Fixed on PR #57 (pending post-merge live confirmation):**
+  - **Scheduled `CI` run `52735154601` (`Plan affected surfaces` → `Release Candidate` cascade):** Failed because (1) `scripts/published-release-tag.mjs` threw `no published stable GitHub release found` (0 GitHub Releases in fork; only Git tags exist) and (2) `config/release-surfaces.json` lacked owners for fork-added paths (`pages-demo/`, `Dockerfile`, `render.yaml`, `CODE_OF_CONDUCT.md`, `FINAL_SECURITY_AND_DEPLOYMENT_AUDIT.md`, `THIRD_PARTY_NOTICES_ADDENDUM.md`). Fixed via opt-in `--fallback-latest-tag` (resolves reachable stable tag `v9.1.1`; default remains fail-closed for releases) in `scripts/published-release-tag.mjs` + `.github/workflows/ci.yml` + `scripts/published-release-tag.test.mjs`, and explicit surface owners in `config/release-surfaces.json`. Verified locally with `bun scripts/release-surfaces.mjs` and `bun scripts/ci-plan.mjs --release --full --base v9.1.1 --head HEAD`; live scheduled `CI` runs against the default branch after PR #57 merges.
+  - **Dependabot runs `52610916042`, `52610916017`, `52651069872`:** All failed with `misconfigured_tooling` (`npm_and_yarn` cannot update `bun.lock`). Fixed by adding `package-ecosystem: bun` (`/`) and `package-ecosystem: docker` (`/` ignoring `golang`, closing the root `Dockerfile` coverage gap) to `.github/dependabot.yml`, adding `bun` manifest validation (`package.json` + `bun.lock`) to `scripts/check-automation-paths.mjs`, and creating the missing `container` label on GitHub. Verified locally via `bun scripts/check-automation-paths.mjs`; dynamic Dependabot updaters run against the default branch after PR #57 merges.
 
 ---
 
