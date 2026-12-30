@@ -1,0 +1,77 @@
+name: Go Server CI
+
+on:
+  pull_request:
+    branches:
+      - docs/reader-feedback-and-agent-prompts
+    paths:
+      - "apps/server/**"
+      - "pages-demo/**"
+      - "Dockerfile"
+      - ".github/workflows/go-server-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go-build-and-test:
+    name: Go build and test (apps/server)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: openpost_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d openpost_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      OPENPOST_TEST_POSTGRES_URL: postgres://postgres:postgres@127.0.0.1:5432/openpost_test?sslmode=disable
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: apps/server/go.mod
+          cache: true
+          cache-dependency-path: apps/server/go.sum
+
+      - name: Install ffmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+
+      # Match the Render Dockerfile: cmd/openpost embeds public/ via
+      # //go:embed all:public (build tag !dev), and public/ is not in git.
+      # Stage it exactly as the image build does before compiling or
+      # testing, without -tags dev.
+      - name: Stage embedded frontend (Render Dockerfile parity)
+        run: |
+          mkdir -p apps/server/cmd/openpost/public
+          cp -R pages-demo/. apps/server/cmd/openpost/public/
+          printf '%s\n' '{"schema_version":1,"routes":["/","/settings"]}' > apps/server/cmd/openpost/public/app-routes.json
+
+      - name: Build server binary
+        working-directory: apps/server
+        env:
+          CGO_ENABLED: "0"
+          GOOS: linux
+        run: go build -o "${{ runner.temp }}/server" ./cmd/openpost
+
+      - name: Run Go tests
+        working-directory: apps/server
+        run: go test ./...

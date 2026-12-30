@@ -14,9 +14,10 @@ import (
 )
 
 // Tables in the v7.43.2 schema, without v7's schema_migrations.
-// v8Tables is the v7 baseline's 212 tables plus those later files add:
-// instance_encryption_key (0070).
-const v8Tables = 213
+// v8Tables is the v7 baseline's 212 tables plus:
+//   - 1 table from 0070 (instance_encryption_key)
+//   - 23 Personal Social OS / LIFTX tables from 0074..0087
+const v8Tables = 236
 
 func appliedSchemaVersions(t *testing.T, db *bun.DB) []int64 {
 	t.Helper()
