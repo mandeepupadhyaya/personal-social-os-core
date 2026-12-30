@@ -225,7 +225,7 @@
     "prepack": "bun run build"
   },
   "dependencies": {
-    "@asamuzakjp/css-color": "3.2.0",
+    "@asamuzakjp/css-color": "8.1.0",
     "@floating-ui/dom": "1.8.0",
     "@internationalized/date": "^3.12.4",
     "@lucide/svelte": "^0.577.0",
